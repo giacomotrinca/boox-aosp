@@ -139,7 +139,7 @@ def frame_path():
     b += [box(xs[0], top, "Frame", ["The app draws, as on", "any Android"]),
           box(xs[1], top, "Damage", ["Only the rectangles", "that changed"]),
           box(xs[2], top, "SurfaceFlinger", ["Composes on the GPU,", "never in hardware"], True),
-          box(xs[3], top, "0x802", ["Areas and waveform,", "to the vendor composer"]),
+          box(xs[3], top, "0x802", ["Areas and waveform,", "to the vendor side"]),
           box(xs[4], top, "Panel", ["Still pixels stay still"]),
           box(xs[0], low, "event3", ["Raw digitizer points,", "27060 × 20295"]),
           box(xs[1], low, "PenInk", ["Strokes, while the pen", "is still moving"]),

@@ -9,6 +9,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.booxaosp.ui.Type;
+
 /** The black bar at the bottom of the home screen: light, warmth and a few commands. */
 final class Dock extends LinearLayout {
     static final int HIGH_DP = 108;

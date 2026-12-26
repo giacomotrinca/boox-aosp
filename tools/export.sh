@@ -10,4 +10,4 @@ for p in build/make build/soong frameworks/base frameworks/native packages/apps/
   git -C "$AOSP_ROOT/$p" reset -q
 done
 rsync -a --delete --exclude private/ "$AOSP_ROOT/device/onyx/maxlumi2/" "$REPO_ROOT/device/onyx/maxlumi2/"
-rsync -a --delete "$AOSP_ROOT/packages/apps/BooxHome/" "$REPO_ROOT/packages/apps/BooxHome/"
+for a in BooxHome BooxUi; do rsync -a --delete "$AOSP_ROOT/packages/apps/$a/" "$REPO_ROOT/packages/apps/$a/"; done

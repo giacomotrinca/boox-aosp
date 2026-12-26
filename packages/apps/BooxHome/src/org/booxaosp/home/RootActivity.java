@@ -11,6 +11,8 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.booxaosp.ui.Type;
+
 /** "Give this app full control?". Without an answer the app gets no root, and may ask again. */
 public class RootActivity extends Activity {
     private static final long TIME = 29_000; // booxsud stops waiting after 30 seconds

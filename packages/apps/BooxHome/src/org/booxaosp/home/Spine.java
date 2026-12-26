@@ -10,6 +10,8 @@ import android.text.TextUtils;
 import android.view.View;
 import android.widget.TextView;
 
+import org.booxaosp.ui.Type;
+
 /** The spine of a book: lying in a pile, or standing on a shelf. The black part is what has been read. */
 final class Spine extends View {
     private final String mTitle;

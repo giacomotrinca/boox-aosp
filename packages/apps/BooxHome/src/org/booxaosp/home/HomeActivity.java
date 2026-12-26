@@ -34,6 +34,10 @@ import android.widget.PopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.booxaosp.ui.Bar;
+import org.booxaosp.ui.Menu;
+import org.booxaosp.ui.Type;
+
 import java.io.File;
 import java.text.Collator;
 import java.text.SimpleDateFormat;

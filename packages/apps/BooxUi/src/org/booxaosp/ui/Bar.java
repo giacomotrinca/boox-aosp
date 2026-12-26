@@ -1,4 +1,4 @@
-package org.booxaosp.home;
+package org.booxaosp.ui;
 
 import android.content.Context;
 import android.graphics.Color;
@@ -20,15 +20,15 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** The rounded bar near what one has chosen: commands, a new name, a question. */
-final class Bar {
-    static final int HIGH_DP = 80;
-    static final int CELL_DP = 78;
-    static final int FIELD_DP = 680;
-    final PopupWindow win;
-    final LinearLayout box;
+public final class Bar {
+    public static final int HIGH_DP = 80;
+    public static final int CELL_DP = 78;
+    public static final int FIELD_DP = 680;
+    public final PopupWindow win;
+    public final LinearLayout box;
     private final Context mContext;
 
-    Bar(Context c, int widthDp) {
+    public Bar(Context c, int widthDp) {
         mContext = c;
         box = new LinearLayout(c);
         box.setGravity(Gravity.CENTER_VERTICAL);
@@ -39,7 +39,7 @@ final class Bar {
         win.setAnimationStyle(0);
     }
 
-    Bar icon(int icon, int name, Runnable go) {
+    public Bar icon(int icon, int name, Runnable go) {
         ImageView v = new ImageView(mContext);
         v.setScaleType(ImageView.ScaleType.CENTER);
         v.setImageResource(icon);
@@ -49,7 +49,7 @@ final class Bar {
         return this;
     }
 
-    Bar word(String s, boolean black, Runnable go) {
+    public Bar word(String s, boolean black, Runnable go) {
         TextView t = Type.display(new TextView(mContext), 35, 700);
         t.setText(s);
         t.setSingleLine();
@@ -67,12 +67,12 @@ final class Bar {
     }
 
     /** Pushes what follows to the right. */
-    Bar space() {
+    public Bar space() {
         box.addView(new View(mContext), new LinearLayout.LayoutParams(0, 1, 1));
         return this;
     }
 
-    void show(View root, int middle, int y) {
+    public void show(View root, int middle, int y) {
         int w = win.getWidth();
         win.showAtLocation(root, Gravity.LEFT | Gravity.TOP,
                 Math.max(dp(8), Math.min(middle - w / 2, root.getWidth() - w - dp(8))), y);
@@ -101,7 +101,7 @@ final class Bar {
     }
 
     /** A name to correct. save returns what is wrong with it, or null. */
-    static Bar rename(View root, String old, int middle, int y, Function<String, String> save) {
+    public static Bar rename(View root, String old, int middle, int y, Function<String, String> save) {
         Bar b = new Bar(root.getContext(), FIELD_DP);
         EditText e = b.field(root, old, "", middle, y);
         e.setSelection(old.length());
@@ -124,7 +124,7 @@ final class Bar {
     }
 
     /** A field that tells every change while one writes. */
-    static Bar search(View root, String old, String hint, int middle, int y, Consumer<String> now) {
+    public static Bar search(View root, String old, String hint, int middle, int y, Consumer<String> now) {
         Bar b = new Bar(root.getContext(), FIELD_DP);
         EditText e = b.field(root, old, hint, middle, y);
         e.setSelection(old.length());

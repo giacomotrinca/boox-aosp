@@ -14,5 +14,5 @@ for f in "${patches[@]}"; do
 done
 mkdir -p "$AOSP_ROOT/device/onyx" "$AOSP_ROOT/packages/apps"
 cp -r "$REPO_ROOT/device/onyx/maxlumi2" "$AOSP_ROOT/device/onyx/"
-cp -r "$REPO_ROOT/packages/apps/BooxHome" "$AOSP_ROOT/packages/apps/"
-echo "copied device/onyx/maxlumi2 and packages/apps/BooxHome"
+cp -r "$REPO_ROOT/packages/apps/BooxHome" "$REPO_ROOT/packages/apps/BooxUi" "$AOSP_ROOT/packages/apps/"
+echo "copied device/onyx/maxlumi2, packages/apps/BooxHome and BooxUi"

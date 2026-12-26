@@ -1,0 +1,7 @@
+// What our apps share: type, menus, bars, icons.
+android_library {
+    name: "BooxUi",
+    srcs: ["src/**/*.java"],
+    sdk_version: "current",
+    min_sdk_version: "30",
+}

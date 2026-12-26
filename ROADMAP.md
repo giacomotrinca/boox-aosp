@@ -65,7 +65,18 @@ It needs a small service in the system that knows which app is in front and tell
 
 - [ ] Rethink Mihon with an interface made for this e-ink tablet: whole pages instead of scrolling, two pages in landscape, black and white with no animations, large touch targets
 
-## 7. Daily use
+## 7. Voice
+
+A recorder for lessons, meetings and conversations that writes what it hears, in Italian and English, with nothing sent anywhere. It uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
+
+- [x] Text on the page while one speaks, also with the screen off: ten seconds of speech are written in five by the `small` model
+- [x] The sound is kept, a touch on a paragraph plays it from there
+- [x] A recording cut short by a dead battery is saved and its text completed at the next start
+- [x] Moments marked while recording, paragraphs corrected by hand, search in all recordings
+- [ ] Who is speaking
+- [ ] One hour on battery, measured
+
+## 8. Daily use
 
 - [ ] Battery life in sleep, measured, then improved
 - [ ] Notes and books synchronized with a computer, without a cloud

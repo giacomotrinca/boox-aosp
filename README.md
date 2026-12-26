@@ -116,6 +116,8 @@ The next reboot returns to the stock system. Once a build has started well, `too
 | [`patches/`](patches) | One patch per AOSP project |
 | [`device/onyx/maxlumi2/`](device/onyx/maxlumi2) | Product settings and resource overlays |
 | [`packages/apps/BooxHome/`](packages/apps/BooxHome) | Home screen, lock screen, taskbar, light panel |
+| [`packages/apps/BooxVoice/`](packages/apps/BooxVoice) | A recorder that writes what it hears while one speaks, Italian and English, without the network. Installed apart from the image |
+| [`packages/apps/BooxUi/`](packages/apps/BooxUi) | Type, menus and icons shared by the apps |
 | [`tools/`](tools) | Build, check, temporary boot, quick reload |
 | [`docs/`](docs) | [Hardware](docs/hardware.md) · [Panel](docs/epdc.md) · [Pen](docs/pen.md) · [Building](docs/building.md) · [Root](docs/root.md) · [Safety](docs/safety.md) |
 
@@ -127,6 +129,6 @@ If you have another Boox, notes on how its panel differs are welcome in the issu
 
 ## License
 
-[Apache 2.0](LICENSE), like the Android sources it patches. The [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) fonts are under the [SIL Open Font License](packages/apps/BooxHome/OFL.txt).
+[Apache 2.0](LICENSE), like the Android sources it patches. The [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) fonts are under the [SIL Open Font License](packages/apps/BooxUi/OFL.txt).
 
 This is an independent project, not affiliated with Onyx International or Google. Boox and Android are trademarks of their owners.

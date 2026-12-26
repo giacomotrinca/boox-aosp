@@ -75,7 +75,16 @@ These need the build running on the tablet. The first change is gone at the next
 adb root
 tools/hot-lib.sh libsurfaceflinger    # a native library, restarts the Android UI
 tools/hot-ui.sh                       # SystemUI and resource overlays; goes back by itself if they crash
-tools/home-apk.sh                     # the home app alone, in seconds
+tools/app-apk.sh BooxHome             # the home app alone, in seconds
+```
+
+## Voice, the recorder that writes
+
+`packages/apps/BooxVoice` is not in the image: with its two speech models it weighs 350 MB. It needs an Android NDK (r27 or later), CMake and Ninja:
+
+```bash
+NDK=/path/to/android-ndk packages/apps/BooxVoice/build.sh   # whisper.cpp and its models, a few minutes the first time
+tools/app-apk.sh BooxVoice                                  # the APK, installed on the tablet
 ```
 
 The image is a `userdebug` build signed with the public AOSP test keys, so it is for development, not for a tablet you carry around with private data on it.

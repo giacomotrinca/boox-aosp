@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voce</string>
+    <string name="record">Registra</string>
+    <string name="stop">Ferma</string>
+    <string name="pause">Pausa</string>
+    <string name="resume">Riprendi</string>
+    <string name="mark">Segna questo momento</string>
+    <string name="recording">Registro</string>
+    <string name="writing">Scrivo il testo</string>
+    <string name="listen">Ascolta</string>
+    <string name="back">Indietro</string>
+    <string name="italian">Italiano</string>
+    <string name="english">Inglese</string>
+    <string name="either">Italiano o inglese</string>
+    <string name="language">Lingua parlata</string>
+    <string name="again">Riscrivi: si parla in</string>
+    <string name="correct">Correggi</string>
+    <string name="copy">Copia</string>
+    <string name="copy_all">Copia tutto</string>
+    <string name="share_text">Condividi il testo</string>
+    <string name="share_sound">Condividi l\'audio</string>
+    <string name="delete_question">Eliminare “%1$s”?</string>
+    <string name="nothing">Tocca Registra e parla: le parole compaiono qui, e in un file di testo nella cartella Voce. Niente esce dal tablet.</string>
+    <string name="hearing">Ascolto…</string>
+    <string name="none_found">Non ho trovato niente.</string>
+    <string name="search_words">Cerca nei titoli e nel testo</string>
+    <string name="no_mic">Senza microfono non posso registrare</string>
+    <string name="mic_lost">Il microfono è stato preso da un\'altra app: quello che è stato detto finora è salvo</string>
+    <string name="today">oggi</string>
+    <string name="yesterday">ieri</string>
+    <string name="finishing">scrivo %1$d%%</string>
+    <string name="paused">In pausa</string>
+    <string name="copied">Copiato</string>
+    <string name="silence">Nessuna parola</string>
+    <string name="cannot_share">Non riesco a condividerlo</string>
+</resources>

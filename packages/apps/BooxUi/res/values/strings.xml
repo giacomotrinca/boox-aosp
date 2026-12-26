@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="done">Done</string>
+    <string name="search">Search</string>
+    <string name="more">More</string>
+    <string name="rename">Rename</string>
+    <string name="share">Share</string>
+    <string name="delete">Delete</string>
+    <string name="no">No</string>
+    <string name="page_of">%1$d of %2$d</string>
+    <string name="previous_page">Previous page</string>
+    <string name="next_page">Next page</string>
+    <string name="no_name">No name</string>
+    <string name="name_taken">Already there</string>
+    <string name="search_titles">Search the titles</string>
+</resources>

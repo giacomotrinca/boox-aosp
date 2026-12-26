@@ -25,6 +25,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.booxaosp.ui.Type;
+
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;

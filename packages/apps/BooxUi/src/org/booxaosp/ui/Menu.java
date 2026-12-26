@@ -1,4 +1,4 @@
-package org.booxaosp.home;
+package org.booxaosp.ui;
 
 import android.content.Context;
 import android.graphics.Color;
@@ -12,14 +12,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /** A list of entries in a rounded frame, the same as in Notes and in the reader. */
-final class Menu {
-    static final int WIDE_DP = 450;
-    final PopupWindow win;
+public final class Menu {
+    public static final int WIDE_DP = 450;
+    public final PopupWindow win;
     private final LinearLayout mBox;
     private final View mRoot;
     private final Context mContext;
 
-    Menu(View root) {
+    public Menu(View root) {
         mRoot = root;
         mContext = root.getContext();
         mBox = new LinearLayout(mContext);
@@ -36,7 +36,7 @@ final class Menu {
     }
 
     /** The edge of all that opens above a page. */
-    static GradientDrawable frame(Context c) {
+    public static GradientDrawable frame(Context c) {
         float d = c.getResources().getDisplayMetrics().density;
         GradientDrawable g = new GradientDrawable();
         g.setColor(Color.WHITE);
@@ -45,7 +45,7 @@ final class Menu {
         return g;
     }
 
-    Menu head(String s) {
+    public Menu head(String s) {
         TextView t = Type.body(new TextView(mContext), 21, 500);
         t.setText(s);
         t.setPadding(dp(30), dp(10), dp(30), dp(6));
@@ -55,7 +55,7 @@ final class Menu {
         return this;
     }
 
-    Menu line() {
+    public Menu line() {
         View v = new View(mContext);
         v.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(1) + 1);
@@ -64,7 +64,7 @@ final class Menu {
         return this;
     }
 
-    Menu add(String name, boolean on, Runnable go) {
+    public Menu add(String name, boolean on, Runnable go) {
         TextView t = Type.display(new TextView(mContext), 35, 700);
         t.setText(name);
         t.setPadding(dp(30), dp(15), dp(30), dp(15));
@@ -81,7 +81,7 @@ final class Menu {
     }
 
     /** As near as possible to this point, without leaving the screen. */
-    void show(int x, int y) {
+    public void show(int x, int y) {
         mBox.measure(View.MeasureSpec.makeMeasureSpec(win.getWidth() - 2 * dp(2), View.MeasureSpec.EXACTLY), 0);
         int room = mRoot.getHeight() - dp(60);
         int h = Math.min(room, mBox.getMeasuredHeight() + 2 * dp(2));

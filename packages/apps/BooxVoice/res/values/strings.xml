@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voice</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Go on</string>
+    <string name="mark">Mark this moment</string>
+    <string name="recording">Recording</string>
+    <string name="writing">Writing the text</string>
+    <string name="listen">Listen</string>
+    <string name="back">Back</string>
+    <string name="italian">Italian</string>
+    <string name="english">English</string>
+    <string name="either">Either</string>
+    <string name="language">Language spoken</string>
+    <string name="again">Write again: spoken in</string>
+    <string name="correct">Correct</string>
+    <string name="copy">Copy</string>
+    <string name="copy_all">Copy all</string>
+    <string name="share_text">Share the text</string>
+    <string name="share_sound">Share the sound</string>
+    <string name="delete_question">Delete “%1$s”?</string>
+    <string name="nothing">Touch Record and speak: the words appear here, and in a text file in the Voce folder. Nothing leaves the tablet.</string>
+    <string name="hearing">Listening…</string>
+    <string name="none_found">Nothing found.</string>
+    <string name="search_words">Search titles and words</string>
+    <string name="no_mic">Without the microphone I cannot record</string>
+    <string name="mic_lost">The microphone was taken by another app: what was said until now is safe</string>
+    <string name="today">today</string>
+    <string name="yesterday">yesterday</string>
+    <string name="finishing">writing %1$d%%</string>
+    <string name="paused">Paused</string>
+    <string name="copied">Copied</string>
+    <string name="silence">No words</string>
+    <string name="cannot_share">Cannot share it</string>
+</resources>

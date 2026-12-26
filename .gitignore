@@ -1,0 +1,12 @@
+# Never publish: proprietary or personal files used by a build
+device/onyx/maxlumi2/private/*
+!device/onyx/maxlumi2/private/README.md
+*.img
+*.raw
+*.raw.gz
+*.wbf
+*.apk
+*.idsig
+adb_keys
+logs/
+__pycache__/

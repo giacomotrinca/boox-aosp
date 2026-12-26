@@ -1,0 +1,94 @@
+diff --git a/prebuilts/api/30.0/private/file.te b/prebuilts/api/30.0/private/file.te
+index 4492002..114312a 100644
+--- a/prebuilts/api/30.0/private/file.te
++++ b/prebuilts/api/30.0/private/file.te
+@@ -26,3 +26,6 @@ type ota_image_data_file, file_type, data_file_type, core_data_file_type;
+ 
+ # /data/misc/emergencynumberdb
+ type emergency_data_file, file_type, data_file_type, core_data_file_type;
++
++# Onyx Boox: e-ink front light
++type sysfs_onyx_light, fs_type, sysfs_type;
+diff --git a/prebuilts/api/30.0/private/file_contexts b/prebuilts/api/30.0/private/file_contexts
+index 9620b75..b460ad5 100644
+--- a/prebuilts/api/30.0/private/file_contexts
++++ b/prebuilts/api/30.0/private/file_contexts
+@@ -3,6 +3,7 @@
+ /                   u:object_r:rootfs:s0
+ 
+ # Data files
++/waveform(/.*)?     u:object_r:rootfs:s0
+ /adb_keys           u:object_r:adb_keys_file:s0
+ /build\.prop        u:object_r:rootfs:s0
+ /default\.prop      u:object_r:rootfs:s0
+diff --git a/prebuilts/api/30.0/private/genfs_contexts b/prebuilts/api/30.0/private/genfs_contexts
+index d05e907..ae2cb92 100644
+--- a/prebuilts/api/30.0/private/genfs_contexts
++++ b/prebuilts/api/30.0/private/genfs_contexts
+@@ -110,6 +110,7 @@ genfscon sysfs / u:object_r:sysfs:s0
+ genfscon sysfs /devices/system/cpu u:object_r:sysfs_devices_system_cpu:s0
+ genfscon sysfs /class/android_usb                 u:object_r:sysfs_android_usb:s0
+ genfscon sysfs /class/extcon                      u:object_r:sysfs_extcon:s0
++genfscon sysfs /devices/platform/soc/soc:onyx_bl  u:object_r:sysfs_onyx_light:s0
+ genfscon sysfs /class/leds                        u:object_r:sysfs_leds:s0
+ genfscon sysfs /class/net                         u:object_r:sysfs_net:s0
+ genfscon sysfs /class/rfkill/rfkill0/state        u:object_r:sysfs_bluetooth_writable:s0
+diff --git a/prebuilts/api/30.0/private/system_server.te b/prebuilts/api/30.0/private/system_server.te
+index 3c1d192..e2f24b7 100644
+--- a/prebuilts/api/30.0/private/system_server.te
++++ b/prebuilts/api/30.0/private/system_server.te
+@@ -1182,3 +1182,7 @@ neverallow { domain -init -system_server } socket_hook_prop:property_service set
+ # BINDER_GET_FROZEN_INFO is used by system_server to determine the state of a frozen binder
+ # interface
+ neverallowxperm { domain -system_server } binder_device:chr_file ioctl { BINDER_FREEZE BINDER_GET_FROZEN_INFO };
++
++# Onyx Boox: e-ink front light (EinkFrontLight)
++allow system_server sysfs_onyx_light:dir search;
++allow system_server sysfs_onyx_light:file rw_file_perms;
+diff --git a/private/file.te b/private/file.te
+index 4492002..114312a 100644
+--- a/private/file.te
++++ b/private/file.te
+@@ -26,3 +26,6 @@ type ota_image_data_file, file_type, data_file_type, core_data_file_type;
+ 
+ # /data/misc/emergencynumberdb
+ type emergency_data_file, file_type, data_file_type, core_data_file_type;
++
++# Onyx Boox: e-ink front light
++type sysfs_onyx_light, fs_type, sysfs_type;
+diff --git a/private/file_contexts b/private/file_contexts
+index 9620b75..b460ad5 100644
+--- a/private/file_contexts
++++ b/private/file_contexts
+@@ -3,6 +3,7 @@
+ /                   u:object_r:rootfs:s0
+ 
+ # Data files
++/waveform(/.*)?     u:object_r:rootfs:s0
+ /adb_keys           u:object_r:adb_keys_file:s0
+ /build\.prop        u:object_r:rootfs:s0
+ /default\.prop      u:object_r:rootfs:s0
+diff --git a/private/genfs_contexts b/private/genfs_contexts
+index d05e907..ae2cb92 100644
+--- a/private/genfs_contexts
++++ b/private/genfs_contexts
+@@ -110,6 +110,7 @@ genfscon sysfs / u:object_r:sysfs:s0
+ genfscon sysfs /devices/system/cpu u:object_r:sysfs_devices_system_cpu:s0
+ genfscon sysfs /class/android_usb                 u:object_r:sysfs_android_usb:s0
+ genfscon sysfs /class/extcon                      u:object_r:sysfs_extcon:s0
++genfscon sysfs /devices/platform/soc/soc:onyx_bl  u:object_r:sysfs_onyx_light:s0
+ genfscon sysfs /class/leds                        u:object_r:sysfs_leds:s0
+ genfscon sysfs /class/net                         u:object_r:sysfs_net:s0
+ genfscon sysfs /class/rfkill/rfkill0/state        u:object_r:sysfs_bluetooth_writable:s0
+diff --git a/private/system_server.te b/private/system_server.te
+index 3c1d192..e2f24b7 100644
+--- a/private/system_server.te
++++ b/private/system_server.te
+@@ -1182,3 +1182,7 @@ neverallow { domain -init -system_server } socket_hook_prop:property_service set
+ # BINDER_GET_FROZEN_INFO is used by system_server to determine the state of a frozen binder
+ # interface
+ neverallowxperm { domain -system_server } binder_device:chr_file ioctl { BINDER_FREEZE BINDER_GET_FROZEN_INFO };
++
++# Onyx Boox: e-ink front light (EinkFrontLight)
++allow system_server sysfs_onyx_light:dir search;
++allow system_server sysfs_onyx_light:file rw_file_perms;

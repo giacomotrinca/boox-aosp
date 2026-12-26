@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Casa</string>
+    <string name="write">Scrivi</string>
+    <string name="read">Leggi</string>
+    <string name="manga">Manga</string>
+    <string name="news">Notizie</string>
+    <string name="web">Web</string>
+    <string name="all_apps">Tutte le app</string>
+    <string name="rotate">Ruota</string>
+    <string name="wifi">Wi‑Fi</string>
+    <string name="settings">Impostazioni</string>
+    <string name="clean_screen">Pulisci lo schermo</string>
+    <string name="books">Libri</string>
+    <string name="apps">App</string>
+    <string name="page_of">%1$d di %2$d</string>
+    <string name="no_books">Copia i libri nella cartella Books: compariranno qui.</string>
+    <string name="home">Home</string>
+    <string name="previous_page">Pagina prima</string>
+    <string name="next_page">Pagina dopo</string>
+    <string name="app_info">Informazioni</string>
+    <string name="uninstall">Disinstalla</string>
+    <string name="restore">Ripristina: %1$s</string>
+    <string name="choose_app">App per questa voce</string>
+    <string name="charging">%1$s in carica</string>
+    <string name="not_installed">App non installata</string>
+    <string name="cannot_open">Non riesco ad aprirla</string>
+    <string name="light">Luce</string>
+    <string name="warmth">Calore</string>
+    <string name="no_open_apps">Nessuna app aperta</string>
+    <string name="close_all">Chiudi\ntutte</string>
+    <string name="close">Chiudi %1$s</string>
+</resources>

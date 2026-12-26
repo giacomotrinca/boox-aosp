@@ -1,0 +1,122 @@
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="Boox AOSP: Android 11, rebuilt for e-ink on the Onyx Boox Max Lumi 2. It boots once from a temporary image and the stock system stays put.">
+</p>
+
+Plain Android from Google's sources, running on a 13.3-inch e-ink tablet, with the parts a generic image lacks: panel updates, front light, pen, and an interface drawn for black and white.
+
+<table>
+  <tr>
+    <td width="33%"><img src="./assets/screenshots/home-day.png" alt="Home screen by day: a large clock next to the Gasometer of Rome with the sun behind it, the words Write, Read, Manga, News, Web, and the cover of the current book"></td>
+    <td width="33%"><img src="./assets/screenshots/home-night.png" alt="Home screen at night: the picture is inverted and the moon replaces the sun"></td>
+    <td width="33%"><img src="./assets/screenshots/lock-asleep.png" alt="Sleeping screen: the cover of the current book stands in front of the Gasometer"></td>
+  </tr>
+  <tr>
+    <td>The sun crosses the lattice from the real sunrise to sunset.</td>
+    <td>After sunset the print inverts and the moon rises, in its actual phase.</td>
+    <td>Asleep, the panel keeps the cover of the book you are reading.</td>
+  </tr>
+</table>
+
+<sub>Screenshots taken on the tablet.</sub>
+
+> [!WARNING]
+> This is an experiment on one tablet, a Max Lumi 2 on firmware 4.2. Read [docs/safety.md](docs/safety.md) before you try it. There are no prebuilt images: each build needs a file from your own tablet that cannot be shared.
+
+## Why a generic image is not enough
+
+E-ink has to be told which pixels changed and how to move them. Onyx does that in a modified SurfaceFlinger, and a generic image replaces it with one that knows nothing about the panel. This project rebuilds that half in AOSP and leaves the vendor half alone.
+
+<p align="center">
+  <img src="./assets/readme/frame-path.svg" width="100%" alt="App frames become damage rectangles, SurfaceFlinger composes them on the GPU and sends vendor command 0x802 to the composer, which drives the panel. Pen points become strokes in a transparent layer and use the fast DU waveform, while pages use AUTO.">
+</p>
+
+- **Partial updates.** The damage each app reports is carried to the panel as rectangles. When nothing changes, no update is sent.
+- **One step instead of an animation.** The shade opens as a white page, scrollbars disappear at once, and there is no fade to black.
+- **Front light.** Android's brightness setting drives the panel light. A second control sets its warmth.
+- **Pen.** Apps written with the Onyx SDK find the digitizer and the coordinate mapping they expect.
+
+How it was worked out, with formats and pitfalls: [docs/epdc.md](docs/epdc.md) and [docs/pen.md](docs/pen.md).
+
+## An interface for paper
+
+`BooxHome` is the home screen, the lock screen and the taskbar. It never scrolls and never animates: each gesture is one redraw.
+
+<p align="center">
+  <img src="./assets/screenshots/home-landscape.png" width="100%" alt="Home screen in landscape: picture and clock on the left, words and book cover on the right">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="./assets/screenshots/lock-landscape.png" alt="Sleeping screen in landscape, with the book cover on the left and the Gasometer on the right"></td>
+    <td width="50%"><img src="./assets/screenshots/taskbar.png" alt="Taskbar along the bottom edge with the open apps, a cross under each one, and Close all"></td>
+  </tr>
+  <tr>
+    <td><b>Swipe to unlock, the way you hold it.</b> The tablet has no motion sensor, so the direction of the swipe sets the rotation.</td>
+    <td><b>A taskbar, not a carousel.</b> Swipe up and hold. Only the bottom strip of the panel is redrawn.</td>
+  </tr>
+</table>
+
+The building is the [Gasometer of Rome](https://it.wikipedia.org/wiki/Gazometro_di_Roma), in the [Ostiense](https://en.wikipedia.org/wiki/Ostiense) district. It is drawn in code, in true perspective, so it stays sharp at any size. The interface speaks English and Italian.
+
+## What works
+
+| | State |
+| --- | --- |
+| Boot, display, partial updates | Works |
+| Touch, gestures, rotation by hand | Works |
+| Front light and warmth | Works |
+| Home screen, taskbar, shade | Works |
+| Pen in Onyx Notes, reading in NeoReader (your own copies) | Works. The stroke appears when the pen is lifted |
+| Ink that follows the pen | In the code, not yet tested on the tablet |
+| Lock screen | Tested by hand. The hook on the power button is not yet tested |
+| Wi-Fi, Bluetooth | They turn on. Not tested further |
+| Audio, battery life in sleep | Not tested |
+| Fast scrolling | Heavy: every step redraws the page |
+
+Onyx's apps are not part of this repository, and neither is any other Onyx file.
+
+## Try it
+
+You need a Max Lumi 2, a Linux PC with about 300 GB free, and a full backup of your tablet.
+
+```bash
+export AOSP_ROOT=/path/to/aosp11            # a clean android-11.0.0_r48 checkout
+
+tools/apply.sh                              # patches, device folder, home app
+tools/extract-waveform.sh system_a.img      # from a dump of your own tablet
+tools/aosp-env.sh m -j12 systemimage
+```
+
+Then run it once, without touching the installed system:
+
+```bash
+tools/dsu-prepare.sh                        # checks the image, copies it, prints SIZE
+tools/dsu-install.sh SIZE                   # temporary slot (Dynamic System Updates)
+tools/dsu-boot.sh logs/first                # one boot, with logs on the PC
+```
+
+The next reboot returns to the stock system. Every step is explained in [docs/building.md](docs/building.md).
+
+## What is where
+
+| Path | Content |
+| --- | --- |
+| [`patches/`](patches) | One patch per AOSP project |
+| [`device/onyx/maxlumi2/`](device/onyx/maxlumi2) | Product settings and resource overlays |
+| [`packages/apps/BooxHome/`](packages/apps/BooxHome) | Home screen, lock screen, taskbar, light panel |
+| [`tools/`](tools) | Build, check, temporary boot, quick reload |
+| [`docs/`](docs) | [Hardware](docs/hardware.md) · [Panel](docs/epdc.md) · [Pen](docs/pen.md) · [Building](docs/building.md) · [Safety](docs/safety.md) |
+
+## Next
+
+- Test the live ink, then tune its latency
+- Lighter scrolling
+- A reading and writing app made for this screen
+
+If you have another Boox, notes on how its panel differs are welcome in the issues.
+
+## License
+
+[Apache 2.0](LICENSE), like the Android sources it patches. The [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) fonts are under the [SIL Open Font License](packages/apps/BooxHome/OFL.txt).
+
+This is an independent project, not affiliated with Onyx International or Google. Boox and Android are trademarks of their owners.

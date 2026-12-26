@@ -1,0 +1,178 @@
+diff --git a/quickstep/recents_ui_overrides/src/com/android/quickstep/OverviewCommandHelper.java b/quickstep/recents_ui_overrides/src/com/android/quickstep/OverviewCommandHelper.java
+index 4879db7..a35522f 100644
+--- a/quickstep/recents_ui_overrides/src/com/android/quickstep/OverviewCommandHelper.java
++++ b/quickstep/recents_ui_overrides/src/com/android/quickstep/OverviewCommandHelper.java
+@@ -71,6 +71,9 @@ public class OverviewCommandHelper {
+ 
+         ActivityManagerWrapper.getInstance()
+                 .closeSystemWindows(CLOSE_SYSTEM_WINDOWS_REASON_RECENTS);
++        if (com.android.quickstep.inputconsumers.EinkInputConsumer.showTaskbar(mContext)) {
++            return;
++        }
+         MAIN_EXECUTOR.execute(new RecentsActivityCommand<>());
+     }
+ 
+diff --git a/quickstep/recents_ui_overrides/src/com/android/quickstep/TouchInteractionService.java b/quickstep/recents_ui_overrides/src/com/android/quickstep/TouchInteractionService.java
+index 7b91001..9a558a8 100644
+--- a/quickstep/recents_ui_overrides/src/com/android/quickstep/TouchInteractionService.java
++++ b/quickstep/recents_ui_overrides/src/com/android/quickstep/TouchInteractionService.java
+@@ -75,6 +75,7 @@ import com.android.launcher3.util.WindowBounds;
+ import com.android.quickstep.inputconsumers.AccessibilityInputConsumer;
+ import com.android.quickstep.inputconsumers.AssistantInputConsumer;
+ import com.android.quickstep.inputconsumers.DeviceLockedInputConsumer;
++import com.android.quickstep.inputconsumers.EinkInputConsumer;
+ import com.android.quickstep.inputconsumers.OtherActivityInputConsumer;
+ import com.android.quickstep.inputconsumers.OverscrollInputConsumer;
+ import com.android.quickstep.inputconsumers.OverviewInputConsumer;
+@@ -672,6 +673,11 @@ public class TouchInteractionService extends Service implements PluginListener<O
+ 
+         if (gestureState.getRunningTask() == null) {
+             return mResetGestureInputConsumer;
++        } else if (mDeviceState.isFullyGesturalNavMode()
++                && !mDeviceState.isGestureBlockedActivity(gestureState.getRunningTask())) {
++            // E-ink: no window following the finger.
++            return new EinkInputConsumer(this, mInputMonitorCompat,
++                    mOverviewComponentObserver.getHomeIntent());
+         } else if (previousGestureState.isRunningAnimationToLauncher()
+                 || gestureState.getActivityInterface().isResumed()
+                 || forceOverviewInputConsumer) {
+diff --git a/quickstep/recents_ui_overrides/src/com/android/quickstep/inputconsumers/EinkInputConsumer.java b/quickstep/recents_ui_overrides/src/com/android/quickstep/inputconsumers/EinkInputConsumer.java
+new file mode 100644
+index 0000000..e14f0fd
+--- /dev/null
++++ b/quickstep/recents_ui_overrides/src/com/android/quickstep/inputconsumers/EinkInputConsumer.java
+@@ -0,0 +1,134 @@
++package com.android.quickstep.inputconsumers;
++
++import static android.view.MotionEvent.ACTION_CANCEL;
++import static android.view.MotionEvent.ACTION_DOWN;
++import static android.view.MotionEvent.ACTION_MOVE;
++import static android.view.MotionEvent.ACTION_POINTER_DOWN;
++import static android.view.MotionEvent.ACTION_UP;
++
++import android.content.ActivityNotFoundException;
++import android.content.Context;
++import android.content.Intent;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.Log;
++import android.view.MotionEvent;
++import android.view.ViewConfiguration;
++
++import com.android.quickstep.InputConsumer;
++import com.android.systemui.shared.system.InputMonitorCompat;
++
++/**
++ * Bottom edge gestures for e-ink: no window follows the finger. Releasing it goes home;
++ * holding it still opens the taskbar. One redraw per gesture.
++ */
++public class EinkInputConsumer implements InputConsumer {
++    private static final String TAG = "EinkInputConsumer";
++    private static final String ACTION_TASKBAR = "org.booxaosp.home.action.TASKBAR";
++    private static final long HOLD_MS = 350;
++
++    private final Context mContext;
++    private final InputMonitorCompat mInputMonitor;
++    private final Intent mHomeIntent;
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private final Runnable mHold = this::onHold;
++    private final float mSlop;
++    private final float mMinDistance;
++
++    private float mDownX;
++    private float mDownY;
++    private float mHoldX;
++    private float mHoldY;
++    private boolean mPilfered;
++    private boolean mDone;
++
++    public EinkInputConsumer(Context context, InputMonitorCompat monitor, Intent homeIntent) {
++        mContext = context;
++        mInputMonitor = monitor;
++        mHomeIntent = homeIntent;
++        mSlop = ViewConfiguration.get(context).getScaledTouchSlop();
++        mMinDistance = 40 * context.getResources().getDisplayMetrics().density;
++    }
++
++    @Override
++    public int getType() {
++        return TYPE_OTHER_ACTIVITY;
++    }
++
++    @Override
++    public void onConsumerAboutToBeSwitched() {
++        cancel();
++    }
++
++    @Override
++    public void onMotionEvent(MotionEvent ev) {
++        if (ev.getActionMasked() == ACTION_DOWN) {
++            mDownX = ev.getX();
++            mDownY = ev.getY();
++            return;
++        }
++        if (mDone) return;
++        switch (ev.getActionMasked()) {
++            case ACTION_POINTER_DOWN:
++                if (!mPilfered) cancel();
++                break;
++            case ACTION_MOVE: {
++                float up = mDownY - ev.getY();
++                float side = Math.abs(ev.getX() - mDownX);
++                if (!mPilfered) {
++                    if (side > mSlop && side > up) {
++                        cancel(); // horizontal gesture: it belongs to the app
++                        break;
++                    }
++                    if (up <= mSlop) break;
++                    mPilfered = true;
++                    mInputMonitor.pilferPointers();
++                }
++                if (up < mMinDistance) {
++                    mHandler.removeCallbacks(mHold);
++                } else if (!mHandler.hasCallbacks(mHold)
++                        || Math.hypot(ev.getX() - mHoldX, ev.getY() - mHoldY) > mSlop) {
++                    mHoldX = ev.getX();
++                    mHoldY = ev.getY();
++                    mHandler.removeCallbacks(mHold);
++                    mHandler.postDelayed(mHold, HOLD_MS);
++                }
++                break;
++            }
++            case ACTION_UP:
++                if (mPilfered && mDownY - ev.getY() >= mMinDistance) start(mHomeIntent);
++                cancel();
++                break;
++            case ACTION_CANCEL:
++                cancel();
++                break;
++        }
++    }
++
++    private void onHold() {
++        if (mDone) return;
++        cancel();
++        showTaskbar(mContext);
++    }
++
++    private void cancel() {
++        mDone = true;
++        mHandler.removeCallbacks(mHold);
++    }
++
++    private void start(Intent intent) {
++        mContext.startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++    }
++
++    /** True if the taskbar was opened. */
++    public static boolean showTaskbar(Context context) {
++        try {
++            context.startActivity(new Intent(ACTION_TASKBAR).setPackage("org.booxaosp.home")
++                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++            return true;
++        } catch (ActivityNotFoundException e) {
++            Log.w(TAG, "taskbar not installed");
++            return false;
++        }
++    }
++}

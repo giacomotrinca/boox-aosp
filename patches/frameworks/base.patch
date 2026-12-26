@@ -1,0 +1,1179 @@
+diff --git a/config/hiddenapi-greylist-packages.txt b/config/hiddenapi-greylist-packages.txt
+index 986d2591..28f40f36 100644
+--- a/config/hiddenapi-greylist-packages.txt
++++ b/config/hiddenapi-greylist-packages.txt
+@@ -1,3 +1,4 @@
++android.onyx
+ gov.nist.core
+ gov.nist.core.net
+ gov.nist.javax.sip
+diff --git a/core/java/android/onyx/PenInk.java b/core/java/android/onyx/PenInk.java
+new file mode 100644
+index 00000000..d83f5082
+--- /dev/null
++++ b/core/java/android/onyx/PenInk.java
+@@ -0,0 +1,479 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.onyx;
++
++import android.annotation.Nullable;
++import android.graphics.Bitmap;
++import android.graphics.BitmapShader;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Matrix;
++import android.graphics.Paint;
++import android.graphics.PixelFormat;
++import android.graphics.Point;
++import android.graphics.PorterDuff;
++import android.graphics.Rect;
++import android.graphics.RectF;
++import android.graphics.Shader;
++import android.os.Process;
++import android.os.SystemClock;
++import android.system.ErrnoException;
++import android.system.Os;
++import android.system.OsConstants;
++import android.system.StructPollfd;
++import android.util.Log;
++import android.view.Surface;
++import android.view.SurfaceControl;
++import android.view.View;
++import android.view.ViewRootImpl;
++
++import java.io.FileDescriptor;
++import java.io.InterruptedIOException;
++import java.lang.ref.WeakReference;
++import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
++import java.util.Arrays;
++
++/**
++ * Ink drawn while the pen is still moving, for applications written with the Onyx SDK: they only
++ * collect the points of a stroke and draw it once the pen is lifted, leaving to the system what is
++ * seen in the meantime.
++ *
++ * It lives in a transparent layer above the window of the application ("BooxInk", the name tells
++ * SurfaceFlinger to use the fast waveform) and goes away shortly after the application has drawn
++ * its own copy.
++ */
++final class PenInk {
++    private static final String TAG = "PenInk";
++    private static final String LAYER_NAME = "BooxInk"; // also in SurfaceFlinger's BufferLayer.cpp
++    private static final String DEVICE = "/dev/input/event3";
++
++    static final int STATE_STOP = 0;
++    static final int STATE_DRAWING = 2;
++
++    private static final int STYLE_FOUNTAIN = 1;
++    private static final int STYLE_MARKER = 2;
++    private static final int STYLE_BRUSH = 3;
++
++    private static final int EV_SYN = 0;
++    private static final int EV_KEY = 1;
++    private static final int EV_ABS = 3;
++    private static final int SYN_REPORT = 0;
++    private static final int ABS_X = 0;
++    private static final int ABS_Y = 1;
++    private static final int ABS_PRESSURE = 24;
++    private static final int BTN_TOOL_RUBBER = 0x141;
++    private static final int BTN_TOUCH = 0x14a;
++    private static final int BTN_STYLUS = 0x14b;
++
++    /** Time left to the application to draw the finished stroke before ours is removed. */
++    private static final long ERASE_DELAY_MS = 450;
++    /** The layer costs memory and composition time: without a pen around it is released. */
++    private static final long RELEASE_DELAY_MS = 30_000;
++    private static final int SEGMENT = 5; // x0, y0, x1, y1, width
++
++    private static final PenInk sInstance = new PenInk();
++
++    static PenInk get() {
++        return sInstance;
++    }
++
++    // Written by the application, read by the pen thread.
++    private volatile int mState = STATE_STOP;
++    private volatile WeakReference<View> mView = new WeakReference<>(null);
++    private volatile int[] mLimit = {};
++    private volatile int[] mExclude = {};
++    private volatile float mWidth = 3;
++    private volatile int mColor = Color.BLACK;
++    private volatile int mStyle;
++    private volatile boolean mSideButtonErases;
++    private Thread mThread;
++    private FileDescriptor mWake;
++
++    // Everything below belongs to the pen thread.
++    private final Paint mPaint = new Paint();
++    private Shader mMarkerPattern;
++    private SurfaceControl mParent;
++    private SurfaceControl mLayer;
++    private Surface mSurface;
++    private final Point mSize = new Point();
++    private float[] mSegments = new float[SEGMENT * 1024];
++    private int mCount;
++    private final Rect mInked = new Rect();
++    private final Rect mDirty = new Rect();
++    private int mRawX;
++    private int mRawY;
++    private int mPressure;
++    private boolean mTouching;
++    private boolean mRubber;
++    private boolean mSideButton;
++    private boolean mWasTouching;
++    private boolean mInStroke;
++    private float mLastX;
++    private float mLastY;
++    private Matrix mRawToScreen;
++    private final RectF mClip = new RectF();
++    private long mEraseAt;
++    private long mReleaseAt;
++
++    private PenInk() {}
++
++    void setView(@Nullable View view) {
++        if (view != null && mView.get() != view) mView = new WeakReference<>(view);
++    }
++
++    void setLimit(@Nullable int[] rects) {
++        mLimit = rects == null ? new int[0] : rects.clone();
++    }
++
++    void setExclude(@Nullable int[] rects) {
++        mExclude = rects == null ? new int[0] : rects.clone();
++    }
++
++    void setWidth(float width) {
++        mWidth = width;
++    }
++
++    void setColor(int color) {
++        mColor = color;
++    }
++
++    void setStyle(int style) {
++        mStyle = style;
++    }
++
++    void setSideButtonErases(boolean erases) {
++        mSideButtonErases = erases;
++    }
++
++    synchronized void setState(int state) {
++        mState = state;
++        if (state == STATE_STOP) {
++            if (mThread != null) {
++                closeQuietly(mWake); // the thread sees the other end hang up and leaves
++                mWake = null;
++                mThread = null;
++            }
++        } else if (state == STATE_DRAWING && mThread == null) {
++            try {
++                final FileDescriptor[] pipe = Os.pipe2(OsConstants.O_CLOEXEC);
++                mWake = pipe[1];
++                final Thread previous = mLastThread;
++                mThread = new Thread(() -> {
++                    try {
++                        if (previous != null) previous.join();
++                        run(pipe[0]);
++                    } catch (InterruptedException | RuntimeException e) {
++                        Log.w(TAG, "Live ink stopped", e);
++                    } finally {
++                        release();
++                        closeQuietly(pipe[0]);
++                    }
++                }, TAG);
++                mLastThread = mThread;
++                mThread.start();
++            } catch (ErrnoException e) {
++                Log.w(TAG, "No live ink", e);
++            }
++        }
++    }
++
++    private Thread mLastThread;
++
++    private void run(FileDescriptor wake) {
++        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
++        FileDescriptor pen = null;
++        try {
++            pen = Os.open(DEVICE, OsConstants.O_RDONLY | OsConstants.O_NONBLOCK
++                    | OsConstants.O_CLOEXEC, 0);
++            final int header = Process.is64Bit() ? 16 : 8; // struct timeval
++            final int eventSize = header + 8;
++            final ByteBuffer buffer =
++                    ByteBuffer.allocateDirect(eventSize * 256).order(ByteOrder.nativeOrder());
++            final StructPollfd[] fds = {new StructPollfd(), new StructPollfd()};
++            fds[0].fd = pen;
++            fds[0].events = (short) OsConstants.POLLIN;
++            fds[1].fd = wake;
++            mTouching = mWasTouching = mInStroke = false;
++            mEraseAt = mReleaseAt = 0;
++            while (true) {
++                Os.poll(fds, timeout());
++                if (fds[1].revents != 0) return;
++                if ((fds[0].revents & OsConstants.POLLIN) != 0) {
++                    // Take all that has arrived in the meantime, then draw it at once.
++                    while (true) {
++                        buffer.clear();
++                        int read;
++                        try {
++                            read = Os.read(pen, buffer);
++                        } catch (ErrnoException e) {
++                            if (e.errno == OsConstants.EAGAIN) break;
++                            throw e;
++                        }
++                        if (read <= 0) break;
++                        for (int at = 0; at + eventSize <= read; at += eventSize) {
++                            onEvent(buffer.getShort(at + header), buffer.getShort(at + header + 2),
++                                    buffer.getInt(at + header + 4));
++                        }
++                    }
++                    prepareLayer();
++                    draw();
++                } else if (fds[0].revents != 0) {
++                    return; // device gone
++                }
++                final long now = SystemClock.uptimeMillis();
++                if (mEraseAt != 0 && now >= mEraseAt) {
++                    mEraseAt = 0;
++                    mCount = 0;
++                    mDirty.union(mInked);
++                    mInked.setEmpty();
++                    draw();
++                }
++                if (mReleaseAt != 0 && now >= mReleaseAt) {
++                    mReleaseAt = 0;
++                    release();
++                }
++            }
++        } catch (ErrnoException | InterruptedIOException e) {
++            Log.w(TAG, "Live ink stopped", e);
++        } finally {
++            if (pen != null) closeQuietly(pen);
++        }
++    }
++
++    private int timeout() {
++        long next = mEraseAt != 0 ? mEraseAt : mReleaseAt;
++        return next == 0 ? -1 : (int) Math.max(0, next - SystemClock.uptimeMillis());
++    }
++
++    private void onEvent(int type, int code, int value) {
++        code &= 0xffff;
++        if (type == EV_ABS) {
++            if (code == ABS_X) mRawX = value;
++            else if (code == ABS_Y) mRawY = value;
++            else if (code == ABS_PRESSURE) mPressure = value;
++        } else if (type == EV_KEY) {
++            if (code == BTN_TOUCH) mTouching = value != 0;
++            else if (code == BTN_TOOL_RUBBER) mRubber = value != 0;
++            else if (code == BTN_STYLUS) mSideButton = value != 0;
++        } else if (type == EV_SYN && code == SYN_REPORT) {
++            onReport();
++        }
++    }
++
++    private void onReport() {
++        if (!mTouching) {
++            if (mInStroke) mEraseAt = SystemClock.uptimeMillis() + ERASE_DELAY_MS;
++            mInStroke = mWasTouching = false;
++            return;
++        }
++        final boolean down = !mWasTouching;
++        mWasTouching = true;
++        if (down) {
++            mRawToScreen = ViewUpdateHelper.rawToScreen();
++        } else if (!mInStroke) {
++            return;
++        }
++        final float[] point = {mRawX, mRawY};
++        mRawToScreen.mapPoints(point);
++        if (down) {
++            if (!startsStroke(point[0], point[1])) return;
++            mInStroke = true;
++            mEraseAt = 0; // the previous strokes stay until the pen rests
++            mLastX = point[0];
++            mLastY = point[1];
++        } else if (mState != STATE_DRAWING) {
++            mInStroke = false;
++            mEraseAt = SystemClock.uptimeMillis() + ERASE_DELAY_MS;
++            return;
++        }
++        addSegment(mLastX, mLastY, point[0], point[1], width());
++        mLastX = point[0];
++        mLastY = point[1];
++    }
++
++    private float width() {
++        final float pressure = mPressure / ViewUpdateHelper.getMaxTouchPressure();
++        switch (mStyle) {
++            case STYLE_FOUNTAIN:
++                return Math.max(1.5f, mWidth * (0.5f + 0.7f * pressure));
++            case STYLE_BRUSH:
++                return Math.max(1.5f, mWidth * (0.2f + 1.2f * pressure));
++            default:
++                return Math.max(1.5f, mWidth);
++        }
++    }
++
++    /** Whether a stroke beginning here is ink: not on the toolbars, not under a dialog. */
++    private boolean startsStroke(float x, float y) {
++        final View view = mView.get();
++        if (mState != STATE_DRAWING || mRubber || (mSideButton && mSideButtonErases)
++                || view == null || !view.isAttachedToWindow() || !view.hasWindowFocus()) {
++            return false;
++        }
++        final int[] at = view.getLocationOnScreen();
++        final int[] limit = mLimit;
++        mClip.set(at[0], at[1], at[0] + view.getWidth(), at[1] + view.getHeight());
++        if (limit.length >= 4) {
++            int found = -1;
++            for (int i = 0; i + 4 <= limit.length && found < 0; i += 4) {
++                if (contains(limit, i, x - at[0], y - at[1])) found = i;
++            }
++            if (found < 0) return false;
++            if (!mClip.intersect(limit[found] + at[0], limit[found + 1] + at[1],
++                    limit[found + 2] + at[0], limit[found + 3] + at[1])) {
++                return false;
++            }
++        }
++        final int[] exclude = mExclude;
++        for (int i = 0; i + 4 <= exclude.length; i += 4) {
++            if (contains(exclude, i, x - at[0], y - at[1])) return false;
++        }
++        return mClip.contains(x, y);
++    }
++
++    private static boolean contains(int[] rects, int i, float x, float y) {
++        return x >= rects[i] && y >= rects[i + 1] && x < rects[i + 2] && y < rects[i + 3];
++    }
++
++    private void addSegment(float x0, float y0, float x1, float y1, float width) {
++        if (!mClip.contains(x1, y1)) return;
++        final int at = mCount * SEGMENT;
++        if (at == mSegments.length) mSegments = Arrays.copyOf(mSegments, at * 2);
++        mSegments[at] = x0;
++        mSegments[at + 1] = y0;
++        mSegments[at + 2] = x1;
++        mSegments[at + 3] = y1;
++        mSegments[at + 4] = width;
++        mCount++;
++        final int margin = (int) Math.ceil(width / 2) + 1;
++        mDirty.union((int) Math.min(x0, x1) - margin, (int) Math.min(y0, y1) - margin,
++                (int) Math.max(x0, x1) + margin + 1, (int) Math.max(y0, y1) + margin + 1);
++    }
++
++    /** Called while the pen is near the screen, normally well before it touches it. */
++    private void prepareLayer() {
++        mReleaseAt = SystemClock.uptimeMillis() + RELEASE_DELAY_MS;
++        final View view = mView.get();
++        final ViewRootImpl root = view == null ? null : view.getViewRootImpl();
++        final SurfaceControl parent = root == null ? null : root.getSurfaceControl();
++        if (mState != STATE_DRAWING || parent == null || !parent.isValid()) return;
++        final Point size = new Point();
++        view.getDisplay().getRealSize(size);
++        if (mLayer != null && mParent == parent && mSize.equals(size) && mLayer.isValid()) return;
++
++        release();
++        mParent = parent;
++        mSize.set(size.x, size.y);
++        final int[] onScreen = view.getLocationOnScreen();
++        final int[] inWindow = new int[2];
++        view.getLocationInWindow(inWindow);
++        mLayer = new SurfaceControl.Builder()
++                .setName(LAYER_NAME)
++                .setParent(parent)
++                .setBufferSize(size.x, size.y)
++                .setFormat(PixelFormat.TRANSLUCENT)
++                .setCallsite("PenInk.prepareLayer")
++                .build();
++        mSurface = new Surface();
++        mSurface.copyFrom(mLayer);
++        try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
++            t.setLayer(mLayer, Integer.MAX_VALUE)
++                    .setPosition(mLayer, inWindow[0] - onScreen[0], inWindow[1] - onScreen[1])
++                    .show(mLayer)
++                    .apply();
++        }
++        mDirty.set(0, 0, size.x, size.y); // the first buffer must be cleared
++        Log.i(TAG, "Layer ready, " + size.x + "x" + size.y);
++    }
++
++    private void draw() {
++        if (mDirty.isEmpty() || mSurface == null || !mSurface.isValid()) return;
++        final Rect dirty = new Rect(mDirty);
++        mDirty.setEmpty();
++        if (!dirty.intersect(0, 0, mSize.x, mSize.y)) return;
++        final Canvas canvas;
++        try {
++            canvas = mSurface.lockCanvas(dirty); // may enlarge the area to be drawn
++        } catch (Surface.OutOfResourcesException | IllegalArgumentException e) {
++            Log.w(TAG, "Cannot draw", e);
++            return;
++        }
++        try {
++            canvas.drawColor(0, PorterDuff.Mode.CLEAR);
++            mPaint.setAntiAlias(false); // the fast waveform knows only black and white
++            mPaint.setStyle(Paint.Style.STROKE);
++            mPaint.setStrokeCap(Paint.Cap.ROUND);
++            final int color = mColor;
++            final boolean light = Color.luminance(color | 0xff000000) > 0.6f;
++            mPaint.setColor(light ? Color.WHITE : Color.BLACK);
++            mPaint.setShader(mStyle == STYLE_MARKER ? markerPattern() : null);
++            for (int i = 0; i < mCount * SEGMENT; i += SEGMENT) {
++                final float x0 = mSegments[i];
++                final float y0 = mSegments[i + 1];
++                final float x1 = mSegments[i + 2];
++                final float y1 = mSegments[i + 3];
++                final float width = mSegments[i + 4];
++                final float margin = width / 2 + 1;
++                if (Math.max(x0, x1) + margin < dirty.left || Math.min(x0, x1) - margin > dirty.right
++                        || Math.max(y0, y1) + margin < dirty.top
++                        || Math.min(y0, y1) - margin > dirty.bottom) {
++                    continue;
++                }
++                mPaint.setStrokeWidth(width);
++                if (x0 == x1 && y0 == y1) canvas.drawPoint(x0, y0, mPaint);
++                else canvas.drawLine(x0, y0, x1, y1, mPaint);
++                mInked.union((int) (Math.min(x0, x1) - margin) - 1,
++                        (int) (Math.min(y0, y1) - margin) - 1,
++                        (int) (Math.max(x0, x1) + margin) + 1,
++                        (int) (Math.max(y0, y1) + margin) + 1);
++            }
++        } finally {
++            mSurface.unlockCanvasAndPost(canvas);
++        }
++    }
++
++    private Shader markerPattern() {
++        if (mMarkerPattern == null) {
++            final Bitmap tile = Bitmap.createBitmap(
++                    new int[] {Color.BLACK, 0, 0, 0}, 2, 2, Bitmap.Config.ARGB_8888);
++            mMarkerPattern = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
++        }
++        return mMarkerPattern;
++    }
++
++    private void release() {
++        if (mSurface != null) mSurface.release();
++        if (mLayer != null) {
++            if (mLayer.isValid()) {
++                try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
++                    t.remove(mLayer).apply();
++                }
++            }
++        }
++        mSurface = null;
++        mLayer = null;
++        mParent = null;
++    }
++
++    private static void closeQuietly(FileDescriptor fd) {
++        try {
++            if (fd != null) Os.close(fd);
++        } catch (ErrnoException ignored) {
++        }
++    }
++}
+diff --git a/core/java/android/onyx/ViewUpdateHelper.java b/core/java/android/onyx/ViewUpdateHelper.java
+new file mode 100644
+index 00000000..9b4bf567
+--- /dev/null
++++ b/core/java/android/onyx/ViewUpdateHelper.java
+@@ -0,0 +1,167 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.onyx;
++
++import android.graphics.Matrix;
++import android.hardware.display.DisplayManagerGlobal;
++import android.view.Display;
++import android.view.Surface;
++import android.view.View;
++
++/**
++ * Pen coordinates for applications written with the Onyx SDK, which look this class up by name.
++ * They read the digitizer themselves and need to know how it is laid out over the screen.
++ *
++ * "Raw" is the digitizer, "epd" the panel; both are landscape and mounted rotated by 270 degrees
++ * with respect to the natural orientation of the device.
++ *
++ * @hide
++ */
++public final class ViewUpdateHelper {
++    private static final float EPD_WIDTH = 2200;
++    private static final float EPD_HEIGHT = 1650;
++    private static final float TOUCH_WIDTH = 27060;
++    private static final float TOUCH_HEIGHT = 20295;
++    private static final float MAX_PRESSURE = 4095;
++
++    public static float getEpdWidth() {
++        return EPD_WIDTH;
++    }
++
++    public static float getEpdHeight() {
++        return EPD_HEIGHT;
++    }
++
++    public static float getTouchWidth() {
++        return TOUCH_WIDTH;
++    }
++
++    public static float getTouchHeight() {
++        return TOUCH_HEIGHT;
++    }
++
++    public static float getMaxTouchPressure() {
++        return MAX_PRESSURE;
++    }
++
++    /** Nine values of the epd to screen matrix, then the horizontal and vertical raw to epd scale. */
++    public static float[] getEpdToViewMatrix() {
++        float[] values = new float[11];
++        epdToScreen().getValues(values);
++        values[9] = EPD_WIDTH / TOUCH_WIDTH;
++        values[10] = EPD_HEIGHT / TOUCH_HEIGHT;
++        return values;
++    }
++
++    public static void mapToView(View view, float[] src, float[] dst) {
++        toView(view, epdToScreen(), src, dst);
++    }
++
++    public static void mapToEpd(View view, float[] src, float[] dst) {
++        fromView(view, epdToScreen(), src, dst);
++    }
++
++    public static void mapFromRawTouchPoint(View view, float[] src, float[] dst) {
++        toView(view, rawToScreen(), src, dst);
++    }
++
++    public static void mapToRawTouchPoint(View view, float[] src, float[] dst) {
++        fromView(view, rawToScreen(), src, dst);
++    }
++
++    private static void toView(View view, Matrix toScreen, float[] src, float[] dst) {
++        toScreen.mapPoints(dst, 0, src, 0, 1);
++        if (view != null) {
++            int[] location = view.getLocationOnScreen();
++            dst[0] -= location[0];
++            dst[1] -= location[1];
++        }
++    }
++
++    private static void fromView(View view, Matrix toScreen, float[] src, float[] dst) {
++        float[] point = {src[0], src[1]};
++        if (view != null) {
++            int[] location = view.getLocationOnScreen();
++            point[0] += location[0];
++            point[1] += location[1];
++        }
++        Matrix inverse = new Matrix();
++        toScreen.invert(inverse);
++        inverse.mapPoints(dst, 0, point, 0, 1);
++    }
++
++    static Matrix rawToScreen() {
++        Matrix matrix = new Matrix();
++        matrix.setScale(EPD_WIDTH / TOUCH_WIDTH, EPD_HEIGHT / TOUCH_HEIGHT);
++        matrix.postConcat(epdToScreen());
++        return matrix;
++    }
++
++    private static Matrix epdToScreen() {
++        Display display = DisplayManagerGlobal.getInstance().getRealDisplay(Display.DEFAULT_DISPLAY);
++        Matrix matrix = new Matrix();
++        switch (display == null ? Surface.ROTATION_0 : display.getRotation()) {
++            case Surface.ROTATION_90:
++                break; // the display lies as the panel does
++            case Surface.ROTATION_180:
++                matrix.setValues(new float[] {0, 1, 0, -1, 0, EPD_WIDTH, 0, 0, 1});
++                break;
++            case Surface.ROTATION_270:
++                matrix.setValues(new float[] {-1, 0, EPD_WIDTH, 0, -1, EPD_HEIGHT, 0, 0, 1});
++                break;
++            default:
++                matrix.setValues(new float[] {0, -1, EPD_HEIGHT, 1, 0, 0, 0, 0, 1});
++        }
++        return matrix;
++    }
++
++    // Ink shown while the pen moves, see PenInk.
++
++    /** 0 stopped, 1 started, 2 drawing, 3 paused. */
++    public static void setScreenHandWritingPenState(int state) {
++        PenInk.get().setState(state);
++    }
++
++    /** Areas where one can write, four view coordinates each. */
++    public static void setScreenHandWritingRegionLimit(View view, int[] rects) {
++        PenInk.get().setView(view);
++        PenInk.get().setLimit(rects);
++    }
++
++    public static void setScreenHandWritingRegionExclude(View view, int[] rects) {
++        PenInk.get().setView(view);
++        PenInk.get().setExclude(rects);
++    }
++
++    public static void setStrokeWidth(float width) {
++        PenInk.get().setWidth(width);
++    }
++
++    public static void setStrokeColor(int color) {
++        PenInk.get().setColor(color);
++    }
++
++    public static void setStrokeStyle(int style) {
++        PenInk.get().setStyle(style);
++    }
++
++    public static void setEnablePenSideButton(boolean erases) {
++        PenInk.get().setSideButtonErases(erases);
++    }
++
++    private ViewUpdateHelper() {}
++}
+diff --git a/core/java/android/view/View.java b/core/java/android/view/View.java
+index ca424e79..1c0bbabd 100644
+--- a/core/java/android/view/View.java
++++ b/core/java/android/view/View.java
+@@ -19778,25 +19778,9 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+             boolean invalidate = false;
+ 
+             if (state == ScrollabilityCache.FADING) {
+-                // We're fading -- get our fade interpolation
+-                if (cache.interpolatorValues == null) {
+-                    cache.interpolatorValues = new float[1];
+-                }
+-
+-                float[] values = cache.interpolatorValues;
+-
+-                // Stops the animation if we're done
+-                if (cache.scrollBarInterpolator.timeToValues(values) ==
+-                        Interpolator.Result.FREEZE_END) {
+-                    cache.state = ScrollabilityCache.OFF;
+-                } else {
+-                    cache.scrollBar.mutate().setAlpha(Math.round(values[0]));
+-                }
+-
+-                // This will make the scroll bars inval themselves after
+-                // drawing. We only want this when we're fading so that
+-                // we prevent excessive redraws
+-                invalidate = true;
++                // E-ink: the bar goes away in one step, each frame of a fade redraws the panel.
++                cache.state = ScrollabilityCache.OFF;
++                return;
+             } else {
+                 // We're just on -- but we may have been fading before so
+                 // reset alpha
+diff --git a/packages/SystemUI/res/layout/qs_panel.xml b/packages/SystemUI/res/layout/qs_panel.xml
+index 4527c6c7..174c7394 100644
+--- a/packages/SystemUI/res/layout/qs_panel.xml
++++ b/packages/SystemUI/res/layout/qs_panel.xml
+@@ -29,14 +29,14 @@
+         android:elevation="4dp"
+         android:background="@drawable/qs_background_primary" />
+ 
+-    <!-- Black part behind the status bar -->
++    <!-- Part behind the status bar: white on e-ink -->
+     <View
+         android:id="@+id/quick_settings_status_bar_background"
+         android:layout_width="match_parent"
+         android:layout_height="@*android:dimen/quick_qs_offset_height"
+         android:clipToPadding="false"
+         android:clipChildren="false"
+-        android:background="#ff000000" />
++        android:background="#ffffffff" />
+ 
+     <!-- Gradient view behind QS -->
+     <View
+@@ -46,7 +46,7 @@
+         android:layout_marginTop="@*android:dimen/quick_qs_offset_height"
+         android:clipToPadding="false"
+         android:clipChildren="false"
+-        android:background="@drawable/qs_bg_gradient" />
++        android:background="#ffffffff" />
+ 
+     <com.android.systemui.qs.NonInterceptingScrollView
+         android:id="@+id/expanded_qs_scroll_view"
+diff --git a/packages/SystemUI/src/com/android/systemui/colorextraction/SysuiColorExtractor.java b/packages/SystemUI/src/com/android/systemui/colorextraction/SysuiColorExtractor.java
+index 3ca1f59f..33c9390f 100644
+--- a/packages/SystemUI/src/com/android/systemui/colorextraction/SysuiColorExtractor.java
++++ b/packages/SystemUI/src/com/android/systemui/colorextraction/SysuiColorExtractor.java
+@@ -44,6 +44,14 @@ import javax.inject.Singleton;
+ public class SysuiColorExtractor extends ColorExtractor implements Dumpable,
+         ConfigurationController.ConfigurationListener {
+     private static final String TAG = "SysuiColorExtractor";
++    /** E-ink: always white paper behind the shade and the bouncer, never a dark veil. */
++    private static final GradientColors EINK_COLORS = new GradientColors();
++    static {
++        EINK_COLORS.setMainColor(Color.WHITE);
++        EINK_COLORS.setSecondaryColor(Color.WHITE);
++        EINK_COLORS.setSupportsDarkText(true);
++    }
++
+     private final Tonal mTonal;
+     private boolean mHasMediaArtwork;
+     private final GradientColors mNeutralColorsLock;
+@@ -120,7 +128,7 @@ public class SysuiColorExtractor extends ColorExtractor implements Dumpable,
+      * - Black otherwise
+      */
+     public GradientColors getNeutralColors() {
+-        return mHasMediaArtwork ? mBackdropColors : mNeutralColorsLock;
++        return EINK_COLORS;
+     }
+ 
+     public void setHasMediaArtwork(boolean hasBackdrop) {
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/QuickStatusBarHeader.java b/packages/SystemUI/src/com/android/systemui/qs/QuickStatusBarHeader.java
+index 58c723c5..87ee296d 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/QuickStatusBarHeader.java
++++ b/packages/SystemUI/src/com/android/systemui/qs/QuickStatusBarHeader.java
+@@ -259,8 +259,8 @@ public class QuickStatusBarHeader extends RelativeLayout implements
+         float intensity = getColorIntensity(colorForeground);
+         int fillColor = mDualToneHandler.getSingleColor(intensity);
+ 
+-        // Set light text on the header icons because they will always be on a black background
+-        applyDarkness(R.id.clock, tintArea, 0, DarkIconDispatcher.DEFAULT_ICON_TINT);
++        // E-ink: the header is on a white background
++        applyDarkness(R.id.clock, tintArea, 1, android.graphics.Color.BLACK);
+ 
+         // Set the correct tint for the status icons so they contrast
+         mIconManager.setTint(fillColor);
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/NotificationPanelViewController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/NotificationPanelViewController.java
+index 53cbf02e..f5b2e1b2 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/NotificationPanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/NotificationPanelViewController.java
+@@ -50,6 +50,7 @@ import android.view.LayoutInflater;
+ import android.view.MotionEvent;
+ import android.view.VelocityTracker;
+ import android.view.View;
++import android.view.ViewConfiguration;
+ import android.view.ViewGroup;
+ import android.view.ViewPropertyAnimator;
+ import android.view.ViewTreeObserver;
+@@ -1187,7 +1188,9 @@ public class NotificationPanelViewController extends PanelViewController {
+ 
+     private void flingQsWithCurrentVelocity(float y, boolean isCancelMotionEvent) {
+         float vel = getCurrentQSVelocity();
+-        final boolean expandsQs = flingExpandsQs(vel);
++        final float moved = y - mInitialTouchY;
++        final boolean expandsQs = Math.abs(moved)
++                > ViewConfiguration.get(mView.getContext()).getScaledTouchSlop() ? moved > 0 : flingExpandsQs(vel);
+         if (expandsQs) {
+             logQsSwipeDown(y);
+         }
+@@ -1438,7 +1441,7 @@ public class NotificationPanelViewController extends PanelViewController {
+                 break;
+ 
+             case MotionEvent.ACTION_MOVE:
+-                setQsExpansion(h + mInitialHeightOnTouch);
++                // E-ink: quick settings open or close on release, in one step.
+                 if (h >= getFalsingThreshold()) {
+                     mQsTouchAboveFalsingThreshold = true;
+                 }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PanelViewController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PanelViewController.java
+index a4f9b06b..bc2915f9 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PanelViewController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PanelViewController.java
+@@ -125,6 +125,8 @@ public abstract class PanelViewController {
+      * Whether an instant expand request is currently pending and we are just waiting for layout.
+      */
+     private boolean mInstantExpanding;
++    // E-ink: this gesture already opened or closed the shade; the rest of it is ignored.
++    private boolean mEinkGestureDone;
+     private boolean mAnimateAfterExpanding;
+ 
+     PanelBar mBar;
+@@ -311,6 +313,9 @@ public abstract class PanelViewController {
+     }
+ 
+     private void startOpening(MotionEvent event) {
++        if (mStatusBarStateController.getState() == StatusBarState.SHADE) {
++            return; // e-ink: no peeking, the shade opens in one step (snapForEink)
++        }
+         runPeekAnimation(INITIAL_OPENING_PEEK_DURATION, getOpeningHeight(),
+                 false /* collapseWhenFinished */);
+         notifyBarPanelExpansionChanged();
+@@ -417,7 +422,9 @@ public abstract class PanelViewController {
+                 && !mStatusBar.isBouncerShowing()
+                 && !mKeyguardStateController.isKeyguardFadingAway()) {
+             long timePassed = SystemClock.uptimeMillis() - mDownTime;
+-            if (timePassed < ViewConfiguration.getLongPressTimeout()) {
++            if (mStatusBarStateController.getState() == StatusBarState.SHADE) {
++                // e-ink: touching the status bar does not make the shade peek
++            } else if (timePassed < ViewConfiguration.getLongPressTimeout()) {
+                 // Lets show the user that he can actually expand the panel
+                 runPeekAnimation(
+                         PEEK_ANIMATION_DURATION, getPeekHeight(), true /* collapseWhenFinished */);
+@@ -1189,6 +1196,11 @@ public abstract class PanelViewController {
+ 
+         @Override
+         public boolean onTouch(View v, MotionEvent event) {
++            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
++                mEinkGestureDone = false;
++            } else if (mEinkGestureDone) {
++                return true;
++            }
+             if (mInstantExpanding || (mTouchDisabled
+                     && event.getActionMasked() != MotionEvent.ACTION_CANCEL) || (mMotionAborted
+                     && event.getActionMasked() != MotionEvent.ACTION_DOWN)) {
+@@ -1285,6 +1297,9 @@ public abstract class PanelViewController {
+                 case MotionEvent.ACTION_MOVE:
+                     addMovement(event);
+                     float h = y - mInitialTouchY;
++                    if (snapForEink(event, x, h)) {
++                        return true;
++                    }
+ 
+                     // If the panel was collapsed when touching, we only need to check for the
+                     // y-component of the gesture, as we have no conflicting horizontal gesture.
+@@ -1336,6 +1351,42 @@ public abstract class PanelViewController {
+         }
+     }
+ 
++    /**
++     * E-ink: the shade does not follow the finger (each frame would flash the panel), it opens
++     * or closes in a single step as soon as the direction of the gesture is clear.
++     */
++    private boolean snapForEink(MotionEvent event, float x, float h) {
++        if (mStatusBarStateController.getState() != StatusBarState.SHADE
++                || mStatusBar.isBouncerShowing() || mHeadsUpManager.hasPinnedHeadsUp()) {
++            return false;
++        }
++        final float slop = getTouchSlop(event);
++        if (mPanelClosedOnDown) {
++            if (h <= slop) return true; // nothing to show yet
++            endGestureForEink();
++            expand(false /* animate */);
++            return true;
++        }
++        if (h < -slop && Math.abs(h) > Math.abs(x - mInitialTouchX)) {
++            endGestureForEink();
++            collapse(false /* delayed */, 1f);
++        }
++        return true; // open and still: it does not follow the finger
++    }
++
++    private void endGestureForEink() {
++        mEinkGestureDone = true;
++        mTrackingPointer = -1;
++        mPeekTouching = false;
++        mUpdateFlingOnLayout = false;
++        cancelPeek();
++        cancelHeightAnimator();
++        if (mTracking) {
++            onTrackingStopped(true /* expand */);
++        }
++        mVelocityTracker.clear();
++    }
++
+     public class OnLayoutChangeListener implements View.OnLayoutChangeListener {
+         @Override
+         public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
+index 686b8712..d8b71dfb 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
+@@ -472,10 +472,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, OnCo
+         }
+ 
+         if (mState == ScrimState.UNLOCKED || mState == ScrimState.BUBBLE_EXPANDED) {
+-            // Darken scrim as you pull down the shade when unlocked
+-            float behindFraction = getInterpolatedFraction();
+-            behindFraction = (float) Math.pow(behindFraction, 0.8f);
+-            mBehindAlpha = behindFraction * mDefaultScrimAlpha;
++            // E-ink: the shade is a white page, all or nothing (no fading)
++            mBehindAlpha = getInterpolatedFraction() > 0 ? 1 : 0;
+             mInFrontAlpha = 0;
+         } else if (mState == ScrimState.KEYGUARD || mState == ScrimState.PULSING) {
+             // Either darken of make the scrim transparent when you
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index f1e4ae5c..97bb323f 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -1615,6 +1615,15 @@ public final class ProcessList {
+         }
+     }
+ 
++    /** Group of the digitizer node (oem_2970 in ueventd.rc): the pen alone, not touch or keys. */
++    private static final int PEN_GID = 2970;
++
++    /** Onyx applications read the pen from the kernel and have no other way to draw. */
++    private static boolean isPenReader(String packageName) {
++        return "com.onyx.android.note".equals(packageName)
++                || "com.onyx.kreader".equals(packageName);
++    }
++
+     private int[] computeGidsForProcess(int mountExternal, int uid, int[] permGids) {
+         ArrayList<Integer> gidList = new ArrayList<>(permGids.length + 5);
+ 
+@@ -1797,6 +1806,9 @@ public final class ProcessList {
+                 }
+ 
+                 gids = computeGidsForProcess(mountExternal, uid, permGids);
++                if (isPenReader(app.info.packageName)) {
++                    gids = ArrayUtils.appendInt(gids, PEN_GID);
++                }
+             }
+             app.mountMode = mountExternal;
+             checkSlow(startTime, "startProcess: building args");
+diff --git a/services/core/java/com/android/server/display/DisplayPowerController.java b/services/core/java/com/android/server/display/DisplayPowerController.java
+index 7c0f4197..c819afa2 100644
+--- a/services/core/java/com/android/server/display/DisplayPowerController.java
++++ b/services/core/java/com/android/server/display/DisplayPowerController.java
+@@ -521,7 +521,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+             }
+         }
+ 
+-        mColorFadeEnabled = !ActivityManager.isLowRamDeviceStatic();
++        mColorFadeEnabled = false; // e-ink: no fading to black over the page left on the panel
+         mColorFadeFadesConfig = resources.getBoolean(
+                 com.android.internal.R.bool.config_animateScreenLights);
+ 
+@@ -1142,7 +1142,8 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+         // Note that we do not wait for the brightness ramp animation to complete before
+         // reporting the display is ready because we only need to ensure the screen is in the
+         // right power state even as it continues to converge on the desired brightness.
+-        final boolean ready = mPendingScreenOnUnblocker == null &&
++        final boolean ready = mPendingScreenOnUnblocker == null
++                && mPendingScreenOffUnblocker == null &&
+                 (!mColorFadeEnabled ||
+                         (!mColorFadeOnAnimator.isStarted() && !mColorFadeOffAnimator.isStarted()))
+                 && mPowerState.waitUntilClean(mCleanListener);
+@@ -1278,7 +1279,8 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+                     setReportedScreenState(REPORTED_TO_POLICY_SCREEN_TURNING_OFF);
+                     blockScreenOff();
+                     mWindowManagerPolicy.screenTurningOff(mPendingScreenOffUnblocker);
+-                    unblockScreenOff();
++                    // Really wait: the page to be left on the e-ink panel is being drawn.
++                    return false;
+                 } else if (mPendingScreenOffUnblocker != null) {
+                     // Abort doing the state change until screen off is unblocked.
+                     return false;
+diff --git a/services/core/java/com/android/server/lights/EinkFrontLight.java b/services/core/java/com/android/server/lights/EinkFrontLight.java
+new file mode 100644
+index 00000000..b2bef8b4
+--- /dev/null
++++ b/services/core/java/com/android/server/lights/EinkFrontLight.java
+@@ -0,0 +1,65 @@
++/*
++ * Onyx Boox Max Lumi 2: front light of the e-ink panel (LM3630, two channels).
++ */
++package com.android.server.lights;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.database.ContentObserver;
++import android.os.FileUtils;
++import android.os.Handler;
++import android.provider.Settings;
++import android.util.Slog;
++
++import com.android.server.IoThread;
++
++import java.io.File;
++import java.io.IOException;
++
++/** Brings system brightness and warmth to the two kernel controls (0..32). */
++final class EinkFrontLight {
++    private static final String TAG = "EinkFrontLight";
++    private static final String DIR = "/sys/devices/platform/soc/soc:onyx_bl/backlight/";
++    private static final File LEVEL = new File(DIR + "onyx_bl_br/brightness");
++    private static final File WARM_NODE = new File(DIR + "onyx_bl_ct/brightness"); // 32 = warm
++    private static final String WARMTH = "eink_warmth"; // Settings.Global, 0 = cold, 32 = warm
++    private static final int MAX = 32;
++    private static final int MIN_SETTING = 10; // config_screenBrightnessSettingMinimum = off
++
++    private int mLastLevel = -1;
++
++    /** brightness: 0..1, negative when the screen is off. */
++    synchronized void setBrightness(float brightness) {
++        int setting = brightness < 0 ? 0 : Math.round(1 + brightness * 254);
++        int level = Math.round((setting - MIN_SETTING) * MAX / (float) (255 - MIN_SETTING));
++        level = Math.max(0, Math.min(MAX, level));
++        if (level != mLastLevel && write(LEVEL, level)) mLastLevel = level;
++    }
++
++    void observeWarmth(Context context) {
++        ContentResolver resolver = context.getContentResolver();
++        Handler handler = new Handler(IoThread.get().getLooper());
++        Runnable apply = () -> {
++            int warmth = Settings.Global.getInt(resolver, WARMTH, MAX / 2);
++            write(WARM_NODE, Math.max(0, Math.min(MAX, warmth)));
++        };
++        resolver.registerContentObserver(Settings.Global.getUriFor(WARMTH), false,
++                new ContentObserver(handler) {
++                    @Override
++                    public void onChange(boolean selfChange) {
++                        apply.run();
++                    }
++                });
++        handler.post(apply);
++    }
++
++    private static boolean write(File node, int value) {
++        try {
++            FileUtils.stringToFile(node, Integer.toString(value));
++            return true;
++        } catch (IOException e) {
++            Slog.w(TAG, "scrittura non riuscita: " + node + ": " + e.getMessage());
++            return false;
++        }
++    }
++}
+diff --git a/services/core/java/com/android/server/lights/LightsService.java b/services/core/java/com/android/server/lights/LightsService.java
+index c4f8441a..7f543e5f 100644
+--- a/services/core/java/com/android/server/lights/LightsService.java
++++ b/services/core/java/com/android/server/lights/LightsService.java
+@@ -54,6 +54,7 @@ import java.util.Map;
+ import java.util.function.Supplier;
+ 
+ public class LightsService extends SystemService {
++    private final EinkFrontLight mEinkFrontLight = new EinkFrontLight();
+     static final String TAG = "LightsService";
+     static final boolean DEBUG = false;
+ 
+@@ -294,6 +295,9 @@ public class LightsService extends SystemService {
+                 Slog.w(TAG, "Brightness is not valid: " + brightness);
+                 return;
+             }
++            if (mHwLight.type == LightsManager.LIGHT_ID_BACKLIGHT) {
++                mEinkFrontLight.setBrightness(brightness);
++            }
+             synchronized (this) {
+                 // LOW_PERSISTENCE cannot be manually set
+                 if (brightnessMode == BRIGHTNESS_MODE_LOW_PERSISTENCE) {
+@@ -527,6 +531,9 @@ public class LightsService extends SystemService {
+ 
+     @Override
+     public void onBootPhase(int phase) {
++        if (phase == PHASE_SYSTEM_SERVICES_READY) {
++            mEinkFrontLight.observeWarmth(getContext());
++        }
+     }
+ 
+     private int getVrDisplayMode() {
+diff --git a/services/core/java/com/android/server/wm/EinkSleepScreen.java b/services/core/java/com/android/server/wm/EinkSleepScreen.java
+new file mode 100644
+index 00000000..199dc8b9
+--- /dev/null
++++ b/services/core/java/com/android/server/wm/EinkSleepScreen.java
+@@ -0,0 +1,63 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.wm;
++
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.os.Handler;
++import android.os.UserHandle;
++import android.util.Slog;
++
++import com.android.server.policy.WindowManagerPolicy.ScreenOffListener;
++
++import java.util.concurrent.atomic.AtomicBoolean;
++
++/**
++ * An e-ink panel keeps its last image when it is switched off. Before that happens, lets the home
++ * application draw the page to be left on it, and waits for it for a short while.
++ */
++final class EinkSleepScreen {
++    private static final String TAG = "EinkSleepScreen";
++    private static final String HOME = "org.booxaosp.home";
++    private static final String ACTION = HOME + ".action.SLEEP";
++    private static final long TIMEOUT_MS = 2000;
++
++    static void show(Context context, Handler handler, ScreenOffListener listener) {
++        final AtomicBoolean done = new AtomicBoolean();
++        final Runnable timeout = () -> {
++            if (done.compareAndSet(false, true)) {
++                Slog.w(TAG, "No page drawn in time");
++                listener.onScreenOff();
++            }
++        };
++        handler.postDelayed(timeout, TIMEOUT_MS);
++        final Intent intent = new Intent(ACTION)
++                .setClassName(HOME, HOME + ".SleepReceiver")
++                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
++        handler.post(() -> context.sendOrderedBroadcastAsUser(intent, UserHandle.CURRENT, null,
++                new BroadcastReceiver() {
++                    @Override
++                    public void onReceive(Context c, Intent i) {
++                        handler.removeCallbacks(timeout);
++                        if (done.compareAndSet(false, true)) listener.onScreenOff();
++                    }
++                }, handler, 0, null, null));
++    }
++
++    private EinkSleepScreen() {}
++}
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+index 744afb9b..dfb41f95 100644
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -939,7 +939,7 @@ public class WindowManagerService extends IWindowManager.Stub
+ 
+     private float mWindowAnimationScaleSetting = 1.0f;
+     private float mTransitionAnimationScaleSetting = 1.0f;
+-    private float mAnimatorDurationScaleSetting = 1.0f;
++    private float mAnimatorDurationScaleSetting = 0f; // e-ink: no animations by default
+     private boolean mAnimationsDisabled = false;
+     boolean mPointerLocationEnabled = false;
+ 
+@@ -2894,7 +2894,8 @@ public class WindowManagerService extends IWindowManager.Stub
+ 
+     @Override
+     public void screenTurningOff(ScreenOffListener listener) {
+-        mTaskSnapshotController.screenTurningOff(listener);
++        mTaskSnapshotController.screenTurningOff(
++                () -> EinkSleepScreen.show(mContext, mH, listener));
+     }
+ 
+     @Override

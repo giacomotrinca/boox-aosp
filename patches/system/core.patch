@@ -1,0 +1,13 @@
+diff --git a/rootdir/ueventd.rc b/rootdir/ueventd.rc
+index 9c2cdf2..05f124c 100644
+--- a/rootdir/ueventd.rc
++++ b/rootdir/ueventd.rc
+@@ -50,6 +50,8 @@ subsystem sound
+ /dev/tty0                 0660   root       system
+ /dev/graphics/*           0660   root       graphics
+ /dev/input/*              0660   root       input
++# Onyx Boox pen: system_server as owner, the Onyx applications as group (see ProcessList)
++/dev/input/event3         0660   system     oem_2970
+ /dev/v4l-touch*           0660   root       input
+ /dev/snd/*                0660   system     audio
+ /dev/bus/usb/*            0660   root       usb

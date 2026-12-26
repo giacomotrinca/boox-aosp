@@ -1,0 +1,13 @@
+diff --git a/ui/build/ninja.go b/ui/build/ninja.go
+index dfc3be1..afe6e6b 100644
+--- a/ui/build/ninja.go
++++ b/ui/build/ninja.go
+@@ -103,6 +103,8 @@ func runNinja(ctx Context, config Config) {
+ 			"JAVA_HOME",
+ 			"LANG",
+ 			"LC_MESSAGES",
++			// Host /etc/mke2fs.conf may name features the bundled mke2fs does not know.
++			"MKE2FS_CONFIG",
+ 			"OUT_DIR",
+ 			"PATH",
+ 			"PWD",

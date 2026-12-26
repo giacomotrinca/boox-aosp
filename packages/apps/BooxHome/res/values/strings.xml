@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Boox Home</string>
+    <string name="write">Write</string>
+    <string name="read">Read</string>
+    <string name="manga">Manga</string>
+    <string name="news">News</string>
+    <string name="web">Web</string>
+    <string name="all_apps">All apps</string>
+    <string name="rotate">Rotate</string>
+    <string name="wifi">Wi‑Fi</string>
+    <string name="settings">Settings</string>
+    <string name="clean_screen">Clear ghosting</string>
+    <string name="books">Books</string>
+    <string name="apps">Apps</string>
+    <string name="page_of">%1$d of %2$d</string>
+    <string name="no_books">Copy your books to the Books folder and they will show up here.</string>
+    <string name="home">Home</string>
+    <string name="previous_page">Previous page</string>
+    <string name="next_page">Next page</string>
+    <string name="app_info">App info</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="restore">Restore: %1$s</string>
+    <string name="choose_app">App for this entry</string>
+    <string name="charging">%1$s charging</string>
+    <string name="not_installed">App not installed</string>
+    <string name="cannot_open">Cannot open it</string>
+    <string name="light">Light</string>
+    <string name="warmth">Warmth</string>
+    <string name="no_open_apps">No open apps</string>
+    <string name="close_all">Close\nall</string>
+    <string name="close">Close %1$s</string>
+</resources>

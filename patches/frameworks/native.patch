@@ -1,0 +1,519 @@
+diff --git a/libs/gui/Surface.cpp b/libs/gui/Surface.cpp
+index e1a17db..3eb7f1d 100644
+--- a/libs/gui/Surface.cpp
++++ b/libs/gui/Surface.cpp
+@@ -829,7 +829,11 @@ int Surface::queueBuffer(android_native_buffer_t* buffer, int fenceFd) {
+     // we should send HDR metadata as needed if this becomes a bottleneck
+     input.setHdrMetadata(mHdrMetadata);
+ 
+-    if (mConnectedToCpu || mDirtyRegion.bounds() == Rect::INVALID_RECT) {
++    if (mConnectedToCpu && mLockedBuffer != nullptr && mLockedBuffer.get() == buffer &&
++        !mSlots[i].dirtyRegion.isEmpty()) {
++        // Drawn between lock() and unlockAndPost(): that is the only area that changed.
++        input.setSurfaceDamage(mSlots[i].dirtyRegion);
++    } else if (mConnectedToCpu || mDirtyRegion.bounds() == Rect::INVALID_RECT) {
+         input.setSurfaceDamage(Region::INVALID_REGION);
+     } else {
+         // Here we do two things:
+diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/reader/EventHub.cpp
+index a1514af..ee8276c 100644
+--- a/services/inputflinger/reader/EventHub.cpp
++++ b/services/inputflinger/reader/EventHub.cpp
+@@ -1234,6 +1234,11 @@ status_t EventHub::openDeviceLocked(const char* devicePath) {
+     } else {
+         buffer[sizeof(buffer) - 1] = '\0';
+         identifier.name = buffer;
++        // Onyx Boox: applications using the Onyx SDK recognize the pen by name and try to read
++        // /dev/input themselves. With another name they fall back to standard MotionEvents.
++        if (identifier.name == "onyx_emp_Wacom I2C Digitizer") {
++            identifier.name = "Boox EMR Pen";
++        }
+     }
+ 
+     // Check to see if the device is on our excluded list
+diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services/inputflinger/reader/mapper/TouchInputMapper.cpp
+index decbea4..1e5f661 100644
+--- a/services/inputflinger/reader/mapper/TouchInputMapper.cpp
++++ b/services/inputflinger/reader/mapper/TouchInputMapper.cpp
+@@ -18,6 +18,8 @@
+ 
+ #include "TouchInputMapper.h"
+ 
++#include <android-base/properties.h>
++
+ #include "CursorButtonAccumulator.h"
+ #include "CursorScrollAccumulator.h"
+ #include "TouchButtonAccumulator.h"
+@@ -548,6 +550,19 @@ bool TouchInputMapper::hasExternalStylus() const {
+     return mExternalStylusConnected;
+ }
+ 
++// Rotation of the panel in quarter turns, as declared to SurfaceFlinger.
++static int32_t getPanelRotation() {
++    static const int32_t rotation = [] {
++        const std::string value =
++                base::GetProperty("ro.surface_flinger.primary_display_orientation", "");
++        if (value == "ORIENTATION_90") return DISPLAY_ORIENTATION_90;
++        if (value == "ORIENTATION_180") return DISPLAY_ORIENTATION_180;
++        if (value == "ORIENTATION_270") return DISPLAY_ORIENTATION_270;
++        return DISPLAY_ORIENTATION_0;
++    }();
++    return rotation;
++}
++
+ /**
+  * Determine which DisplayViewport to use.
+  * 1. If display port is specified, return the matching viewport. If matching viewport not
+@@ -660,6 +675,12 @@ void TouchInputMapper::configureSurface(nsecs_t when, bool* outResetNeeded) {
+         return;
+     }
+ 
++    // The digitizers of this device are aligned with the panel, which is mounted rotated with
++    // respect to the natural orientation of the device.
++    if (mDeviceMode == DEVICE_MODE_DIRECT && newViewport->type == ViewportType::VIEWPORT_INTERNAL) {
++        newViewport->orientation = (newViewport->orientation + getPanelRotation()) % 4;
++    }
++
+     // Raw width and height in the natural orientation.
+     int32_t rawWidth = mRawPointerAxes.getRawWidth();
+     int32_t rawHeight = mRawPointerAxes.getRawHeight();
+diff --git a/services/surfaceflinger/BufferLayer.cpp b/services/surfaceflinger/BufferLayer.cpp
+index f0b0200..f79c73f 100644
+--- a/services/surfaceflinger/BufferLayer.cpp
++++ b/services/surfaceflinger/BufferLayer.cpp
+@@ -98,6 +98,45 @@ void BufferLayer::useEmptyDamage() {
+     surfaceDamageRegion.clear();
+ }
+ 
++Region BufferLayer::getScreenDamage() const {
++    const Rect screenBounds = getScreenBounds();
++    const Rect damage = surfaceDamageRegion.bounds();
++    const sp<GraphicBuffer>& buffer = mBufferInfo.mBuffer;
++    if (CC_UNLIKELY(property_get_bool("debug.boox.epdc.log", false))) {
++        ALOGI("EPDC %s damage=[%d %d %d %d] transform=%u inverse=%d buffer=%dx%d layer=%dx%d "
++              "crop=[%d %d %d %d]",
++              getDebugName(), damage.left, damage.top, damage.right, damage.bottom,
++              mBufferInfo.mTransform, mBufferInfo.mTransformToDisplayInverse,
++              buffer ? buffer->getWidth() : 0, buffer ? buffer->getHeight() : 0,
++              getActiveWidth(getDrawingState()), getActiveHeight(getDrawingState()),
++              mBufferInfo.mCrop.left, mBufferInfo.mCrop.top, mBufferInfo.mCrop.right,
++              mBufferInfo.mCrop.bottom);
++    }
++    // INVALID_REGION means "everything"; an empty region gives no information either.
++    if (buffer == nullptr || !damage.isValid() || damage.isEmpty() ||
++        mBufferInfo.mTransformToDisplayInverse) {
++        return Region(screenBounds);
++    }
++
++    const State& s = getDrawingState();
++    const Rect layerRect(getActiveWidth(s), getActiveHeight(s));
++    const Rect bufferRect(buffer->getWidth(), buffer->getHeight());
++    if (!mBufferInfo.mCrop.isEmpty() && mBufferInfo.mCrop != bufferRect) {
++        return Region(screenBounds);
++    }
++
++    // Buffers may come pre-rotated, following the transform hint.
++    ui::Transform bufferToLayer(mBufferInfo.mTransform, layerRect.getWidth(),
++                                layerRect.getHeight());
++    if (bufferToLayer.transform(bufferRect) != layerRect) {
++        return Region(screenBounds); // scaled
++    }
++
++    Region result = getTransform().transform(bufferToLayer.transform(surfaceDamageRegion));
++    result.andSelf(screenBounds);
++    return result;
++}
++
+ bool BufferLayer::isOpaque(const Layer::State& s) const {
+     // if we don't have a buffer or sidebandStream yet, we're translucent regardless of the
+     // layer's opaque flag.
+diff --git a/services/surfaceflinger/BufferLayer.h b/services/surfaceflinger/BufferLayer.h
+index 26bfb49..ff068c1 100644
+--- a/services/surfaceflinger/BufferLayer.h
++++ b/services/surfaceflinger/BufferLayer.h
+@@ -62,6 +62,7 @@ public:
+     // one empty rect.
+     void useSurfaceDamage() override;
+     void useEmptyDamage() override;
++    Region getScreenDamage() const override;
+ 
+     bool isOpaque(const Layer::State& s) const override;
+ 
+diff --git a/services/surfaceflinger/CompositionEngine/src/Output.cpp b/services/surfaceflinger/CompositionEngine/src/Output.cpp
+index 90ac781..b282c60 100644
+--- a/services/surfaceflinger/CompositionEngine/src/Output.cpp
++++ b/services/surfaceflinger/CompositionEngine/src/Output.cpp
+@@ -44,6 +44,12 @@
+ 
+ #include "TracedOrdinal.h"
+ 
++namespace android {
++// Onyx EPDC: area changed by the frame about to be presented on the internal display. Written here
++// and read by Hwc2::impl::Composer, both on the SurfaceFlinger main thread.
++Region gEpdcDamage;
++} // namespace android
++
+ namespace android::compositionengine {
+ 
+ Output::~Output() = default;
+@@ -308,6 +314,10 @@ void Output::present(const compositionengine::CompositionRefreshArgs& refreshArg
+     ATRACE_CALL();
+     ALOGV(__FUNCTION__);
+ 
++    if (refreshArgs.repaintEverything) {
++        editState().dirtyRegion.orSelf(Region(getState().viewport));
++    }
++
+     updateColorProfile(refreshArgs);
+     updateAndWriteCompositionState(refreshArgs);
+     setColorTransform(refreshArgs);
+@@ -1047,6 +1057,11 @@ void Output::postFramebuffer() {
+     }
+ 
+     auto& outputState = editState();
++    if (outputState.layerStackInternal) {
++        // Tell the e-ink panel which pixels changed, in panel coordinates.
++        gEpdcDamage = outputState.transform.transform(getDirtyRegion(false));
++        gEpdcDamage.andSelf(outputState.bounds);
++    }
+     outputState.dirtyRegion.clear();
+     mRenderSurface->flip();
+ 
+diff --git a/services/surfaceflinger/DisplayHardware/ComposerHal.cpp b/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
+index a3f1b52..7b6b548 100644
+--- a/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
++++ b/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
+@@ -21,20 +21,90 @@
+ #undef LOG_TAG
+ #define LOG_TAG "HwcComposer"
+ 
++#include <ui/Region.h>
+ #include <log/log.h>
+ 
+ #include <algorithm>
++#include <atomic>
++#include <chrono>
+ #include <cinttypes>
++#include <condition_variable>
++#include <functional>
++#include <mutex>
++#include <thread>
+ 
+ #include "ComposerHal.h"
+ 
+ #include <composer-command-buffer/2.2/ComposerCommandBuffer.h>
++#include <cutils/properties.h>
+ #include <gui/BufferQueue.h>
+ #include <hidl/HidlTransportSupport.h>
+ #include <hidl/HidlTransportUtils.h>
+ 
+ namespace android {
+ 
++extern Region gEpdcDamage; // CompositionEngine/src/Output.cpp
++
++// Onyx EPDC: set by SurfaceFlinger::init(), asks for the whole screen to be composed again.
++std::function<void()> gEpdcRequestRepaint;
++
++// What changed since the last frame: the live stroke of the pen (android.onyx.PenInk) or
++// something else. Like gEpdcDamage, only on the SurfaceFlinger main thread.
++bool gEpdcInkDamage = false;
++bool gEpdcOtherDamage = false;
++
++namespace {
++
++// After a burst of fast updates, asks for a final one with the quality waveform.
++class EpdcSettleTimer {
++public:
++    void arm(std::chrono::milliseconds delay) {
++        std::lock_guard<std::mutex> lock(mMutex);
++        if (!mStarted) {
++            mStarted = true;
++            std::thread([this] { run(); }).detach();
++        }
++        mDeadline = std::chrono::steady_clock::now() + delay;
++        mArmed = true;
++        mCondition.notify_one();
++    }
++
++    // True only once, on the frame requested by the timer.
++    bool consume() { return mFired.exchange(false); }
++
++private:
++    void run() {
++        std::unique_lock<std::mutex> lock(mMutex);
++        while (true) {
++            mCondition.wait(lock, [this] { return mArmed; });
++            if (std::chrono::steady_clock::now() < mDeadline) {
++                mCondition.wait_until(lock, mDeadline);
++                continue; // the deadline may have been moved
++            }
++            mArmed = false;
++            mFired = true;
++            lock.unlock();
++            if (gEpdcRequestRepaint) gEpdcRequestRepaint();
++            lock.lock();
++        }
++    }
++
++    std::mutex mMutex;
++    std::condition_variable mCondition;
++    std::chrono::steady_clock::time_point mDeadline;
++    bool mStarted = false;
++    bool mArmed = false;
++    std::atomic<bool> mFired = false;
++};
++
++EpdcSettleTimer& epdcSettleTimer() {
++    static EpdcSettleTimer* timer = new EpdcSettleTimer(); // never destroyed: a thread uses it
++    return *timer;
++}
++
++} // namespace
++
++
+ using hardware::Return;
+ using hardware::hidl_vec;
+ using hardware::hidl_handle;
+@@ -559,9 +629,83 @@ Error Composer::getReleaseFences(Display display,
+     return Error::NONE;
+ }
+ 
++// Properties (can be set from adb shell, read at every frame):
++//   debug.boox.epdc.mode  normal waveform: 5 AUTO (default), 2 GU, 1 DU, 6 REGAL; -1 = off
++//   debug.boox.epdc.gc    full refresh (98) every N frames; 0 = the first one only
++//   debug.boox.epdc.ink   waveform for the live pen stroke: 1 DU (default); -1 = the normal one
++void Composer::queueEpdcUpdate()
++{
++    if (mEpdcQueued) return; // already sent with presentOrValidate
++    const bool inkOnly = gEpdcInkDamage && !gEpdcOtherDamage;
++    gEpdcInkDamage = gEpdcOtherDamage = false;
++    int32_t mode = property_get_int32("debug.boox.epdc.mode", 5);
++    if (mode < 0) return;
++    const int32_t gcEvery = property_get_int32("debug.boox.epdc.gc", 0);
++    const uint32_t frame = mEpdcFrames++;
++    const bool full = frame == 0 ||
++            (gcEvery > 0 && frame % static_cast<uint32_t>(gcEvery) == 0);
++
++    std::vector<Rect> rects;
++    if (full || !property_get_bool("debug.boox.epdc.partial", true)) {
++        rects.emplace_back(0, 0, 1 << 14, 1 << 14); // the vendor composer clips to the panel
++    } else {
++        // The driver does not check the rectangles: never empty or thin, aligned to 16 pixels.
++        // The vendor composer clips what exceeds the panel on the right and at the bottom.
++        auto add = [&rects](const Rect& r) {
++            if (r.isEmpty() || r.left < 0 || r.top < 0) return;
++            rects.emplace_back(r.left & ~15, r.top & ~15, (r.right + 15) & ~15,
++                               (r.bottom + 15) & ~15);
++        };
++        if (std::distance(gEpdcDamage.begin(), gEpdcDamage.end()) > 6) {
++            add(gEpdcDamage.bounds());
++        } else {
++            for (const Rect& r : gEpdcDamage) add(r);
++        }
++    }
++    gEpdcDamage.clear();
++    if (rects.empty()) return; // no pixel changed: the panel stays still
++
++    // Scrolling: from the third large update in a row, switch to the fast waveform;
++    // then, once the screen is still, one pass with the quality one.
++    const bool settle = epdcSettleTimer().consume();
++    const int32_t fast = property_get_int32("debug.boox.epdc.fast", -1); // -1 = never; 4 (A2, black and white only) is ugly
++    int64_t inkArea = 0;
++    if (inkOnly) {
++        for (const Rect& r : rects) inkArea += static_cast<int64_t>(r.getWidth()) * r.getHeight();
++    }
++    const int32_t ink = property_get_int32("debug.boox.epdc.ink", 1);
++    if (full) {
++        mode = 98;
++    } else if (inkOnly && ink >= 0 && inkArea < 2200 * 1650 / 4) {
++        mode = ink; // the layer coming or going covers the whole screen: that is no stroke
++    } else if (settle) {
++        mode = property_get_int32("debug.boox.epdc.settle", mode);
++        mEpdcBurst = 0;
++    } else if (fast >= 0) {
++        int64_t area = 0;
++        for (const Rect& r : rects) area += static_cast<int64_t>(r.getWidth()) * r.getHeight();
++        constexpr int64_t kLargeArea = 2200 * 1650 / 4;
++        const nsecs_t now = systemTime();
++        if (area >= kLargeArea) {
++            mEpdcBurst = now - mEpdcLastLarge < ms2ns(150) ? mEpdcBurst + 1 : 0;
++            mEpdcLastLarge = now;
++        }
++        if (mEpdcBurst >= 2 && now - mEpdcLastLarge < ms2ns(150)) {
++            mode = fast;
++            epdcSettleTimer().arm(std::chrono::milliseconds(
++                    property_get_int32("debug.boox.epdc.settle_ms", 300)));
++        }
++    }
++
++    mWriter.setEpdcUpdate(rects, mode);
++    mEpdcQueued = true;
++}
++
+ Error Composer::presentDisplay(Display display, int* outPresentFence)
+ {
+     mWriter.selectDisplay(display);
++    queueEpdcUpdate();
++    mEpdcQueued = false;
+     mWriter.presentDisplay();
+ 
+     Error error = execute();
+@@ -685,6 +829,7 @@ Error Composer::validateDisplay(Display display, uint32_t* outNumTypes,
+ Error Composer::presentOrValidateDisplay(Display display, uint32_t* outNumTypes,
+                                uint32_t* outNumRequests, int* outPresentFence, uint32_t* state) {
+    mWriter.selectDisplay(display);
++   queueEpdcUpdate();
+    mWriter.presentOrvalidateDisplay();
+ 
+    Error error = execute();
+@@ -695,6 +840,7 @@ Error Composer::presentOrValidateDisplay(Display display, uint32_t* outNumTypes,
+    mReader.takePresentOrValidateStage(display, state);
+ 
+    if (*state == 1) { // Present succeeded
++       mEpdcQueued = false;
+        mReader.takePresentFence(display, outPresentFence);
+    }
+ 
+diff --git a/services/surfaceflinger/DisplayHardware/ComposerHal.h b/services/surfaceflinger/DisplayHardware/ComposerHal.h
+index 00ef782..2a79d53 100644
+--- a/services/surfaceflinger/DisplayHardware/ComposerHal.h
++++ b/services/surfaceflinger/DisplayHardware/ComposerHal.h
+@@ -36,6 +36,7 @@
+ #include <composer-command-buffer/2.4/ComposerCommandBuffer.h>
+ #include <gui/HdrMetadata.h>
+ #include <math/mat4.h>
++#include <ui/Rect.h>
+ #include <ui/DisplayedFrameStats.h>
+ #include <ui/GraphicBuffer.h>
+ #include <utils/StrongPointer.h>
+@@ -502,6 +503,22 @@ private:
+         void setLayerBufferMetadata(
+                 const IVrComposerClient::BufferMetadata& metadata);
+ 
++        // Onyx EPDC: vendor command 0x802 = { n, n * (left, top, right, bottom, mode) }.
++        // Panel coordinates, at most 8 rectangles; the vendor composer clips them.
++        void setEpdcUpdate(const std::vector<Rect>& rects, int32_t mode) {
++            constexpr auto kSetEpdc = static_cast<IComposerClient::Command>(0x802 << 16);
++            beginCommand(kSetEpdc, static_cast<uint16_t>(1 + 5 * rects.size()));
++            write(static_cast<uint32_t>(rects.size()));
++            for (const Rect& r : rects) {
++                writeSigned(r.left);
++                writeSigned(r.top);
++                writeSigned(r.right);
++                writeSigned(r.bottom);
++                writeSigned(mode);
++            }
++            endCommand();
++        }
++
+     private:
+         void writeBufferMetadata(
+                 const IVrComposerClient::BufferMetadata& metadata);
+@@ -511,6 +528,22 @@ private:
+     public:
+         explicit CommandWriter(uint32_t initialMaxSize) : CommandWriterBase(initialMaxSize) {}
+         ~CommandWriter() override {}
++
++        // Onyx EPDC: vendor command 0x802 = { n, n * (left, top, right, bottom, mode) }.
++        // Panel coordinates, at most 8 rectangles; the vendor composer clips them.
++        void setEpdcUpdate(const std::vector<Rect>& rects, int32_t mode) {
++            constexpr auto kSetEpdc = static_cast<IComposerClient::Command>(0x802 << 16);
++            beginCommand(kSetEpdc, static_cast<uint16_t>(1 + 5 * rects.size()));
++            write(static_cast<uint32_t>(rects.size()));
++            for (const Rect& r : rects) {
++                writeSigned(r.left);
++                writeSigned(r.top);
++                writeSigned(r.right);
++                writeSigned(r.bottom);
++                writeSigned(mode);
++            }
++            endCommand();
++        }
+     };
+ #endif // defined(USE_VR_COMPOSER) && USE_VR_COMPOSER
+ 
+@@ -532,6 +565,13 @@ private:
+     CommandWriter mWriter;
+     CommandReader mReader;
+ 
++    // Onyx EPDC: queues the e-ink update before every present.
++    void queueEpdcUpdate();
++    bool mEpdcQueued = false;
++    uint32_t mEpdcFrames = 0;
++    uint32_t mEpdcBurst = 0;
++    nsecs_t mEpdcLastLarge = 0;
++
+     // When true, the we attach to the vr_hwcomposer service instead of the
+     // hwcomposer. This allows us to redirect surfaces to 3d surfaces in vr.
+     const bool mIsUsingVrComposer;
+diff --git a/services/surfaceflinger/Layer.h b/services/surfaceflinger/Layer.h
+index 2c90c92..29ff5a6 100644
+--- a/services/surfaceflinger/Layer.h
++++ b/services/surfaceflinger/Layer.h
+@@ -799,6 +799,10 @@ public:
+     sp<Layer> getParent() const { return mCurrentParent.promote(); }
+     bool hasParent() const { return getParent() != nullptr; }
+     Rect getScreenBounds(bool reduceTransparentRegion = true) const;
++
++    // Part of the screen changed by the buffer latched in this frame. Falls back to the whole
++    // screen bounds when the producer gave no usable damage.
++    virtual Region getScreenDamage() const { return Region(getScreenBounds()); }
+     bool setChildLayer(const sp<Layer>& childLayer, int32_t z);
+     bool setChildRelativeLayer(const sp<Layer>& childLayer,
+             const sp<IBinder>& relativeToHandle, int32_t relativeZ);
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+index 79f99cc..647c138 100644
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -667,7 +667,10 @@ void SurfaceFlinger::deleteTextureAsync(uint32_t texture) {
+ 
+ // Do not call property_set on main thread which will be blocked by init
+ // Use StartPropertySetThread instead.
++extern std::function<void()> gEpdcRequestRepaint; // DisplayHardware/ComposerHal.cpp
++
+ void SurfaceFlinger::init() {
++    gEpdcRequestRepaint = [this] { repaintEverythingForHWC(); };
+     ALOGI(  "SurfaceFlinger's main thread ready to run. "
+             "Initializing graphics H/W...");
+     Mutex::Autolock _l(mStateLock);
+@@ -2138,6 +2141,9 @@ void SurfaceFlinger::onMessageRefresh() {
+     }
+ }
+ 
++extern bool gEpdcInkDamage; // DisplayHardware/ComposerHal.cpp, as the next one
++extern bool gEpdcOtherDamage;
++
+ bool SurfaceFlinger::handleMessageInvalidate() {
+     ATRACE_CALL();
+     bool refreshNeeded = handlePageFlip();
+@@ -2147,9 +2153,11 @@ bool SurfaceFlinger::handleMessageInvalidate() {
+     }
+ 
+     for (auto& layer : mLayersPendingRefresh) {
+-        Region visibleReg;
+-        visibleReg.set(layer->getScreenBounds());
+-        invalidateLayerStack(layer, visibleReg);
++        const Region damage = layer->getScreenDamage();
++        // Frames in which only the pen moved go to the panel with the fast waveform.
++        (layer->getName().find("BooxInk") == 0 ? gEpdcInkDamage : gEpdcOtherDamage) |=
++                !damage.isEmpty();
++        invalidateLayerStack(layer, damage);
+     }
+     mLayersPendingRefresh.clear();
+     return refreshNeeded;
+diff --git a/services/surfaceflinger/SurfaceFlinger.h b/services/surfaceflinger/SurfaceFlinger.h
+index c727574..135881f 100644
+--- a/services/surfaceflinger/SurfaceFlinger.h
++++ b/services/surfaceflinger/SurfaceFlinger.h
+@@ -1076,7 +1076,10 @@ private:
+ 
+     // don't use a lock for these, we don't care
+     int mDebugRegion = 0;
+-    bool mDebugDisableHWC = false;
++    // The Onyx e-ink kernel driver copies a full panel-sized image from any plane it is given and
++    // reads out of bounds (kernel panic) when a layer is smaller. Always compose on the GPU, so
++    // that the only plane is the full-screen client target.
++    bool mDebugDisableHWC = true;
+     bool mDebugDisableTransformHint = false;
+     volatile nsecs_t mDebugInTransaction = 0;
+     bool mForceFullDamage = false;

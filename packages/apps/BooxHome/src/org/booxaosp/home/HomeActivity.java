@@ -135,6 +135,17 @@ public class HomeActivity extends Activity {
         f.addAction(Intent.ACTION_POWER_DISCONNECTED);
         registerReceiver(mTick, f);
         show(); // reads the recent books again
+        syncBooks(0);
+        syncBooks(1500); // the reader writes its page while it closes
+    }
+
+    private void syncBooks(long delay) {
+        mRoot.postDelayed(() -> {
+            if (mCovers.isShutdown()) return;
+            mCovers.execute(() -> {
+                if (Books.sync(this)) runOnUiThread(() -> { if (mPage == -1) show(); });
+            });
+        }, delay);
     }
 
     @Override
@@ -370,6 +381,12 @@ public class HomeActivity extends Activity {
         t.setPadding(0, dp(12), 0, 0);
         t.setGravity(side);
         v.addView(t, new LinearLayout.LayoutParams(dp(width), -2));
+        String page = Books.page(this, b);
+        if (!page.isEmpty()) {
+            TextView at = Type.body(text(page), 20, 500);
+            at.setGravity(side);
+            v.addView(at, new LinearLayout.LayoutParams(dp(width), -2));
+        }
         v.setOnClickListener(x -> read(b));
 
         int screen = mScreen;

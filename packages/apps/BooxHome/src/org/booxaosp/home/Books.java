@@ -1,25 +1,83 @@
 package org.booxaosp.home;
 
+import android.content.ContentProviderClient;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Environment;
+import android.util.Log;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Books in the folders of the user, last opened from the home screen first, then by file date. */
+/** Books in the folders of the user and those opened elsewhere: last read first, then by file date. */
 final class Books {
     private static final String[] DIRS = {"Books", "Documents", "Download"};
     private static final String TYPES = " epub pdf mobi azw azw3 djvu fb2 cbz cbr txt docx rtf ";
     private static final int DEPTH = 4;
     private static final int LIMIT = 1000;
+    /** NeoReader keeps every book it opens here, with the time and the page. */
+    private static final Uri READER = Uri.parse("content://com.onyx.content.database.ContentProvider/Metadata");
+    private static final String PAGE = "page:";
+
+    /**
+     * Asks NeoReader what was read last. Not for the UI thread: it may have to start the app.
+     * @return whether the last book, or the page it is open at, has changed.
+     */
+    static synchronized boolean sync(Context c) {
+        SharedPreferences p = opened(c);
+        String before = last(c);
+        // "Unstable": if the reader crashes meanwhile, the home screen does not go down with it
+        try (ContentProviderClient reader = c.getContentResolver().acquireUnstableContentProviderClient(READER)) {
+            if (reader == null) return false; // not installed
+            try (Cursor q = reader.query(READER, new String[] {"nativeAbsolutePath", "lastAccess", "progress"},
+                    "lastAccess > 0", null, "lastAccess DESC LIMIT 50")) {
+                if (q == null) return false;
+                SharedPreferences.Editor e = p.edit();
+                while (q.moveToNext()) {
+                    String path = q.getString(0);
+                    if (path == null) continue;
+                    if (q.getLong(1) > p.getLong(path, 0)) e.putLong(path, q.getLong(1));
+                    e.putString(PAGE + path, q.getString(2));
+                }
+                e.commit();
+            }
+        } catch (Exception e) {
+            Log.w("BooxHome", "Reader not read", e);
+            return false;
+        }
+        return !before.equals(last(c));
+    }
+
+    private static String last(Context c) {
+        List<File> recent = recent(c, 1);
+        return recent.isEmpty() ? "" : recent.get(0) + " " + opened(c).getString(PAGE + recent.get(0), "");
+    }
+
+    /** "4 of 28", a percentage for books without fixed pages, or nothing. */
+    static String page(Context c, File f) {
+        String[] p = String.valueOf(opened(c).getString(PAGE + f.getPath(), "")).split("/");
+        try {
+            int at = Integer.parseInt(p[0]);
+            int of = Integer.parseInt(p[1]);
+            if (of <= 1) return "";
+            return of == 10000 ? Math.round(at / 100f) + "%" : c.getString(R.string.page_of, at, of);
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
 
     static List<File> all(Context c) {
         List<File> out = new ArrayList<>();
         for (String d : DIRS) scan(new File(Environment.getExternalStorageDirectory(), d), 0, out);
         SharedPreferences p = opened(c);
+        for (String k : p.getAll().keySet()) { // opened from other folders
+            File f = new File(k);
+            if (k.startsWith("/") && k.lastIndexOf('.') > 0 && f.isFile() && !out.contains(f)) out.add(f);
+        }
         out.sort((a, b) -> {
             int byOpened = Long.compare(p.getLong(b.getPath(), 0), p.getLong(a.getPath(), 0));
             return byOpened != 0 ? byOpened : Long.compare(b.lastModified(), a.lastModified());
@@ -42,7 +100,8 @@ final class Books {
     }
 
     static String title(File f) {
-        return f.getName().substring(0, f.getName().lastIndexOf('.')).replace('_', ' ');
+        String name = f.getName().substring(0, f.getName().lastIndexOf('.')).replace('_', ' ');
+        return name.matches("[0-9 ]+") ? type(f) : name; // files from chats are named with a number
     }
 
     static String type(File f) {

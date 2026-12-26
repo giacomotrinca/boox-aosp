@@ -73,6 +73,14 @@ final class LockScreen {
     /** Draws the page to be left on the panel, then calls {@code drawn}: the screen goes off. */
     void sleep(Runnable drawn) {
         new Thread(() -> {
+            // While reading the reader is running and answers at once; if not, the screen does not wait.
+            Thread sync = new Thread(() -> Books.sync(mContext));
+            sync.start();
+            try {
+                sync.join(300);
+            } catch (InterruptedException e) {
+                Log.w("LockScreen", e);
+            }
             List<File> recent = Books.recent(mContext, 1);
             Bitmap cover = recent.isEmpty() ? null : Covers.get(mContext, recent.get(0));
             mMain.post(() -> {

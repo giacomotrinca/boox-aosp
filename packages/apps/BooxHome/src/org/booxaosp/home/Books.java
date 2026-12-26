@@ -10,6 +10,7 @@ import android.os.Environment;
 import android.util.Log;
 
 import java.io.File;
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -58,17 +59,27 @@ final class Books {
         return recent.isEmpty() ? "" : recent.get(0) + " " + opened(c).getString(PAGE + recent.get(0), "");
     }
 
-    /** "4 of 28", a percentage for books without fixed pages, or nothing. */
-    static String page(Context c, File f) {
+    /** Where the reader is, and how many pages there are ({4, 28}); {0, 0} if it was never opened. */
+    static int[] place(Context c, File f) {
         String[] p = String.valueOf(opened(c).getString(PAGE + f.getPath(), "")).split("/");
         try {
-            int at = Integer.parseInt(p[0]);
-            int of = Integer.parseInt(p[1]);
-            if (of <= 1) return "";
-            return of == 10000 ? Math.round(at / 100f) + "%" : c.getString(R.string.page_of, at, of);
+            return new int[] {Integer.parseInt(p[0]), Math.max(0, Integer.parseInt(p[1]))};
         } catch (RuntimeException e) {
-            return "";
+            return new int[] {0, 0};
         }
+    }
+
+    /** From 0 to 1. */
+    static float read(Context c, File f) {
+        int[] at = place(c, f);
+        return at[1] == 0 ? 0 : Math.min(1, at[0] / (float) at[1]);
+    }
+
+    /** "4 of 28", a percentage for books without fixed pages, or nothing. */
+    static String page(Context c, File f) {
+        int[] at = place(c, f);
+        if (at[1] <= 1) return "";
+        return at[1] == 10000 ? Math.round(at[0] / 100f) + "%" : c.getString(R.string.page_of, at[0], at[1]);
     }
 
     static List<File> all(Context c) {
@@ -84,6 +95,19 @@ final class Books {
             return byOpened != 0 ? byOpened : Long.compare(b.lastModified(), a.lastModified());
         });
         return out;
+    }
+
+    /** 0: last read first; 1: by title; 2: last arrived first. */
+    static List<File> all(Context c, int order) {
+        List<File> out = all(c);
+        Collator words = Collator.getInstance();
+        if (order == 1) out.sort((a, b) -> words.compare(title(a), title(b)));
+        if (order == 2) out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return out;
+    }
+
+    static boolean wasOpened(Context c, File f) {
+        return opened(c).getLong(f.getPath(), 0) > 0;
     }
 
     static List<File> recent(Context c, int max) {
@@ -106,6 +130,21 @@ final class Books {
         MediaScannerConnection.scanFile(c, new String[] {f.getPath()}, null, null); // forgets it
         opened(c).edit().remove(f.getPath()).remove(PAGE + f.getPath()).apply();
         return true;
+    }
+
+    /** Gives the file another name, in the same folder. @return what is wrong with it, or null. */
+    static String rename(Context c, File f, String name) {
+        File to = new File(f.getParentFile(), name.replace('/', '-') + f.getName().substring(f.getName().lastIndexOf('.')));
+        if (name.isEmpty()) return c.getString(R.string.no_name);
+        if (to.exists()) return c.getString(R.string.name_taken);
+        if (!f.renameTo(to)) return c.getString(R.string.cannot_rename);
+        SharedPreferences p = opened(c);
+        SharedPreferences.Editor e = p.edit();
+        if (p.contains(f.getPath())) e.putLong(to.getPath(), p.getLong(f.getPath(), 0));
+        if (p.contains(PAGE + f.getPath())) e.putString(PAGE + to.getPath(), p.getString(PAGE + f.getPath(), ""));
+        e.remove(f.getPath()).remove(PAGE + f.getPath()).apply();
+        MediaScannerConnection.scanFile(c, new String[] {f.getPath(), to.getPath()}, null, null);
+        return null;
     }
 
     static String title(File f) {

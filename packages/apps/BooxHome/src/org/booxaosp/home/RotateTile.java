@@ -6,7 +6,7 @@ import android.service.quicksettings.TileService;
 public class RotateTile extends TileService {
     @Override
     public void onStartListening() {
-        getQsTile().setState(Tile.STATE_ACTIVE);
+        getQsTile().setState(Tile.STATE_INACTIVE);
         getQsTile().updateTile();
     }
 

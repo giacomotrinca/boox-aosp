@@ -5,7 +5,7 @@ An earlier attempt on this tablet, made by flashing, ended in a boot failure and
 ## Rules
 
 1. **Do not use `fastboot flash`.** On firmware 4.2, fastbootd accepts resizing and erasing partitions but rejects writing them. `fastboot flash system` shrinks `system_a` first and then fails, and the tablet no longer boots.
-2. **Use Dynamic System Updates (DSU).** The image lives in its own space on the data partition and boots once. The next reboot returns to the stock system.
+2. **Use Dynamic System Updates (DSU).** The image lives in its own space on the data partition and boots once. The next reboot returns to the stock system, unless you ask for more with `tools/dsu-keep.sh on`.
 3. **Have a full dump first**, read through EDL with [bkerler/edl](https://github.com/bkerler/edl), and keep it private. It contains the serial number, other identifiers and the keys of your tablet.
 4. **If a "wipe data" screen appears, choose nothing** until you know why it is there.
 
@@ -21,4 +21,4 @@ An earlier attempt on this tablet, made by flashing, ended in a boot failure and
 
 ## Going back
 
-Reboot. To remove the trial completely, discard it from its notification or from the *Dynamic System Updates* page in the developer options, then delete `Download/system.raw.gz`.
+Reboot. After `tools/dsu-keep.sh on`, run `tools/dsu-keep.sh off` first. Android is also meant to go back to the stock system by itself when a kept build fails to start; that has not been tried on this tablet. To remove the trial completely, discard it from its notification or from the *Dynamic System Updates* page in the developer options, then delete `Download/system.raw.gz`.

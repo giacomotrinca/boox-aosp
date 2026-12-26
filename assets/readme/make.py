@@ -36,7 +36,7 @@ def text(x, y, s, size, weight=800, fill="#000", anchor="start", name="sofia_xco
     return f'<path fill="{fill}" d="{"".join(d)}"/>'
 
 
-def gasometer(cx, ground, radius, height, scale, color, unit):
+def gasometer(cx, ground, radius, height, scale, color, unit, shown=99):
     columns, distance, width = 24, 230.0, 0.030
     tiers = max(3, round(height / 11))
     focal = scale * (distance - 31.5)
@@ -56,7 +56,7 @@ def gasometer(cx, ground, radius, height, scale, color, unit):
             a, b = 2 * math.pi * (i + 0.5) / columns, 2 * math.pi * (i + 1.5) / columns
             if (math.sin((a + b) / 2) < 0) != near:
                 continue
-            for t in range(tiers):
+            for t in range(min(tiers, shown)):
                 lo, hi = height * t / tiers, height * (t + 1) / tiers
                 mid = (lo + hi) / 2
                 seg(a, hi, b, hi, heavy)
@@ -156,5 +156,6 @@ def frame_path():
         "\n".join(b))
 
 
-hero()
-frame_path()
+if __name__ == "__main__":
+    hero()
+    frame_path()

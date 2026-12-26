@@ -44,6 +44,10 @@ The kernel driver copies a panel-sized image from any plane it is given. If a la
 
 The panel keeps its last image without power. Android 11 has a hook to delay the screen going off, but cancels the wait right after asking for it. The patch in `DisplayPowerController` makes it wait, and `EinkSleepScreen` uses that time (two seconds at most) to let the home app draw the page that stays on the panel. The fade to black is removed.
 
+## Boot animation
+
+The panel is mounted sideways, 2200x1650 for a 1650x2200 page. Until `system_server` sets a projection, `DisplayDevice` used the sides as they are on the panel, so the animation came out cut and changed size after two seconds. The defaults now follow the way the panel is mounted.
+
 ## Properties
 
 They are read at every frame and can be changed from `adb shell`:
@@ -52,6 +56,7 @@ They are read at every frame and can be changed from `adb shell`:
 | --- | --- | --- |
 | `debug.boox.epdc.mode` | 5 | Normal waveform, -1 for no updates |
 | `debug.boox.epdc.ink` | 1 | Waveform for live ink, -1 for the normal one |
+| `debug.boox.epdc.ink_ms` | 600 | How long the rest is held back after the pen last drew |
 | `debug.boox.epdc.partial` | 1 | 0 sends the whole screen every time |
 | `debug.boox.epdc.gc` | 0 | Full refresh every N frames |
 | `debug.boox.epdc.fast` | -1 | Waveform for bursts of large updates |

@@ -18,5 +18,5 @@ find "$W/cls" -name '*.class' -print0 | xargs -0 "$J/java" -cp "$T/prebuilts/r8/
 K=$T/build/make/target/product/security/platform   # the public AOSP test key, as in the image
 "$J/java" -Djava.library.path="$H/lib64" -jar "$H/framework/apksigner.jar" sign \
   --key $K.pk8 --cert $K.x509.pem --out "$W/BooxHome.apk" "$W/b.apk"
-adb install -r -g "$W/BooxHome.apk" | tail -1
+adb install --no-incremental -r -g "$W/BooxHome.apk" | tail -1
 adb shell cmd package set-home-activity org.booxaosp.home/.HomeActivity

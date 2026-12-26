@@ -33,7 +33,7 @@ E-ink has to be told which pixels changed and how to move them. Onyx does that i
 - **Partial updates.** The damage each app reports is carried to the panel as rectangles. When nothing changes, no update is sent.
 - **One step instead of an animation.** The shade opens as a white page, scrollbars disappear at once, and there is no fade to black.
 - **Front light.** Android's brightness setting drives the panel light. A second control sets its warmth.
-- **Pen.** Apps written with the Onyx SDK find the digitizer and the coordinate mapping they expect.
+- **Pen.** Apps written with the Onyx SDK find the digitizer and the coordinate mapping they expect. While you write, the system draws the ink itself and holds back every other update until the pen rests.
 
 How it was worked out, with formats and pitfalls: [docs/epdc.md](docs/epdc.md) and [docs/pen.md](docs/pen.md).
 
@@ -56,6 +56,17 @@ How it was worked out, with formats and pitfalls: [docs/epdc.md](docs/epdc.md) a
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td width="50%"><img src="./assets/screenshots/shade.png" alt="Shade: a large clock, light and warmth bars side by side, eight buttons with their names, black when on and outlined when off, then the notifications separated by black lines"></td>
+    <td width="50%"><img src="./assets/screenshots/apps.png" alt="App list: names in large type under the status bar, with a menu for one app bordered in black"></td>
+  </tr>
+  <tr>
+    <td><b>One shade, no second level.</b> Light, warmth, buttons and notifications on the same page. Solid black or white, because a gray is a pattern of dots here.</td>
+    <td><b>A status bar you can use.</b> Date, front light and rotation are always at hand. Tap the clock to open the shade.</td>
+  </tr>
+</table>
+
 The building is the [Gasometer of Rome](https://it.wikipedia.org/wiki/Gazometro_di_Roma), in the [Ostiense](https://en.wikipedia.org/wiki/Ostiense) district. It is drawn in code, in true perspective, so it stays sharp at any size. The interface speaks English and Italian.
 
 ## What works
@@ -65,11 +76,12 @@ The building is the [Gasometer of Rome](https://it.wikipedia.org/wiki/Gazometro_
 | Boot, display, partial updates | Works |
 | Touch, gestures, rotation by hand | Works |
 | Front light and warmth | Works |
-| Home screen, taskbar, shade | Works |
-| Pen in Onyx Notes, reading in NeoReader (your own copies) | Works. The stroke appears when the pen is lifted |
-| Ink that follows the pen | In the code, not yet tested on the tablet |
-| Lock screen | Tested by hand. The hook on the power button is not yet tested |
-| Wi-Fi, Bluetooth | They turn on. Not tested further |
+| Home screen, taskbar, status bar, shade | Works |
+| Ink that follows the pen | Works, with a new piece of the stroke about every 25 ms |
+| Lock screen on the power button | Works |
+| Onyx Notes and NeoReader (your own copies) | Work. Notes can crash if it is interrupted while it opens |
+| Root for apps, asked on the tablet | Works in debug builds. See [docs/root.md](docs/root.md) |
+| Wi-Fi, Bluetooth | Wi-Fi connects and carries traffic. Bluetooth turns on, not tested further |
 | Audio, battery life in sleep | Not tested |
 | Fast scrolling | Heavy: every step redraws the page |
 
@@ -95,7 +107,7 @@ tools/dsu-install.sh SIZE                   # temporary slot (Dynamic System Upd
 tools/dsu-boot.sh logs/first                # one boot, with logs on the PC
 ```
 
-The next reboot returns to the stock system. Every step is explained in [docs/building.md](docs/building.md).
+The next reboot returns to the stock system. Once a build has started well, `tools/dsu-keep.sh on` makes it start at every boot, and `tools/dsu-keep.sh off` gives the turn back to the stock system. Every step is explained in [docs/building.md](docs/building.md).
 
 ## What is where
 
@@ -105,13 +117,11 @@ The next reboot returns to the stock system. Every step is explained in [docs/bu
 | [`device/onyx/maxlumi2/`](device/onyx/maxlumi2) | Product settings and resource overlays |
 | [`packages/apps/BooxHome/`](packages/apps/BooxHome) | Home screen, lock screen, taskbar, light panel |
 | [`tools/`](tools) | Build, check, temporary boot, quick reload |
-| [`docs/`](docs) | [Hardware](docs/hardware.md) · [Panel](docs/epdc.md) · [Pen](docs/pen.md) · [Building](docs/building.md) · [Safety](docs/safety.md) |
+| [`docs/`](docs) | [Hardware](docs/hardware.md) · [Panel](docs/epdc.md) · [Pen](docs/pen.md) · [Building](docs/building.md) · [Root](docs/root.md) · [Safety](docs/safety.md) |
 
 ## Next
 
-- Test the live ink, then tune its latency
-- Lighter scrolling
-- A reading and writing app made for this screen
+An E-ink Center with every screen setting in one place, pages instead of scrolling, a book and a notebook side by side, and in the end a reading and writing app made for this screen. The steps are in the [roadmap](ROADMAP.md).
 
 If you have another Boox, notes on how its panel differs are welcome in the issues.
 

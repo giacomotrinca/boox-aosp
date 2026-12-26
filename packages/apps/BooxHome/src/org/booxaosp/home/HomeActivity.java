@@ -304,7 +304,7 @@ public class HomeActivity extends Activity {
         bar.addView(button(getString(R.string.rotate), x -> Light.rotate(this)));
         bar.addView(button(getString(R.string.wifi), x -> start(new Intent(Settings.ACTION_WIFI_SETTINGS))));
         bar.addView(button(getString(R.string.settings), x -> start(new Intent(Settings.ACTION_SETTINGS))));
-        bar.addView(button(getString(R.string.clean_screen), x -> clean()));
+        bar.addView(button(getString(R.string.clean_screen), x -> startActivity(new Intent(this, CleanActivity.class))));
         foot.addView(bar);
         page.addView(foot);
         return v;
@@ -438,8 +438,16 @@ public class HomeActivity extends Activity {
         t.setOnClickListener(x -> start(new Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER).setClassName(a.pkg, a.cls)));
         t.setOnLongClickListener(x -> {
+            int root = Root.choice(a.pkg);
+            String[] items = {getString(R.string.app_info), getString(R.string.uninstall),
+                    getString(root == 1 ? R.string.root_allowed : R.string.root_denied)};
+            if (root < 0) items = java.util.Arrays.copyOf(items, 2);
             new AlertDialog.Builder(this).setTitle(a.label)
-                    .setItems(new String[] {getString(R.string.app_info), getString(R.string.uninstall)}, (d, which) -> {
+                    .setItems(items, (d, which) -> {
+                        if (which == 2) {
+                            Root.forget(a.pkg);
+                            return;
+                        }
                         Uri u = Uri.fromParts("package", a.pkg, null);
                         start(which == 0 ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, u)
                                 : new Intent(Intent.ACTION_DELETE, u)); // Android asks for confirmation
@@ -464,16 +472,6 @@ public class HomeActivity extends Activity {
             e.apply();
             show();
         }).show();
-    }
-
-    /** Black, then white: every pixel goes all the way and the ghosts disappear. */
-    private void clean() {
-        View black = new View(this);
-        black.setBackgroundColor(Color.BLACK);
-        ViewGroup decor = (ViewGroup) getWindow().getDecorView();
-        decor.addView(black, new ViewGroup.LayoutParams(-1, -1));
-        black.postDelayed(() -> black.setBackgroundColor(Color.WHITE), 500);
-        black.postDelayed(() -> decor.removeView(black), 1000);
     }
 
     // ---- Status ----

@@ -32,6 +32,13 @@ PRODUCT_PACKAGE_OVERLAYS := $(MAXLUMI2)/overlay $(PRODUCT_PACKAGE_OVERLAYS)
 # E-ink home and lock screen, with front light, warmth and rotation controls.
 PRODUCT_PACKAGES += BooxHome
 
+# Root for apps, asked and granted on the tablet (su/). Never on a "user" build.
+PRODUCT_PACKAGES_DEBUG += booxsu booxsud
+
+# Boot logo: the Gasometer going up (bootanimation/make.py).
+PRODUCT_COPY_FILES += \
+    $(MAXLUMI2)/bootanimation/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip
+
 # Report the real device identity (from the vendor partition) instead of the generic one.
 PRODUCT_PRODUCT_PROPERTIES += ro.product.property_source_order=odm,vendor,product,system_ext,system
 

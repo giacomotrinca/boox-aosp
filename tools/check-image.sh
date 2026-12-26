@@ -12,4 +12,7 @@ c $F config_navBarInteractionMode 2; c $F config_disableLockscreenByDefault true
 c $F config_appTransitionAnimationDurationScaleDefault '0|0\.0+'
 c $S def_window_animation_scale '0%|0\.0+%'; c $S def_window_transition_scale '0%|0\.0+%'
 unzip -l "$O/$F" | grep -q default_wallpaper && echo "ok  white wallpaper" || { echo "NO  wallpaper"; e=1; }
+for a in Browser2 Camera2 Contacts Dialer QuickSearchBox messaging; do   # overridden by BooxHome
+  n=$(find "$PRODUCT_OUT/system" -name "$a.apk" | wc -l); [ "$n" = 0 ] || { echo "NO  $a.apk is in the image"; e=1; }
+done
 exit $e

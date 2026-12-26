@@ -1,4 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quick_settings_tiles_default" translatable="false">custom(org.booxaosp.home/.LightTile),custom(org.booxaosp.home/.RotateTile),wifi,bt,airplane,battery,dnd,screenrecord</string>
+    <string name="quick_settings_tiles_default" translatable="false">wifi,bt,custom(org.booxaosp.home/.RotateTile),custom(org.booxaosp.home/.CleanTile),airplane,dnd,inversion,custom(org.booxaosp.home/.SettingsTile)</string>
+    <dimen name="status_bar_clock_size">23sp</dimen>
+    <dimen name="status_bar_date_size">19sp</dimen>
+    <dimen name="status_bar_icon_drawing_size">22dp</dimen>
+    <dimen name="status_bar_battery_icon_height">20dp</dimen>
+    <dimen name="status_bar_battery_icon_width">12dp</dimen>
+    <dimen name="status_bar_padding_start">20dp</dimen>
+    <dimen name="status_bar_padding_end">8dp</dimen>
+    <dimen name="signal_cluster_battery_padding">12dp</dimen>
+    <dimen name="battery_level_padding_start">6dp</dimen>
+    <!-- Dark icons, those on white: black, not 60% black. Gray text is a dither pattern here. -->
+    <color name="dark_mode_icon_color_single_tone">#ff000000</color>
+    <color name="dark_mode_icon_color_dual_tone_fill">#ff000000</color>
+    <item name="status_bar_icon_drawing_alpha" type="dimen">100%</item>
+    <!-- Shade: one page as wide as the screen. -->
+    <integer name="quick_qs_panel_max_columns">8</integer>
+    <dimen name="notification_side_paddings">32dp</dimen>
+    <color name="dark_mode_qs_icon_color_single_tone">#ff000000</color>
+    <color name="dark_mode_qs_icon_color_dual_tone_fill">#ff000000</color>
 </resources>

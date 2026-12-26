@@ -1,0 +1,21 @@
+// Root for apps, granted one by one from the tablet. Installed only on userdebug and eng builds.
+cc_defaults {
+    name: "booxsu_defaults",
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    shared_libs: ["libbase"],
+    product_specific: true,
+}
+
+cc_binary {
+    name: "booxsu",
+    defaults: ["booxsu_defaults"],
+    stem: "su",
+    srcs: ["su.cpp"],
+}
+
+cc_binary {
+    name: "booxsud",
+    defaults: ["booxsu_defaults"],
+    srcs: ["booxsud.cpp"],
+    init_rc: ["booxsud.rc"],
+}

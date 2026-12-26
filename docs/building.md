@@ -52,6 +52,15 @@ tools/dsu-install.sh SIZE     # replaces a previous trial and its data
 tools/dsu-boot.sh logs/first
 ```
 
+The trial gets 8 GB for its own data. For more, set `USERDATA_SIZE` in bytes before `dsu-install.sh`, for example `USERDATA_SIZE=34359738368` for 32 GB. The space is taken from the data partition of the stock system until you discard the trial.
+
+To use the build for days instead of once:
+
+```bash
+tools/dsu-keep.sh on      # with the build running: it starts at every boot
+tools/dsu-keep.sh off     # the stock system starts at the next boot, the trial stays
+```
+
 If the stock system does not offer DSU, enable its flag first:
 
 ```bash
@@ -65,6 +74,7 @@ These need the build running on the tablet. The first change is gone at the next
 ```bash
 adb root
 tools/hot-lib.sh libsurfaceflinger    # a native library, restarts the Android UI
+tools/hot-ui.sh                       # SystemUI and resource overlays; goes back by itself if they crash
 tools/home-apk.sh                     # the home app alone, in seconds
 ```
 

@@ -14,4 +14,25 @@
     <color name="accent_device_default">#ff000000</color>
     <!-- BooxHome draws the lock screen; Android's own appears only with a PIN. -->
     <bool name="config_disableLockscreenByDefault">true</bool>
+    <!-- Status bar for a 13 inch tablet, not for a phone. -->
+    <dimen name="status_bar_height_portrait">42dp</dimen>
+    <dimen name="status_bar_icon_size">30dp</dimen>
+    <dimen name="status_bar_system_icon_size">22dp</dimen>
+    <!-- Shade: room for a large clock. -->
+    <dimen name="quick_qs_offset_height">124dp</dimen>
+    <!-- Shadows are gradients of gray: none. -->
+    <item name="ambient_shadow_alpha" format="float" type="dimen">0</item>
+    <item name="spot_shadow_alpha" format="float" type="dimen">0</item>
+    <!-- Notifications: black, and as large as the rest of the shade. -->
+    <color name="notification_primary_text_color_light">#ff000000</color>
+    <color name="notification_secondary_text_color_light">#ff000000</color>
+    <color name="notification_default_color_light">#ff000000</color>
+    <color name="notification_default_color">#ff000000</color>
+    <dimen name="notification_text_size">18sp</dimen>
+    <dimen name="notification_title_text_size">19sp</dimen>
+    <dimen name="notification_subtext_size">16sp</dimen>
+    <dimen name="notification_header_icon_size">22dp</dimen>
+    <dimen name="notification_header_height">56dp</dimen>
+    <dimen name="notification_content_margin_top">54dp</dimen>
+    <dimen name="notification_min_height">126dp</dimen>
 </resources>

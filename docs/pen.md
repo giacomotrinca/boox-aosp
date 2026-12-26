@@ -19,6 +19,13 @@ They ignore the standard events for drawing, and expect three things from the sy
 `android.onyx.PenInk` runs inside the app that is being written in:
 
 - a thread reads the digitizer while the app says it is ready to draw, and only inside the area it declares;
-- strokes go to a transparent layer above the page, named `BooxInk`, drawn without antialiasing;
-- SurfaceFlinger recognizes frames where only that layer changed and sends them with the DU waveform;
-- 450 ms after the pen rests, the layer is cleared: by then the app has drawn its own stroke.
+- strokes go to transparent layers above the page, named `BooxInk`, drawn without antialiasing;
+- SurfaceFlinger sends what those layers changed with the DU waveform, and holds back everything else: the app redraws the whole page at every stroke, and the panel cannot do that and follow the pen;
+- 400 ms after the pen rests, the layers are hidden, and 600 ms after the last ink the page is sent once, already complete.
+
+## Two things that made it slow
+
+Both were found by tracing a stroke with `atrace`:
+
+- **One layer as large as the screen.** Before and after drawing, the CPU caches are cleaned for the whole buffer, six times per frame: 35 ms, more than a frame of the panel. The layers are now tiles of 448 pixels, created where the pen goes.
+- **The page redrawn at every stroke**, often several times. In the first test there were 363 full-screen updates for 160 updates of ink. Hence the rule above.

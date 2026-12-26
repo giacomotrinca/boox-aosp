@@ -1,3 +1,15 @@
+diff --git a/quickstep/AndroidManifest-launcher.xml b/quickstep/AndroidManifest-launcher.xml
+index 60afddb..467bd9a 100644
+--- a/quickstep/AndroidManifest-launcher.xml
++++ b/quickstep/AndroidManifest-launcher.xml
+@@ -56,7 +56,6 @@
+             android:enabled="true">
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+-                <category android:name="android.intent.category.HOME" />
+                 <category android:name="android.intent.category.DEFAULT" />
+                 <category android:name="android.intent.category.MONKEY"/>
+                 <category android:name="android.intent.category.LAUNCHER_APP" />
 diff --git a/quickstep/recents_ui_overrides/src/com/android/quickstep/OverviewCommandHelper.java b/quickstep/recents_ui_overrides/src/com/android/quickstep/OverviewCommandHelper.java
 index 4879db7..a35522f 100644
 --- a/quickstep/recents_ui_overrides/src/com/android/quickstep/OverviewCommandHelper.java
@@ -176,3 +188,34 @@ index 0000000..e14f0fd
 +        }
 +    }
 +}
+diff --git a/quickstep/src/com/android/quickstep/OverviewComponentObserver.java b/quickstep/src/com/android/quickstep/OverviewComponentObserver.java
+index 07f838b..aeb46a7 100644
+--- a/quickstep/src/com/android/quickstep/OverviewComponentObserver.java
++++ b/quickstep/src/com/android/quickstep/OverviewComponentObserver.java
+@@ -32,7 +32,6 @@ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.content.pm.ActivityInfo;
+ import android.content.pm.PackageManager;
+-import android.content.pm.ResolveInfo;
+ import android.util.SparseIntArray;
+ 
+ import com.android.launcher3.util.SimpleBroadcastReceiver;
+@@ -77,11 +76,14 @@ public final class OverviewComponentObserver {
+                 .addCategory(Intent.CATEGORY_HOME)
+                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+         mMyHomeIntent = new Intent(mCurrentHomeIntent).setPackage(mContext.getPackageName());
+-        ResolveInfo info = context.getPackageManager().resolveActivity(mMyHomeIntent, 0);
+-        ComponentName myHomeComponent =
+-                new ComponentName(context.getPackageName(), info.activityInfo.name);
++        // Not a home screen here, only recents and gestures: the manifest has no HOME category.
++        ComponentName myHomeComponent = new ComponentName(context.getPackageName(),
++                "com.android.launcher3.uioverrides.QuickstepLauncher");
+         mMyHomeIntent.setComponent(myHomeComponent);
+-        mConfigChangesMap.append(myHomeComponent.hashCode(), info.activityInfo.configChanges);
++        try {
++            mConfigChangesMap.append(myHomeComponent.hashCode(), context.getPackageManager()
++                    .getActivityInfo(myHomeComponent, 0 /* flags */).configChanges);
++        } catch (PackageManager.NameNotFoundException ignored) { /* Impossible */ }
+ 
+         ComponentName fallbackComponent = new ComponentName(mContext, RecentsActivity.class);
+         mFallbackIntent = new Intent(Intent.ACTION_MAIN)

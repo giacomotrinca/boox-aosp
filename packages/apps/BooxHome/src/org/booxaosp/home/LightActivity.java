@@ -1,6 +1,7 @@
 package org.booxaosp.home;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.WindowManager;
@@ -18,5 +19,11 @@ public class LightActivity extends Activity {
         getWindow().setGravity(Gravity.TOP);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         setFinishOnTouchOutside(true);
+    }
+
+    /** The button in the status bar opens the panel and closes it. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        finish();
     }
 }

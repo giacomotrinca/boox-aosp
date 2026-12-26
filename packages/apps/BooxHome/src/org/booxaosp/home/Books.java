@@ -4,6 +4,7 @@ import android.content.ContentProviderClient;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Environment;
 import android.util.Log;
@@ -97,6 +98,14 @@ final class Books {
 
     static void markOpened(Context c, File f) {
         opened(c).edit().putLong(f.getPath(), System.currentTimeMillis()).apply();
+    }
+
+    /** Removes the file from the tablet. Notes and page kept by the reader are not touched. */
+    static boolean delete(Context c, File f) {
+        if (!f.delete() && f.exists()) return false;
+        MediaScannerConnection.scanFile(c, new String[] {f.getPath()}, null, null); // forgets it
+        opened(c).edit().remove(f.getPath()).remove(PAGE + f.getPath()).apply();
+        return true;
     }
 
     static String title(File f) {

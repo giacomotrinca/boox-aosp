@@ -4,23 +4,29 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.function.IntConsumer;
 
-/** Thin line with a dot, 32 levels: tap or drag it; it redraws only when the level changes. */
+/** A capsule that fills up, 32 levels, its icon inside: tap or drag it; it redraws only when the level changes. */
 final class StepBar extends View {
-    private final Paint mPaint = new Paint();
+    private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final IntConsumer mListener;
+    private final Drawable mIcon;
+    private final int mInk;
     private int mValue;
 
-    StepBar(Context c, int value, IntConsumer listener) {
+    /** @param dark white on black instead of black on white */
+    StepBar(Context c, int icon, String name, boolean dark, int value, IntConsumer listener) {
         super(c);
         mValue = value;
         mListener = listener;
-        mPaint.setColor(Color.BLACK);
-        mPaint.setAntiAlias(true);
+        mInk = dark ? Color.WHITE : Color.BLACK;
+        mIcon = c.getDrawable(icon).mutate();
+        mIcon.setTint(dark ? Color.BLACK : Color.WHITE);
+        setContentDescription(name);
     }
 
     void set(int value) {
@@ -33,13 +39,19 @@ final class StepBar extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        float d = getResources().getDisplayMetrics().density;
-        float r = 8 * d;
-        float y = Math.round(getHeight() / 2f);
-        float x = r + (getWidth() - 2 * r) * mValue / Light.MAX;
-        canvas.drawRect(r, y - d / 2, getWidth() - r, y + d / 2, mPaint);
-        canvas.drawRect(r, y - 1.5f * d, x, y + 1.5f * d, mPaint);
-        canvas.drawCircle(x, y, r, mPaint);
+        float line = 2 * getResources().getDisplayMetrics().density;
+        float w = getWidth();
+        float h = getHeight();
+        mPaint.setColor(mInk);
+        mPaint.setStyle(Paint.Style.STROKE);
+        mPaint.setStrokeWidth(line);
+        canvas.drawRoundRect(line / 2, line / 2, w - line / 2, h - line / 2, h / 2, h / 2, mPaint);
+        mPaint.setStyle(Paint.Style.FILL);
+        // At zero a disc is left, to hold the icon
+        canvas.drawRoundRect(0, 0, h + (w - h) * mValue / Light.MAX, h, h / 2, h / 2, mPaint);
+        int gap = Math.round(h * .24f);
+        mIcon.setBounds(gap, gap, Math.round(h) - gap, Math.round(h) - gap);
+        mIcon.draw(canvas);
     }
 
     @Override
@@ -49,8 +61,8 @@ final class StepBar extends View {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 // fall through
             case MotionEvent.ACTION_MOVE:
-                float r = 8 * getResources().getDisplayMetrics().density;
-                set(Math.round((e.getX() - r) * Light.MAX / (getWidth() - 2 * r)));
+                float h = getHeight();
+                set(Math.round((e.getX() - h / 2) * Light.MAX / (getWidth() - h)));
                 return true;
             default:
                 return true;

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Casa</string>
-    <string name="write">Scrivi</string>
-    <string name="read">Leggi</string>
+    <string name="write">Note</string>
+    <string name="read">Libri</string>
     <string name="manga">Manga</string>
     <string name="news">Notizie</string>
     <string name="web">Web</string>
@@ -10,11 +10,21 @@
     <string name="rotate">Ruota</string>
     <string name="wifi">Wi‑Fi</string>
     <string name="settings">Impostazioni</string>
+    <string name="clean">Pulisci</string>
     <string name="clean_screen">Pulisci lo schermo</string>
     <string name="books">Libri</string>
     <string name="apps">App</string>
     <string name="page_of">%1$d di %2$d</string>
     <string name="no_books">Copia i libri nella cartella Books: compariranno qui.</string>
+    <string name="share">Condividi</string>
+    <string name="delete">Elimina</string>
+    <string name="delete_question">Eliminare %1$s?</string>
+    <string name="delete_detail">Il file viene tolto dal tablet per sempre.</string>
+    <string name="cannot_delete">Non riesco a eliminarlo</string>
+    <string name="cannot_share">Non riesco a condividerlo</string>
+    <string name="view_covers">Copertine</string>
+    <string name="view_compact">Compatta</string>
+    <string name="view_list">Elenco</string>
     <string name="home">Home</string>
     <string name="previous_page">Pagina prima</string>
     <string name="next_page">Pagina dopo</string>

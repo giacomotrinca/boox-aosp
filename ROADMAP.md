@@ -18,6 +18,10 @@ Each step is one system image, tried on the tablet before the next one starts. T
 - [x] Comics: while a page of Mihon scrolls the panel waits, then draws it once; a full refresh every five times (`persist.boox.epdc.still`)
 - [ ] Screenshots come out sideways and squeezed
 - [ ] A blinking cursor sends the whole page to the panel twice a second
+- [x] Waking up and unlocking draw the page once each, with no flashes in between
+- [x] Light and warmth are the same after a lock and after a restart of the system
+- [x] A black dock on the home: light, warmth, apps, rotation, Wi-Fi, settings, panel cleaning
+- [x] The screen reacts to touch again after sleep (tried with the charger in, to be confirmed on battery)
 
 ## 2. E-ink Center
 
@@ -57,8 +61,35 @@ It needs a small service in the system that knows which app is in front and tell
 - [ ] One app for books, PDF and notebooks, made for this screen and this pen
 - [ ] Files stay ordinary files, in ordinary folders
 
-## 6. Daily use
+## 6. Manga
+
+- [ ] Rethink Mihon with an interface made for this e-ink tablet: whole pages instead of scrolling, two pages in landscape, black and white with no animations, large touch targets
+
+## 7. Daily use
 
 - [ ] Battery life in sleep, measured, then improved
 - [ ] Notes and books synchronized with a computer, without a cloud
 - [ ] Audio, Wi-Fi and Bluetooth tested in depth
+
+## Test round
+
+Repeated on every image before it is called good. Last one: 26 December 2026, with the new libraries loaded on the running build, connected by USB.
+
+| What | Result |
+|---|---|
+| Lock and unlock six times in a row, light and warmth read from the kernel each time | pass |
+| Panel updates counted from wake to home: one on waking, one on unlocking | pass |
+| Light and warmth restored after a restart of the Android side, starting from wrong values | pass |
+| Every app with an icon opens; no crash, no "not responding" | pass, 10 of 10 |
+| Rotation, shade, quick settings | pass |
+| Wi-Fi and Bluetooth off and on, also while locking | pass, network back in 14 s |
+| Kernel logs of the previous boots | no panics |
+| Microphone | works as speech recognition source; still to be tried from an ordinary app |
+| Boot animation | crashes only when libraries are tried with `hot-lib.sh`, not on a real boot |
+
+Still to do, they need the tablet in hand or a new image:
+
+- [ ] Full reboot: light, warmth and touch after a cold start
+- [ ] Sleep on battery for an hour, then touch, light and battery level
+- [ ] Speaker, headset and recording from an app
+- [ ] Pen: pressure, eraser, palm

@@ -218,6 +218,18 @@ index 63be2a5..0a71846 100644
  import tachiyomi.presentation.core.util.plus
  
  @Composable
+diff --git a/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt b/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt
+index 19ea6d8..96cd36c 100644
+--- a/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt
++++ b/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt
+@@ -60,6 +60,7 @@ fun GlobalSearchToolbar(
+             )
+             if (progress in 1..<total) {
+                 LinearProgressIndicator(
++                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                     progress = { progress / total.toFloat() },
+                     modifier = Modifier
+                         .align(Alignment.BottomStart)
 diff --git a/app/src/main/java/eu/kanade/presentation/category/components/CategoryDialogs.kt b/app/src/main/java/eu/kanade/presentation/category/components/CategoryDialogs.kt
 index 96430f8..2c95016 100644
 --- a/app/src/main/java/eu/kanade/presentation/category/components/CategoryDialogs.kt
@@ -307,6 +319,18 @@ index 3ca7357..10018ea 100644
          offset = offset,
          scrollState = scrollState,
          properties = properties,
+diff --git a/app/src/main/java/eu/kanade/presentation/download/DownloadQueueList.kt b/app/src/main/java/eu/kanade/presentation/download/DownloadQueueList.kt
+index 7e1c1ab..0258961 100644
+--- a/app/src/main/java/eu/kanade/presentation/download/DownloadQueueList.kt
++++ b/app/src/main/java/eu/kanade/presentation/download/DownloadQueueList.kt
+@@ -354,6 +354,7 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
+                     style = MaterialTheme.typography.bodySmall,
+                 )
+                 LinearProgressIndicator(
++                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                     progress = { animatedProgress },
+                     modifier = Modifier
+                         .fillMaxWidth()
 diff --git a/app/src/main/java/eu/kanade/presentation/history/components/HistoryDialogs.kt b/app/src/main/java/eu/kanade/presentation/history/components/HistoryDialogs.kt
 index 1d242cd..d5ca622 100644
 --- a/app/src/main/java/eu/kanade/presentation/history/components/HistoryDialogs.kt
@@ -1472,6 +1496,18 @@ index 9199fe5..d34ac95 100644
  
  @Composable
  fun ExtensionStoreCreateDialog(
+diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/data/StorageInfo.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/data/StorageInfo.kt
+index b53b0cb..8b4c894 100644
+--- a/app/src/main/java/eu/kanade/presentation/more/settings/screen/data/StorageInfo.kt
++++ b/app/src/main/java/eu/kanade/presentation/more/settings/screen/data/StorageInfo.kt
+@@ -70,6 +70,7 @@ private fun StorageInfo(
+         )
+ 
+         LinearProgressIndicator(
++            trackColor = MaterialTheme.colorScheme.outlineVariant,
+             modifier = Modifier
+                 .clip(MaterialTheme.shapes.small)
+                 .fillMaxWidth()
 diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/debug/WorkerInfoScreen.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/debug/WorkerInfoScreen.kt
 index e4ac109..c657f3a 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/settings/screen/debug/WorkerInfoScreen.kt
@@ -2672,6 +2708,24 @@ index cd597ac..1ea3160 100644
  
  @Composable
  fun UpdatesDeleteConfirmationDialog(
+diff --git a/app/src/main/java/eu/kanade/presentation/webview/WebViewScreenContent.kt b/app/src/main/java/eu/kanade/presentation/webview/WebViewScreenContent.kt
+index 8efbee7..0311d76 100644
+--- a/app/src/main/java/eu/kanade/presentation/webview/WebViewScreenContent.kt
++++ b/app/src/main/java/eu/kanade/presentation/webview/WebViewScreenContent.kt
+@@ -327,11 +327,13 @@ fun WebViewScreenContent(
+                 }
+                 when (val loadingState = currentWindow.state.loadingState) {
+                     is LoadingState.Initializing -> LinearProgressIndicator(
++                        trackColor = MaterialTheme.colorScheme.outlineVariant,
+                         modifier = Modifier
+                             .fillMaxWidth()
+                             .align(Alignment.BottomCenter),
+                     )
+                     is LoadingState.Loading -> LinearProgressIndicator(
++                        trackColor = MaterialTheme.colorScheme.outlineVariant,
+                         progress = { loadingState.progress },
+                         modifier = Modifier
+                             .fillMaxWidth()
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/App.kt b/app/src/main/java/eu/kanade/tachiyomi/App.kt
 index 184df4c..bba712c 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/App.kt
@@ -3698,10 +3752,10 @@ index 0000000..94c7580
 +}
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetViewer.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetViewer.kt
 new file mode 100644
-index 0000000..6a71b9b
+index 0000000..47b6345
 --- /dev/null
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetViewer.kt
-@@ -0,0 +1,560 @@
+@@ -0,0 +1,570 @@
 +package eu.kanade.tachiyomi.ui.reader.viewer.sheet
 +
 +import android.graphics.Bitmap
@@ -3863,12 +3917,22 @@ index 0000000..6a71b9b
 +        open(s.chapter, s.start.copy(page = s.start.page.coerceAtMost((s.chapter.pages?.lastIndex ?: return))))
 +    }
 +
++    /** The sheet that came from the last [shift], so that a second one goes back. */
++    private var shifted = -1
++
 +    /** Pairs the pages in the other way, when a double page is divided. */
 +    fun shift() {
 +        val s = sheet ?: return
 +        if (strip) return
 +        val p = s.start.page
-+        start { build(s.chapter, Pos(if (p > 0) p - 1 else 0, 0), null, alone = p == 0 && s.pages.size > 1) }
++        val undo = p == shifted
++        shifted = -1
++        start {
++            if (undo) return@start build(s.chapter, Pos(p + 1, 0), null)
++            // With the page before if they fit together, otherwise by itself: never away from what one is reading
++            val back = if (p > 0) build(s.chapter, Pos(p - 1, 0), null) else null
++            if (back != null && back.pages.size > 1) back.also { shifted = p - 1 } else build(s.chapter, Pos(p, 0), null, alone = s.pages.size > 1)
++        }
 +    }
 +
 +    // ---- Turning
@@ -4594,18 +4658,20 @@ index e280fe9..c53d9c6 100644
  @Composable
  fun MigrationMangaDialog(
 diff --git a/app/src/main/java/mihon/feature/migration/list/components/MigrationProgressDialog.kt b/app/src/main/java/mihon/feature/migration/list/components/MigrationProgressDialog.kt
-index 6eb81ae..5c407a2 100644
+index 6eb81ae..f9cd294 100644
 --- a/app/src/main/java/mihon/feature/migration/list/components/MigrationProgressDialog.kt
 +++ b/app/src/main/java/mihon/feature/migration/list/components/MigrationProgressDialog.kt
-@@ -1,7 +1,6 @@
+@@ -1,8 +1,8 @@
  package mihon.feature.migration.list.components
  
  import androidx.compose.animation.core.animateFloatAsState
 -import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.MaterialTheme
  import androidx.compose.material3.ProgressIndicatorDefaults
  import androidx.compose.material3.Text
-@@ -11,6 +10,7 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.material3.TextButton
+@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
  import androidx.compose.ui.window.DialogProperties
  import tachiyomi.i18n.MR
  import tachiyomi.presentation.core.i18n.stringResource
@@ -4613,6 +4679,14 @@ index 6eb81ae..5c407a2 100644
  
  @Composable
  fun MigrationProgressDialog(
+@@ -32,6 +33,7 @@ fun MigrationProgressDialog(
+                     label = "migration_progress",
+                 )
+                 LinearProgressIndicator(
++                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                     progress = { progressAnimated },
+                 )
+             }
 diff --git a/app/src/main/res/values-it/sheet.xml b/app/src/main/res/values-it/sheet.xml
 new file mode 100644
 index 0000000..4eb713f

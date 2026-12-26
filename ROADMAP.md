@@ -66,7 +66,8 @@ It needs a small service in the system that knows which app is in front and tell
 - [x] Mihon with an interface made for this tablet, in [mihon/](mihon): strips laid in columns and cut between the panels, two pages in landscape, black and white with no animations, lists that turn a page at a time
 - [x] The Manga word of the home opens it, if it is installed
 - [ ] Settings of the reader kept for each title: columns, contrast
-- [ ] Downloading a chapter, long chapters and other sources tried for longer
+- [x] Next chapter, zoom, facing pages shifted by one, rotation and downloading a chapter, tried on the tablet
+- [ ] Long chapters and other sources, for longer
 
 ## 7. Voice
 
@@ -95,9 +96,11 @@ Repeated on every image before it is called good. Last one: 26 December 2026, wi
 | Lock and unlock six times in a row, light and warmth read from the kernel each time | pass |
 | Panel updates counted from wake to home: one on waking, one on unlocking | pass |
 | Light and warmth restored after a restart of the Android side, starting from wrong values | pass |
-| Every app with an icon opens; no crash, no "not responding" | pass, 10 of 10 |
+| Every app with an icon opens; no crash, no "not responding" | pass, 12 of 12 |
+| Keyboard: letters, capitals, numbers, held accents, suggestions, emoji | pass |
+| Full image with all of the above | builds; not installed yet |
 | Rotation, shade, quick settings | pass |
-| Wi-Fi and Bluetooth off and on, also while locking | pass, network back in 14 s |
+| Wi-Fi and Bluetooth off and on, also while locking | pass, network back in 5 s |
 | Kernel logs of the previous boots | no panics |
 | Microphone | works as speech recognition source; still to be tried from an ordinary app |
 | Boot animation | crashes only when libraries are tried with `hot-lib.sh`, not on a real boot |

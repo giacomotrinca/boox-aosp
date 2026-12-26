@@ -15,4 +15,7 @@ done
 mkdir -p "$AOSP_ROOT/device/onyx" "$AOSP_ROOT/packages/apps"
 cp -r "$REPO_ROOT/device/onyx/maxlumi2" "$AOSP_ROOT/device/onyx/"
 cp -r "$REPO_ROOT/packages/apps/BooxHome" "$REPO_ROOT/packages/apps/BooxUi" "$AOSP_ROOT/packages/apps/"
+# The keyboard writes with the same type
+mkdir -p "$AOSP_ROOT/packages/inputmethods/LatinIME/java/res/font"
+cp "$REPO_ROOT/packages/apps/BooxUi/res/font/sofia.ttf" "$AOSP_ROOT/packages/inputmethods/LatinIME/java/res/font/"
 echo "copied device/onyx/maxlumi2, packages/apps/BooxHome and BooxUi"

@@ -79,6 +79,7 @@ The building is the [Gasometer of Rome](https://it.wikipedia.org/wiki/Gazometro_
 | Home screen, taskbar, status bar, shade | Works |
 | Ink that follows the pen | Works, with a new piece of the stroke about every 25 ms |
 | Lock screen on the power button | Works |
+| Keyboard drawn for paper | Works |
 | Onyx Notes and NeoReader (your own copies) | Work. Notes can crash if it is interrupted while it opens |
 | Root for apps, asked on the tablet | Works in debug builds. See [docs/root.md](docs/root.md) |
 | Wi-Fi, Bluetooth | Wi-Fi connects and carries traffic. Bluetooth turns on, not tested further |
@@ -117,6 +118,7 @@ The next reboot returns to the stock system. Once a build has started well, `too
 | [`device/onyx/maxlumi2/`](device/onyx/maxlumi2) | Product settings and resource overlays |
 | [`packages/apps/BooxHome/`](packages/apps/BooxHome) | Home screen, lock screen, taskbar, light panel |
 | [`packages/apps/BooxVoice/`](packages/apps/BooxVoice) | A recorder that writes what it hears while one speaks, Italian and English, without the network. Installed apart from the image |
+| [`mihon/`](mihon) | Mihon with a reader that lays strips and pages on whole sheets. Installed apart from the image |
 | [`packages/apps/BooxUi/`](packages/apps/BooxUi) | Type, menus and icons shared by the apps |
 | [`tools/`](tools) | Build, check, temporary boot, quick reload |
 | [`docs/`](docs) | [Hardware](docs/hardware.md) · [Panel](docs/epdc.md) · [Pen](docs/pen.md) · [Building](docs/building.md) · [Root](docs/root.md) · [Safety](docs/safety.md) |

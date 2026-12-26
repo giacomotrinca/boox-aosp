@@ -63,7 +63,10 @@ It needs a small service in the system that knows which app is in front and tell
 
 ## 6. Manga
 
-- [ ] Rethink Mihon with an interface made for this e-ink tablet: whole pages instead of scrolling, two pages in landscape, black and white with no animations, large touch targets
+- [x] Mihon with an interface made for this tablet, in [mihon/](mihon): strips laid in columns and cut between the panels, two pages in landscape, black and white with no animations, lists that turn a page at a time
+- [x] The Manga word of the home opens it, if it is installed
+- [ ] Settings of the reader kept for each title: columns, contrast
+- [ ] Downloading a chapter, long chapters and other sources tried for longer
 
 ## 7. Voice
 
@@ -81,6 +84,7 @@ A recorder for lessons, meetings and conversations that writes what it hears, in
 - [ ] Battery life in sleep, measured, then improved
 - [ ] Notes and books synchronized with a computer, without a cloud
 - [ ] Audio, Wi-Fi and Bluetooth tested in depth
+- [x] A keyboard for paper: the one of Android with keys drawn by a line, black icons, no pop-ups at each touch, accents first when an Italian vowel is held
 
 ## Test round
 

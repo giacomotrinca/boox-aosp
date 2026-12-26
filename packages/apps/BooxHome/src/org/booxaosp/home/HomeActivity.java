@@ -52,6 +52,7 @@ import java.util.concurrent.Executors;
 public class HomeActivity extends Activity {
     private static final String NOTES = "com.onyx.android.note";
     private static final String READER = "com.onyx.kreader";
+    private static final String PAPER_MANGA = "app.mihon.boox";
     private static final int[] SLOT_NAMES = {
             R.string.write, R.string.read, R.string.manga, R.string.news, R.string.web};
     private static final String[] SLOT_APPS = {
@@ -810,7 +811,10 @@ public class HomeActivity extends Activity {
     }
 
     private View word(int slot) {
-        String pkg = mPrefs.getString("slot" + slot, SLOT_APPS[slot]);
+        String chosen = mPrefs.getString("slot" + slot, null);
+        // Mihon made for paper, if there is one, in place of the usual one
+        boolean paper = chosen == null && slot == 2 && getPackageManager().getLaunchIntentForPackage(PAPER_MANGA) != null;
+        String pkg = chosen != null ? chosen : paper ? PAPER_MANGA : SLOT_APPS[slot];
         TextView t = Type.display(text(mPrefs.getString("name" + slot, getString(SLOT_NAMES[slot]))), 140, 800);
         t.setLetterSpacing(-0.01f);
         t.setMaxLines(1);

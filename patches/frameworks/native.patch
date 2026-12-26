@@ -609,7 +609,7 @@ index 2c90c92..0096c93 100644
      /**
       * Returns an unsorted vector of all layers that are part of this tree.
 diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
-index 79f99cc..f5b003a 100644
+index 79f99cc..5e4e136 100644
 --- a/services/surfaceflinger/SurfaceFlinger.cpp
 +++ b/services/surfaceflinger/SurfaceFlinger.cpp
 @@ -667,7 +667,10 @@ void SurfaceFlinger::deleteTextureAsync(uint32_t texture) {
@@ -642,7 +642,7 @@ index 79f99cc..f5b003a 100644
 +// Applications shown only when they stop moving: "package/" or "package/activity", with commas.
 +static bool epdcWaitsForStill(const std::string& layer) {
 +    char list[PROPERTY_VALUE_MAX];
-+    property_get("persist.boox.epdc.still", list, "app.mihon/");
++    property_get("persist.boox.epdc.still", list, "app.mihon/,app.mihon.boox/");
 +    for (char *save, *name = strtok_r(list, ",", &save); name; name = strtok_r(nullptr, ",", &save)) {
 +        if (layer.compare(0, strlen(name), name) == 0) return true;
 +    }

@@ -1,0 +1,24 @@
+# Mihon, for paper
+
+[Mihon](https://github.com/mihonapp/mihon) v0.21.3 with a new reader and a new face for this screen. It installs as **Manga** (`app.mihon.boox`) next to the ordinary Mihon and leaves it alone. This is not an official version: please do not report its faults to the Mihon project.
+
+**The reader** never scrolls. It lays out a whole sheet, and the panel draws it once.
+
+- A long strip is laid in columns as wide as a phone, two upright and three on the side (one to four, as you like). It is cut in the blank between two panels, so that a panel stays whole; long blanks are shortened.
+- Pages are shown one at a time, two with the tablet on its side, from the right or from the left, with the cover alone. A wide page takes the sheet for itself, and pairs can be shifted by one.
+- The next sheet is ready before it is asked for.
+- Three levels of contrast, for pale scans.
+- Touch the sides to turn, the middle for the commands. Two fingers or a double touch to enlarge.
+
+**The rest** is black on white with no shades, waves or animations. The five sections are words along the bottom edge, the last manga read is at the top of the library, and every list turns a page at each stroke of the finger.
+
+| File | Content |
+| --- | --- |
+| `mihon.patch` | Our changes, on top of tag `v0.21.3` |
+| `build.sh` | Takes the sources, applies the patch, builds |
+
+In the patched tree the reader is in `app/…/ui/reader/viewer/sheet/` and what draws the interface is in `presentation-core/…/ink/`.
+
+To bring a library over, use Mihon's own backup: *More, Data and storage, Create backup* in one, *Restore* in the other.
+
+Mihon is under the Apache 2.0 license, and so are these changes.

@@ -76,6 +76,7 @@ adb root
 tools/hot-lib.sh libsurfaceflinger    # a native library, restarts the Android UI
 tools/hot-ui.sh                       # SystemUI and resource overlays; goes back by itself if they crash
 tools/app-apk.sh BooxHome             # the home app alone, in seconds
+tools/keyboard.sh                      # the keyboard, after "m LatinIME"
 ```
 
 ## Voice, the recorder that writes

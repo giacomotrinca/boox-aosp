@@ -11,6 +11,13 @@ Each step is one system image, tried on the tablet before the next one starts. T
 - [x] Root for apps, asked and granted on the tablet
 - [x] Status bar and shade redrawn for a 13-inch page
 
+## Next image
+
+- [x] The last book read and its page on the home and lock screens, wherever it was opened
+- [ ] The same for manga: `booxsud` passes the home the last chapter and its cover from Mihon, and nothing else, so the home needs no root
+- [ ] Screenshots come out sideways and squeezed
+- [ ] A blinking cursor sends the whole page to the panel twice a second
+
 ## 2. E-ink Center
 
 One page of our own for everything that concerns the screen, in the style of the home screen. Reached from the home, from quick settings, and by holding an app's name for the settings of that app.

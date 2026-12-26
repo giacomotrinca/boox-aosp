@@ -221,10 +221,10 @@ index 730f297..d2629fb 100644
              // viewport is always specified in the logical orientation
              // of the display (ie: post-rotation).
 diff --git a/services/surfaceflinger/DisplayHardware/ComposerHal.cpp b/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
-index a3f1b52..4275a5d 100644
+index a3f1b52..7f74c2d 100644
 --- a/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
 +++ b/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
-@@ -21,20 +21,104 @@
+@@ -21,20 +21,113 @@
  #undef LOG_TAG
  #define LOG_TAG "HwcComposer"
  
@@ -259,6 +259,9 @@ index a3f1b52..4275a5d 100644
 +// Whether anything but the live ink changed since the last frame. Like gEpdcDamage, only on the
 +// SurfaceFlinger main thread.
 +bool gEpdcOtherDamage = false;
++
++// Whether what changed belongs to an application that is shown only when it stops moving.
++bool gEpdcStillDamage = false;
 +
 +namespace {
 +
@@ -315,6 +318,12 @@ index a3f1b52..4275a5d 100644
 +    return *timer;
 +}
 +
++// Tells that a page that was moving is now still.
++EpdcSettleTimer& epdcStillTimer() {
++    static EpdcSettleTimer* timer = new EpdcSettleTimer();
++    return *timer;
++}
++
 +int64_t epdcArea(const Region& region) {
 +    int64_t area = 0;
 +    for (const Rect& r : region) area += static_cast<int64_t>(r.getWidth()) * r.getHeight();
@@ -329,7 +338,7 @@ index a3f1b52..4275a5d 100644
  using hardware::Return;
  using hardware::hidl_vec;
  using hardware::hidl_handle;
-@@ -559,9 +643,106 @@ Error Composer::getReleaseFences(Display display,
+@@ -559,9 +652,136 @@ Error Composer::getReleaseFences(Display display,
      return Error::NONE;
  }
  
@@ -338,11 +347,17 @@ index a3f1b52..4275a5d 100644
 +//   debug.boox.epdc.gc    full refresh (98) every N frames; 0 = the first one only
 +//   debug.boox.epdc.ink   waveform for the live pen stroke: 1 DU (default); -1 = the normal one
 +//   debug.boox.epdc.ink_ms  how long everything else is held back after the pen last drew
++//   persist.boox.epdc.still    applications whose pages are shown only when they stop moving
++//   debug.boox.epdc.still_ms   how long a page must stay still to be shown; 0 = do not wait
++//   debug.boox.epdc.still_max  a page that never stops is shown anyway after this time
++//   debug.boox.epdc.still_gc   full refresh every N of those pages; 0 = never
 +void Composer::queueEpdcUpdate()
 +{
 +    if (mEpdcQueued) return; // already sent with presentOrValidate
 +    const bool other = gEpdcOtherDamage;
 +    gEpdcOtherDamage = false;
++    const bool still = gEpdcStillDamage;
++    gEpdcStillDamage = false;
 +    int32_t mode = property_get_int32("debug.boox.epdc.mode", 5);
 +    if (mode < 0) return;
 +
@@ -372,10 +387,34 @@ index a3f1b52..4275a5d 100644
 +        mEpdcHeld.clear();
 +    }
 +    gEpdcInkDamage.clear();
++
++    // A comic that scrolls is redrawn forty times a second, in shades of gray that the panel needs
++    // about half a second to show: it becomes a smear. Wait for it to stop, then draw it once.
++    const nsecs_t stillNs = ms2ns(property_get_int32("debug.boox.epdc.still_ms", 140));
++    bool stillPage = false;
++    if (epdcStillTimer().consume() && !mEpdcStillHeld.isEmpty()) {
++        // As above: this frame was requested by the timer and claims that everything changed.
++        if (other) gEpdcDamage.orSelf(mEpdcStillHeld);
++        else gEpdcDamage = mEpdcStillHeld;
++        mEpdcStillHeld.clear();
++        stillPage = true;
++    } else if (still && stillNs > 0 && !inkFrame && epdcArea(gEpdcDamage) >= kEpdcLargeArea) {
++        if (mEpdcStillHeld.isEmpty()) mEpdcStillSince = inkNow;
++        mEpdcStillHeld.orSelf(gEpdcDamage);
++        gEpdcDamage.clear();
++        if (inkNow - mEpdcStillSince >
++            ms2ns(property_get_int32("debug.boox.epdc.still_max", 1500))) {
++            gEpdcDamage = mEpdcStillHeld;
++            mEpdcStillSince = inkNow; // held on: the last frame is still to be shown
++        }
++        epdcStillTimer().arm(std::chrono::milliseconds(ns2ms(stillNs)));
++    }
 +    if (gEpdcDamage.isEmpty()) return;
 +    const int32_t gcEvery = property_get_int32("debug.boox.epdc.gc", 0);
 +    const uint32_t frame = mEpdcFrames++;
++    const int32_t stillGc = property_get_int32("debug.boox.epdc.still_gc", 5);
 +    const bool full = frame == 0 ||
++            (stillPage && stillGc > 0 && ++mEpdcStillPages % static_cast<uint32_t>(stillGc) == 0) ||
 +            (gcEvery > 0 && frame % static_cast<uint32_t>(gcEvery) == 0);
 +
 +    std::vector<Rect> rects;
@@ -436,7 +475,7 @@ index a3f1b52..4275a5d 100644
      mWriter.presentDisplay();
  
      Error error = execute();
-@@ -685,6 +866,7 @@ Error Composer::validateDisplay(Display display, uint32_t* outNumTypes,
+@@ -685,6 +905,7 @@ Error Composer::validateDisplay(Display display, uint32_t* outNumTypes,
  Error Composer::presentOrValidateDisplay(Display display, uint32_t* outNumTypes,
                                 uint32_t* outNumRequests, int* outPresentFence, uint32_t* state) {
     mWriter.selectDisplay(display);
@@ -444,7 +483,7 @@ index a3f1b52..4275a5d 100644
     mWriter.presentOrvalidateDisplay();
  
     Error error = execute();
-@@ -695,6 +877,7 @@ Error Composer::presentOrValidateDisplay(Display display, uint32_t* outNumTypes,
+@@ -695,6 +916,7 @@ Error Composer::presentOrValidateDisplay(Display display, uint32_t* outNumTypes,
     mReader.takePresentOrValidateStage(display, state);
  
     if (*state == 1) { // Present succeeded
@@ -453,7 +492,7 @@ index a3f1b52..4275a5d 100644
     }
  
 diff --git a/services/surfaceflinger/DisplayHardware/ComposerHal.h b/services/surfaceflinger/DisplayHardware/ComposerHal.h
-index 00ef782..fe8e34f 100644
+index 00ef782..b318c91 100644
 --- a/services/surfaceflinger/DisplayHardware/ComposerHal.h
 +++ b/services/surfaceflinger/DisplayHardware/ComposerHal.h
 @@ -36,6 +36,8 @@
@@ -511,7 +550,7 @@ index 00ef782..fe8e34f 100644
      };
  #endif // defined(USE_VR_COMPOSER) && USE_VR_COMPOSER
  
-@@ -532,6 +566,15 @@ private:
+@@ -532,6 +566,18 @@ private:
      CommandWriter mWriter;
      CommandReader mReader;
  
@@ -522,6 +561,9 @@ index 00ef782..fe8e34f 100644
 +    uint32_t mEpdcBurst = 0;
 +    nsecs_t mEpdcLastLarge = 0;
 +    nsecs_t mEpdcLastInk = 0;
++    Region mEpdcStillHeld; // changed by a page that is still moving
++    nsecs_t mEpdcStillSince = 0;
++    uint32_t mEpdcStillPages = 0;
 +    Region mEpdcHeld;
 +
      // When true, the we attach to the vr_hwcomposer service instead of the
@@ -543,7 +585,7 @@ index 2c90c92..29ff5a6 100644
      bool setChildRelativeLayer(const sp<Layer>& childLayer,
              const sp<IBinder>& relativeToHandle, int32_t relativeZ);
 diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
-index 79f99cc..81c8738 100644
+index 79f99cc..211ff9f 100644
 --- a/services/surfaceflinger/SurfaceFlinger.cpp
 +++ b/services/surfaceflinger/SurfaceFlinger.cpp
 @@ -667,7 +667,10 @@ void SurfaceFlinger::deleteTextureAsync(uint32_t texture) {
@@ -557,12 +599,23 @@ index 79f99cc..81c8738 100644
      ALOGI(  "SurfaceFlinger's main thread ready to run. "
              "Initializing graphics H/W...");
      Mutex::Autolock _l(mStateLock);
-@@ -2138,18 +2141,27 @@ void SurfaceFlinger::onMessageRefresh() {
+@@ -2138,18 +2141,39 @@ void SurfaceFlinger::onMessageRefresh() {
      }
  }
  
 +extern Region gEpdcInkRegion; // CompositionEngine/src/Output.cpp
-+extern bool gEpdcOtherDamage; // DisplayHardware/ComposerHal.cpp
++extern bool gEpdcOtherDamage; // DisplayHardware/ComposerHal.cpp, as the next one
++extern bool gEpdcStillDamage;
++
++// Applications shown only when they stop moving: "package/" or "package/activity", with commas.
++static bool epdcWaitsForStill(const std::string& layer) {
++    char list[PROPERTY_VALUE_MAX];
++    property_get("persist.boox.epdc.still", list, "app.mihon/");
++    for (char *save, *name = strtok_r(list, ",", &save); name; name = strtok_r(nullptr, ",", &save)) {
++        if (layer.compare(0, strlen(name), name) == 0) return true;
++    }
++    return false;
++}
 +
  bool SurfaceFlinger::handleMessageInvalidate() {
      ATRACE_CALL();
@@ -583,6 +636,7 @@ index 79f99cc..81c8738 100644
 +            gEpdcInkRegion.orSelf(damage);
 +        } else {
 +            gEpdcOtherDamage |= !damage.isEmpty();
++            if (!damage.isEmpty()) gEpdcStillDamage |= epdcWaitsForStill(layer->getName());
 +        }
 +        invalidateLayerStack(layer, damage);
      }

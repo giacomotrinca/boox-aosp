@@ -15,6 +15,7 @@ Each step is one system image, tried on the tablet before the next one starts. T
 
 - [x] The last book read and its page on the home and lock screens, wherever it was opened
 - [ ] The same for manga: `booxsud` passes the home the last chapter and its cover from Mihon, and nothing else, so the home needs no root
+- [x] Comics: while a page of Mihon scrolls the panel waits, then draws it once; a full refresh every five times (`persist.boox.epdc.still`)
 - [ ] Screenshots come out sideways and squeezed
 - [ ] A blinking cursor sends the whole page to the panel twice a second
 

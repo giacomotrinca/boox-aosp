@@ -8715,10 +8715,10 @@ index 7c0f4197..c819afa2 100644
                      return false;
 diff --git a/services/core/java/com/android/server/lights/EinkFrontLight.java b/services/core/java/com/android/server/lights/EinkFrontLight.java
 new file mode 100644
-index 00000000..b2bef8b4
+index 00000000..38215901
 --- /dev/null
 +++ b/services/core/java/com/android/server/lights/EinkFrontLight.java
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,72 @@
 +/*
 + * Onyx Boox Max Lumi 2: front light of the e-ink panel (LM3630, two channels).
 + */
@@ -8748,13 +8748,17 @@ index 00000000..b2bef8b4
 +    private static final int MIN_SETTING = 10; // config_screenBrightnessSettingMinimum = off
 +
 +    private int mLastLevel = -1;
++    private int mWarmth = -1; // not read yet
 +
 +    /** brightness: 0..1, negative when the screen is off. */
 +    synchronized void setBrightness(float brightness) {
 +        int setting = brightness < 0 ? 0 : Math.round(1 + brightness * 254);
 +        int level = Math.round((setting - MIN_SETTING) * MAX / (float) (255 - MIN_SETTING));
 +        level = Math.max(0, Math.min(MAX, level));
-+        if (level != mLastLevel && write(LEVEL, level)) mLastLevel = level;
++        if (level == mLastLevel) return;
++        // The chip loses power in deep sleep: warmth first, or the light comes back with another tint.
++        if (mLastLevel <= 0 && level > 0 && mWarmth >= 0) write(WARM_NODE, mWarmth);
++        if (write(LEVEL, level)) mLastLevel = level;
 +    }
 +
 +    void observeWarmth(Context context) {
@@ -8762,7 +8766,10 @@ index 00000000..b2bef8b4
 +        Handler handler = new Handler(IoThread.get().getLooper());
 +        Runnable apply = () -> {
 +            int warmth = Settings.Global.getInt(resolver, WARMTH, MAX / 2);
-+            write(WARM_NODE, Math.max(0, Math.min(MAX, warmth)));
++            synchronized (this) {
++                mWarmth = Math.max(0, Math.min(MAX, warmth));
++                write(WARM_NODE, mWarmth);
++            }
 +        };
 +        resolver.registerContentObserver(Settings.Global.getUriFor(WARMTH), false,
 +                new ContentObserver(handler) {
@@ -8779,7 +8786,7 @@ index 00000000..b2bef8b4
 +            FileUtils.stringToFile(node, Integer.toString(value));
 +            return true;
 +        } catch (IOException e) {
-+            Slog.w(TAG, "scrittura non riuscita: " + node + ": " + e.getMessage());
++            Slog.w(TAG, "write failed: " + node + ": " + e.getMessage());
 +            return false;
 +        }
 +    }
@@ -8924,3 +8931,40 @@ index 744afb9b..dfb41f95 100644
      }
  
      @Override
+diff --git a/services/core/jni/com_android_server_power_PowerManagerService.cpp b/services/core/jni/com_android_server_power_PowerManagerService.cpp
+index 85d5c1f2..dc0a4007 100644
+--- a/services/core/jni/com_android_server_power_PowerManagerService.cpp
++++ b/services/core/jni/com_android_server_power_PowerManagerService.cpp
+@@ -32,6 +32,7 @@
+ #include <limits.h>
+ 
+ #include <android-base/chrono_utils.h>
++#include <android-base/file.h>
+ #include <android_runtime/AndroidRuntime.h>
+ #include <android_runtime/Log.h>
+ #include <binder/IServiceManager.h>
+@@ -402,6 +403,16 @@ void disableAutoSuspend() {
+     }
+ }
+ 
++// The Onyx kernel keeps a power state of its own. Suspending moves it from "on" to "mem" and cuts the
++// power of touch and pen; waking up does not move it back. It must be told, by turning off the kernel's
++// autosleep, even though it is never turned on here. Call it only after disableAutoSuspend(): that
++// waits for a suspend being entered, which would set "mem" again.
++static void resumeOnyxInput() {
++    if (!android::base::WriteStringToFile("off", "/sys/power/autosleep")) {
++        ALOGW("Touch and pen may stay off: cannot write /sys/power/autosleep: %s", strerror(errno));
++    }
++}
++
+ // ----------------------------------------------------------------------------
+ 
+ static void nativeInit(JNIEnv* env, jobject obj) {
+@@ -464,6 +475,7 @@ static void nativeSetAutoSuspend(JNIEnv* /* env */, jclass /* clazz */, jboolean
+     } else {
+         android::base::Timer t;
+         disableAutoSuspend();
++        resumeOnyxInput();
+         if (t.duration() > 100ms) {
+             ALOGD("Excessive delay in autosuspend_disable() while turning screen on");
+         }

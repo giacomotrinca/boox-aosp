@@ -221,10 +221,10 @@ index 730f297..d2629fb 100644
              // viewport is always specified in the logical orientation
              // of the display (ie: post-rotation).
 diff --git a/services/surfaceflinger/DisplayHardware/ComposerHal.cpp b/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
-index a3f1b52..7f74c2d 100644
+index a3f1b52..f5a2178 100644
 --- a/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
 +++ b/services/surfaceflinger/DisplayHardware/ComposerHal.cpp
-@@ -21,20 +21,113 @@
+@@ -21,20 +21,117 @@
  #undef LOG_TAG
  #define LOG_TAG "HwcComposer"
  
@@ -262,6 +262,10 @@ index a3f1b52..7f74c2d 100644
 +
 +// Whether what changed belongs to an application that is shown only when it stops moving.
 +bool gEpdcStillDamage = false;
++
++// Until this time (screen just on, or just unlocked) every page is shown only when it stops changing.
++std::atomic<nsecs_t> gEpdcCalmUntil{0};
++std::atomic<int32_t> gEpdcCalmStillMs{140}; // how long it must stay unchanged
 +
 +namespace {
 +
@@ -338,7 +342,7 @@ index a3f1b52..7f74c2d 100644
  using hardware::Return;
  using hardware::hidl_vec;
  using hardware::hidl_handle;
-@@ -559,9 +652,136 @@ Error Composer::getReleaseFences(Display display,
+@@ -559,9 +656,146 @@ Error Composer::getReleaseFences(Display display,
      return Error::NONE;
  }
  
@@ -356,7 +360,8 @@ index a3f1b52..7f74c2d 100644
 +    if (mEpdcQueued) return; // already sent with presentOrValidate
 +    const bool other = gEpdcOtherDamage;
 +    gEpdcOtherDamage = false;
-+    const bool still = gEpdcStillDamage;
++    const bool calm = mEpdcFrames > 0 && systemTime() < gEpdcCalmUntil;
++    const bool still = gEpdcStillDamage || calm;
 +    gEpdcStillDamage = false;
 +    int32_t mode = property_get_int32("debug.boox.epdc.mode", 5);
 +    if (mode < 0) return;
@@ -390,15 +395,19 @@ index a3f1b52..7f74c2d 100644
 +
 +    // A comic that scrolls is redrawn forty times a second, in shades of gray that the panel needs
 +    // about half a second to show: it becomes a smear. Wait for it to stop, then draw it once.
-+    const nsecs_t stillNs = ms2ns(property_get_int32("debug.boox.epdc.still_ms", 140));
++    const nsecs_t stillNs = ms2ns(
++            calm ? gEpdcCalmStillMs.load() : property_get_int32("debug.boox.epdc.still_ms", 140));
 +    bool stillPage = false;
 +    if (epdcStillTimer().consume() && !mEpdcStillHeld.isEmpty()) {
 +        // As above: this frame was requested by the timer and claims that everything changed.
 +        if (other) gEpdcDamage.orSelf(mEpdcStillHeld);
 +        else gEpdcDamage = mEpdcStillHeld;
 +        mEpdcStillHeld.clear();
-+        stillPage = true;
-+    } else if (still && stillNs > 0 && !inkFrame && epdcArea(gEpdcDamage) >= kEpdcLargeArea) {
++        stillPage = !mEpdcCalmHeld;
++        mEpdcCalmHeld = false;
++    } else if (still && stillNs > 0 && !inkFrame && !gEpdcDamage.isEmpty() &&
++               (calm || epdcArea(gEpdcDamage) >= kEpdcLargeArea)) {
++        mEpdcCalmHeld |= calm;
 +        if (mEpdcStillHeld.isEmpty()) mEpdcStillSince = inkNow;
 +        mEpdcStillHeld.orSelf(gEpdcDamage);
 +        gEpdcDamage.clear();
@@ -463,6 +472,11 @@ index a3f1b52..7f74c2d 100644
 +        }
 +    }
 +
++    if (CC_UNLIKELY(property_get_bool("debug.boox.epdc.log", false))) {
++        const Rect& r = rects.front();
++        ALOGI("EPDC panel mode=%d rects=%zu first=[%d %d %d %d]", mode, rects.size(), r.left, r.top,
++              r.right, r.bottom);
++    }
 +    mWriter.setEpdcUpdate(rects, mode);
 +    mEpdcQueued = true;
 +}
@@ -475,7 +489,7 @@ index a3f1b52..7f74c2d 100644
      mWriter.presentDisplay();
  
      Error error = execute();
-@@ -685,6 +905,7 @@ Error Composer::validateDisplay(Display display, uint32_t* outNumTypes,
+@@ -685,6 +919,7 @@ Error Composer::validateDisplay(Display display, uint32_t* outNumTypes,
  Error Composer::presentOrValidateDisplay(Display display, uint32_t* outNumTypes,
                                 uint32_t* outNumRequests, int* outPresentFence, uint32_t* state) {
     mWriter.selectDisplay(display);
@@ -483,7 +497,7 @@ index a3f1b52..7f74c2d 100644
     mWriter.presentOrvalidateDisplay();
  
     Error error = execute();
-@@ -695,6 +916,7 @@ Error Composer::presentOrValidateDisplay(Display display, uint32_t* outNumTypes,
+@@ -695,6 +930,7 @@ Error Composer::presentOrValidateDisplay(Display display, uint32_t* outNumTypes,
     mReader.takePresentOrValidateStage(display, state);
  
     if (*state == 1) { // Present succeeded
@@ -492,7 +506,7 @@ index a3f1b52..7f74c2d 100644
     }
  
 diff --git a/services/surfaceflinger/DisplayHardware/ComposerHal.h b/services/surfaceflinger/DisplayHardware/ComposerHal.h
-index 00ef782..b318c91 100644
+index 00ef782..a7454e7 100644
 --- a/services/surfaceflinger/DisplayHardware/ComposerHal.h
 +++ b/services/surfaceflinger/DisplayHardware/ComposerHal.h
 @@ -36,6 +36,8 @@
@@ -550,7 +564,7 @@ index 00ef782..b318c91 100644
      };
  #endif // defined(USE_VR_COMPOSER) && USE_VR_COMPOSER
  
-@@ -532,6 +566,18 @@ private:
+@@ -532,6 +566,19 @@ private:
      CommandWriter mWriter;
      CommandReader mReader;
  
@@ -562,6 +576,7 @@ index 00ef782..b318c91 100644
 +    nsecs_t mEpdcLastLarge = 0;
 +    nsecs_t mEpdcLastInk = 0;
 +    Region mEpdcStillHeld; // changed by a page that is still moving
++    bool mEpdcCalmHeld = false; // held because the screen was just turned on or unlocked
 +    nsecs_t mEpdcStillSince = 0;
 +    uint32_t mEpdcStillPages = 0;
 +    Region mEpdcHeld;
@@ -570,22 +585,31 @@ index 00ef782..b318c91 100644
      // hwcomposer. This allows us to redirect surfaces to 3d surfaces in vr.
      const bool mIsUsingVrComposer;
 diff --git a/services/surfaceflinger/Layer.h b/services/surfaceflinger/Layer.h
-index 2c90c92..29ff5a6 100644
+index 2c90c92..0096c93 100644
 --- a/services/surfaceflinger/Layer.h
 +++ b/services/surfaceflinger/Layer.h
-@@ -799,6 +799,10 @@ public:
+@@ -799,6 +799,11 @@ public:
      sp<Layer> getParent() const { return mCurrentParent.promote(); }
      bool hasParent() const { return getParent() != nullptr; }
      Rect getScreenBounds(bool reduceTransparentRegion = true) const;
 +
 +    // Part of the screen changed by the buffer latched in this frame. Falls back to the whole
 +    // screen bounds when the producer gave no usable damage.
++    Region getVisibleRegion(const DisplayDevice*) const;
 +    virtual Region getScreenDamage() const { return Region(getScreenBounds()); }
      bool setChildLayer(const sp<Layer>& childLayer, int32_t z);
      bool setChildRelativeLayer(const sp<Layer>& childLayer,
              const sp<IBinder>& relativeToHandle, int32_t relativeZ);
+@@ -1046,7 +1051,6 @@ private:
+     virtual void setTransformHint(ui::Transform::RotationFlags) {}
+ 
+     Hwc2::IComposerClient::Composition getCompositionType(const DisplayDevice&) const;
+-    Region getVisibleRegion(const DisplayDevice*) const;
+ 
+     /**
+      * Returns an unsorted vector of all layers that are part of this tree.
 diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
-index 79f99cc..211ff9f 100644
+index 79f99cc..f5b003a 100644
 --- a/services/surfaceflinger/SurfaceFlinger.cpp
 +++ b/services/surfaceflinger/SurfaceFlinger.cpp
 @@ -667,7 +667,10 @@ void SurfaceFlinger::deleteTextureAsync(uint32_t texture) {
@@ -599,13 +623,21 @@ index 79f99cc..211ff9f 100644
      ALOGI(  "SurfaceFlinger's main thread ready to run. "
              "Initializing graphics H/W...");
      Mutex::Autolock _l(mStateLock);
-@@ -2138,18 +2141,39 @@ void SurfaceFlinger::onMessageRefresh() {
+@@ -2138,18 +2141,57 @@ void SurfaceFlinger::onMessageRefresh() {
      }
  }
  
 +extern Region gEpdcInkRegion; // CompositionEngine/src/Output.cpp
 +extern bool gEpdcOtherDamage; // DisplayHardware/ComposerHal.cpp, as the next one
 +extern bool gEpdcStillDamage;
++extern std::atomic<nsecs_t> gEpdcCalmUntil;
++extern std::atomic<int32_t> gEpdcCalmStillMs;
++
++// Waking up and unlocking take several frames to settle: the panel shows only the last one.
++static void epdcCalmDown(int32_t stillMs) {
++    gEpdcCalmStillMs = stillMs;
++    gEpdcCalmUntil = systemTime() + ms2ns(property_get_int32("debug.boox.epdc.calm_ms", 800));
++}
 +
 +// Applications shown only when they stop moving: "package/" or "package/activity", with commas.
 +static bool epdcWaitsForStill(const std::string& layer) {
@@ -624,13 +656,23 @@ index 79f99cc..211ff9f 100644
      if (mVisibleRegionsDirty) {
          computeLayerBounds();
 +        gEpdcOtherDamage = true;
++        static bool sLocked = false; // the lock screen of BooxHome is up
++        bool locked = false;
++        mDrawingState.traverse([&](Layer* layer) { locked |= layer->getName().find("Lock#") == 0; });
++        if (sLocked && !locked) epdcCalmDown(140);
++        sLocked = locked;
      }
  
++    const auto display = getDefaultDisplayDevice();
      for (auto& layer : mLayersPendingRefresh) {
 -        Region visibleReg;
 -        visibleReg.set(layer->getScreenBounds());
 -        invalidateLayerStack(layer, visibleReg);
-+        const Region damage = layer->getScreenDamage();
++        Region damage = layer->getScreenDamage();
++        // What is under another window does not touch the panel.
++        if (display && !mVisibleRegionsDirty) {
++            damage.andSelf(layer->getVisibleRegion(display.get()));
++        }
 +        // What the pen has just drawn goes to the panel first, with the fast waveform.
 +        if (layer->getName().find("BooxInk") == 0) {
 +            gEpdcInkRegion.orSelf(damage);
@@ -642,6 +684,14 @@ index 79f99cc..211ff9f 100644
      }
      mLayersPendingRefresh.clear();
      return refreshNeeded;
+@@ -4242,6 +4284,7 @@ void SurfaceFlinger::setPowerModeInternal(const sp<DisplayDevice>& display, hal:
+ 
+         mVisibleRegionsDirty = true;
+         mHasPoweredOff = true;
++        epdcCalmDown(320); // the lock screen takes a while to draw itself, before that it is the old one
+         repaintEverything();
+     } else if (mode == hal::PowerMode::OFF) {
+         // Turn off the display
 diff --git a/services/surfaceflinger/SurfaceFlinger.h b/services/surfaceflinger/SurfaceFlinger.h
 index c727574..135881f 100644
 --- a/services/surfaceflinger/SurfaceFlinger.h

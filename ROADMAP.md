@@ -17,6 +17,9 @@ Each step is one system image, tried on the tablet before the next one starts. T
 - [ ] The same for manga: `booxsud` passes the home the last chapter and its cover from Mihon, and nothing else, so the home needs no root
 - [x] Comics: while a page of Mihon scrolls the panel waits, then draws it once; a full refresh every five times (`persist.boox.epdc.still`)
 - [ ] Screenshots come out sideways and squeezed
+- [x] A library with covers, the last book as a strip above them, and a section for the PDFs of Telegram, changes included
+- [x] Comics of Telegram in Manga, as they arrive; files renamed and deleted from both libraries
+- [x] Shade with commands of use on paper: new note, last book, recorder, screenshot
 - [ ] A blinking cursor sends the whole page to the panel twice a second
 - [x] Waking up and unlocking draw the page once each, with no flashes in between
 - [x] Light and warmth are the same after a lock and after a restart of the system
@@ -89,7 +92,7 @@ A recorder for lessons, meetings and conversations that writes what it hears, in
 
 ## Test round
 
-Repeated on every image before it is called good. Last one: 26 December 2026, with the new libraries loaded on the running build, connected by USB.
+Repeated on every image before it is called good. Last one: 27 December 2026, on the running build, connected by USB.
 
 | What | Result |
 |---|---|
@@ -100,6 +103,10 @@ Repeated on every image before it is called good. Last one: 26 December 2026, wi
 | Keyboard: letters, capitals, numbers, held accents, suggestions, emoji | pass |
 | Full image with all of the above | builds; not installed yet |
 | Rotation, shade, quick settings | pass |
+| Each command of the shade | pass |
+| A PDF of Telegram: opened, underlined, closed | pass, its file is up to date 3 s later |
+| The same file changed on both sides | pass, both are kept |
+| Files that arrive, are renamed or deleted, in both libraries | pass, seen within 5 s |
 | Wi-Fi and Bluetooth off and on, also while locking | pass, network back in 5 s |
 | Kernel logs of the previous boots | no panics |
 | Microphone | works as speech recognition source; still to be tried from an ordinary app |

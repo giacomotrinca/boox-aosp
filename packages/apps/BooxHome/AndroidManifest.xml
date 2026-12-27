@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- To find the books and their covers. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Granted because of the platform signature. This one also opens the folders the apps keep under Android/data
+         (see StorageManagerService): needed by ChatComics. -->
+    <uses-permission android:name="android.permission.ACCESS_MTP" />
+    <uses-permission android:name="android.permission.WRITE_MEDIA_STORAGE" />
     <!-- Granted because of the platform signature: light and rotation. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -16,6 +20,8 @@
     <uses-permission android:name="android.permission.START_TASKS_FROM_RECENTS" />
     <!-- Lock screen page, above the other windows. -->
     <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
+    <!-- The screenshot key. -->
+    <uses-permission android:name="android.permission.INJECT_EVENTS" />
     <application android:label="@string/app_name" android:icon="@drawable/icon" android:theme="@style/Eink"
         android:allowBackup="true">
         <activity android:name=".HomeActivity" android:launchMode="singleTask"
@@ -34,17 +40,41 @@
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
+        <!-- The commands of the shade: they only do something when touched, so the system need not keep them running. -->
+        <service android:name=".NoteTile" android:label="@string/new_note" android:icon="@drawable/ic_note" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
+        <service android:name=".BookTile" android:label="@string/resume_book" android:icon="@drawable/ic_book" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
+        <service android:name=".VoiceTile" android:label="@string/voice" android:icon="@drawable/ic_mic" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
+        <service android:name=".ShotTile" android:label="@string/shot" android:icon="@drawable/ic_shot" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
+        <service android:name=".CleanTile" android:label="@string/clean" android:icon="@drawable/ic_clean" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
         <service android:name=".RotateTile" android:label="@string/rotate" android:icon="@drawable/ic_rotate" android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
-        </service>
-        <service android:name=".CleanTile" android:label="@string/clean_screen" android:icon="@drawable/ic_clean" android:exported="true"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
         </service>
         <service android:name=".SettingsTile" android:label="@string/settings" android:icon="@drawable/ic_settings" android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
         </service>
         <activity android:name=".CleanActivity" android:theme="@style/Eink" android:taskAffinity=""
             android:excludeFromRecents="true" android:exported="false" />
@@ -58,6 +88,11 @@
         <!-- Opened by booxsud, which runs as root, when an app asks for root. -->
         <activity android:name=".RootActivity" android:theme="@style/Panel" android:taskAffinity=""
             android:excludeFromRecents="true" android:exported="false" />
+        <!-- The comics saved by Telegram, for the apps to which the user opens the folder. -->
+        <provider android:name=".ChatComics" android:authorities="org.booxaosp.home.comics" android:exported="true"
+            android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
         <!-- Lock screen: called by the system before going off (EinkSleepScreen in system_server). -->
         <receiver android:name=".SleepReceiver" android:exported="true"
             android:permission="android.permission.DEVICE_POWER">

@@ -372,10 +372,10 @@ index da6faa4..1b76cc6 100644
  @Composable
  fun DeleteLibraryMangaDialog(
 diff --git a/app/src/main/java/eu/kanade/presentation/library/components/CommonMangaItem.kt b/app/src/main/java/eu/kanade/presentation/library/components/CommonMangaItem.kt
-index 0ec67f5..d8c555a 100644
+index 0ec67f5..6d376f1 100644
 --- a/app/src/main/java/eu/kanade/presentation/library/components/CommonMangaItem.kt
 +++ b/app/src/main/java/eu/kanade/presentation/library/components/CommonMangaItem.kt
-@@ -35,7 +35,6 @@ import androidx.compose.ui.text.TextStyle
+@@ -35,19 +35,20 @@ import androidx.compose.ui.text.TextStyle
  import androidx.compose.ui.text.style.TextOverflow
  import androidx.compose.ui.unit.Dp
  import androidx.compose.ui.unit.dp
@@ -383,8 +383,10 @@ index 0ec67f5..d8c555a 100644
  import eu.kanade.presentation.manga.components.MangaCover
  import mihon.icons.materialsymbols.MaterialSymbols
  import mihon.icons.materialsymbols.roundedfilled.PlayArrow
-@@ -44,10 +43,11 @@ import tachiyomi.presentation.core.components.BadgeGroup
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.components.BadgeGroup
  import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.InkType
  import tachiyomi.presentation.core.util.selectedBackground
  import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 +import androidx.compose.foundation.border
@@ -397,7 +399,22 @@ index 0ec67f5..d8c555a 100644
  
      @Suppress("ConstPropertyName")
      const val BrowseFavoriteCoverAlpha = 0.34f
-@@ -197,6 +197,7 @@ fun MangaComfortableGridItem(
+@@ -175,12 +176,13 @@ private fun BoxScope.CoverTextOverlay(
+  */
+ @Composable
+ fun MangaComfortableGridItem(
+-    coverData: MangaCoverModel,
++    coverData: Any?,
+     title: String,
+     onClick: () -> Unit,
+     onLongClick: () -> Unit,
+     isSelected: Boolean = false,
+     titleMaxLines: Int = 2,
++    subtitle: String? = null,
+     coverAlpha: Float = 1f,
+     coverBadgeStart: (@Composable RowScope.() -> Unit)? = null,
+     coverBadgeEnd: (@Composable RowScope.() -> Unit)? = null,
+@@ -197,6 +199,7 @@ fun MangaComfortableGridItem(
                      MangaCover.Book(
                          modifier = Modifier
                              .fillMaxWidth()
@@ -405,7 +422,7 @@ index 0ec67f5..d8c555a 100644
                              .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
                          data = coverData,
                      )
-@@ -217,10 +218,10 @@ fun MangaComfortableGridItem(
+@@ -217,12 +220,20 @@ fun MangaComfortableGridItem(
                  },
              )
              GridItemTitle(
@@ -418,8 +435,18 @@ index 0ec67f5..d8c555a 100644
 +                minLines = 1,
                  maxLines = titleMaxLines,
              )
++            if (!subtitle.isNullOrEmpty()) {
++                GridItemTitle(
++                    modifier = Modifier.padding(start = 2.dp, top = 2.dp, end = 2.dp),
++                    title = subtitle,
++                    style = InkType.body(17),
++                    minLines = 1,
++                )
++            }
          }
-@@ -276,8 +277,6 @@ private fun GridItemTitle(
+     }
+ }
+@@ -276,8 +287,6 @@ private fun GridItemTitle(
      Text(
          modifier = modifier,
          text = title,
@@ -428,7 +455,7 @@ index 0ec67f5..d8c555a 100644
          minLines = minLines,
          maxLines = maxLines,
          overflow = TextOverflow.Ellipsis,
-@@ -342,7 +341,7 @@ fun MangaListItem(
+@@ -342,7 +351,7 @@ fun MangaListItem(
      Row(
          modifier = Modifier
              .selectedBackground(isSelected)
@@ -437,7 +464,7 @@ index 0ec67f5..d8c555a 100644
              .combinedClickable(
                  onClick = onClick,
                  onLongClick = onLongClick,
-@@ -363,7 +362,7 @@ fun MangaListItem(
+@@ -363,7 +372,7 @@ fun MangaListItem(
                  .weight(1f),
              maxLines = 2,
              overflow = TextOverflow.Ellipsis,
@@ -462,6 +489,59 @@ index 4cc5b1f..692f752 100644
          verticalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridVerticalSpacer),
          horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
          content = content,
+diff --git a/app/src/main/java/eu/kanade/presentation/library/components/LibraryContent.kt b/app/src/main/java/eu/kanade/presentation/library/components/LibraryContent.kt
+index 4dd08a0..5612c46 100644
+--- a/app/src/main/java/eu/kanade/presentation/library/components/LibraryContent.kt
++++ b/app/src/main/java/eu/kanade/presentation/library/components/LibraryContent.kt
+@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalLayoutDirection
+ import eu.kanade.core.preference.PreferenceMutableState
+ import eu.kanade.tachiyomi.ui.library.LibraryItem
++import kotlinx.coroutines.channels.ReceiveChannel
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+ import tachiyomi.domain.category.model.Category
+@@ -32,6 +33,7 @@ fun LibraryContent(
+     selection: Set<Long>,
+     contentPadding: PaddingValues,
+     currentPage: Int,
++    pages: ReceiveChannel<Int>,
+     hasActiveFilters: Boolean,
+     showPageTabs: Boolean,
+     onChangeCurrentPage: (Int) -> Unit,
+@@ -55,6 +57,8 @@ fun LibraryContent(
+     ) {
+         val pagerState = rememberPagerState(currentPage) { categories.size }
+ 
++        LaunchedEffect(Unit) { for (page in pages) pagerState.scrollToPage(page) }
++
+         val scope = rememberCoroutineScope()
+         var isRefreshing by remember(pagerState.currentPage) { mutableStateOf(false) }
+ 
+diff --git a/app/src/main/java/eu/kanade/presentation/library/components/LibraryPager.kt b/app/src/main/java/eu/kanade/presentation/library/components/LibraryPager.kt
+index b3bfd0f..0619a39 100644
+--- a/app/src/main/java/eu/kanade/presentation/library/components/LibraryPager.kt
++++ b/app/src/main/java/eu/kanade/presentation/library/components/LibraryPager.kt
+@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.unit.dp
+ import eu.kanade.core.preference.PreferenceMutableState
+ import eu.kanade.tachiyomi.ui.library.LibraryItem
++import mihon.domain.source.interactor.AddChatFiles
+ import tachiyomi.domain.category.model.Category
+ import tachiyomi.domain.library.model.LibraryDisplayMode
+ import tachiyomi.domain.library.model.LibraryManga
+@@ -78,6 +79,11 @@ fun LibraryPager(
+         val onClickManga: (LibraryManga) -> Unit = { onClickManga(category, it) }
+         val onLongClickManga: (LibraryManga) -> Unit = { onLongClickManga(category, it) }
+ 
++        if (category.name == AddChatFiles.CATEGORY && items.all { it.isLocal }) {
++            LibraryShelf(items, columns, contentPadding, onTitle = onClickManga)
++            return@HorizontalPager
++        }
++
+         when (displayMode) {
+             LibraryDisplayMode.List -> {
+                 LibraryList(
 diff --git a/app/src/main/java/eu/kanade/presentation/library/components/LibraryResume.kt b/app/src/main/java/eu/kanade/presentation/library/components/LibraryResume.kt
 new file mode 100644
 index 0000000..677d1ea
@@ -510,6 +590,209 @@ index 0000000..677d1ea
 +        InkWord(stringResource(R.string.sheet_resume) + " ›", black = true, pad = 40.dp, onClick = onResume)
 +    }
 +    InkLine()
++}
+diff --git a/app/src/main/java/eu/kanade/presentation/library/components/LibraryShelf.kt b/app/src/main/java/eu/kanade/presentation/library/components/LibraryShelf.kt
+new file mode 100644
+index 0000000..da9adab
+--- /dev/null
++++ b/app/src/main/java/eu/kanade/presentation/library/components/LibraryShelf.kt
+@@ -0,0 +1,197 @@
++package eu.kanade.presentation.library.components
++
++import android.content.Context
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.lazy.grid.items
++import androidx.compose.foundation.text.KeyboardActions
++import androidx.compose.foundation.text.KeyboardOptions
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusRequester
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.TextRange
++import androidx.compose.ui.text.input.ImeAction
++import androidx.compose.ui.text.input.TextFieldValue
++import eu.kanade.tachiyomi.R
++import eu.kanade.tachiyomi.ui.library.LibraryItem
++import eu.kanade.tachiyomi.ui.reader.ReaderActivity
++import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
++import eu.kanade.tachiyomi.util.system.toast
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.emitAll
++import kotlinx.coroutines.flow.flow
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Semaphore
++import kotlinx.coroutines.sync.withPermit
++import kotlinx.coroutines.withContext
++import logcat.LogPriority
++import mihon.app.di.appGraph
++import tachiyomi.core.common.util.system.logcat
++import tachiyomi.domain.chapter.model.Chapter
++import tachiyomi.domain.library.model.LibraryManga
++import tachiyomi.presentation.core.components.Badge
++import tachiyomi.presentation.core.ink.AlertDialog
++import tachiyomi.presentation.core.ink.InkEntry
++import tachiyomi.presentation.core.ink.InkHead
++import tachiyomi.presentation.core.ink.InkMenu
++import tachiyomi.presentation.core.ink.InkRule
++import java.io.File
++
++/** Titles whose chapters are books of their own: each one with its cover, one touch opens it. */
++@Composable
++internal fun LibraryShelf(
++    items: List<LibraryItem>,
++    columns: Int,
++    contentPadding: PaddingValues,
++    onTitle: (LibraryManga) -> Unit,
++) {
++    val context = LocalContext.current
++    val titles = remember(items) { items.associateBy { it.id } }
++    val chapters by remember(titles.keys) {
++        flow {
++            val each = titles.keys.map { context.appGraph.chapterRepository.getChapterByMangaIdAsFlow(it) }
++            emitAll(
++                combine(each) { all ->
++                    all.flatMap { one -> one.sortedWith { a, b -> a.name.compareToCaseInsensitiveNaturalOrder(b.name) } }
++                },
++            )
++        }
++    }.collectAsState(emptyList())
++
++    val scope = rememberCoroutineScope()
++    var held by remember { mutableStateOf<Chapter?>(null) }
++    var renamed by remember { mutableStateOf<Chapter?>(null) }
++    var deleted by remember { mutableStateOf<Chapter?>(null) }
++    renamed?.let { ShelfRename(it, scope) { renamed = null } }
++    deleted?.let { ShelfDelete(it, scope) { deleted = null } }
++
++    LazyLibraryGrid(modifier = Modifier.fillMaxSize(), columns = columns, contentPadding = contentPadding) {
++        items(chapters, key = { it.id }, contentType = { "library_shelf_item" }) { chapter ->
++            val title = titles[chapter.mangaId] ?: return@items
++            val cover by produceState<File?>(null, chapter.url) {
++                value = withContext(Dispatchers.IO) {
++                    reading.withPermit { context.appGraph.localSource.chapterCover(chapter.url) }
++                }
++            }
++            val (name, rest) = chapter.names(title.libraryManga.manga.title)
++            Box {
++                MangaComfortableGridItem(
++                    title = name,
++                    subtitle = rest,
++                    coverData = cover,
++                    coverBadgeStart = when {
++                        chapter.read -> { { Badge(stringResource(R.string.shelf_read)) } }
++                        chapter.lastPageRead > 0 -> { { Badge(stringResource(R.string.shelf_page, chapter.lastPageRead + 1)) } }
++                        else -> null
++                    },
++                    onClick = { context.startActivity(ReaderActivity.newIntent(context, chapter.mangaId, chapter.id)) },
++                    onLongClick = { held = chapter },
++                )
++                InkMenu(held == chapter, { held = null }, Alignment.Center) {
++                    InkHead(chapter.fileName())
++                    InkEntry(stringResource(R.string.shelf_rename)) { held = null; renamed = chapter }
++                    InkEntry(stringResource(R.string.shelf_delete)) { held = null; deleted = chapter }
++                    InkRule()
++                    InkEntry(stringResource(R.string.shelf_title)) { held = null; onTitle(title.libraryManga) }
++                }
++            }
++        }
++    }
++}
++
++/** The whole name of the file, from which come the title, the number and the rest. */
++private fun Chapter.fileName() = url.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ')
++
++@Composable
++private fun ShelfRename(chapter: Chapter, scope: CoroutineScope, onClose: () -> Unit) {
++    val context = LocalContext.current
++    val focus = remember { FocusRequester() }
++    var name by remember { mutableStateOf(TextFieldValue(chapter.fileName(), TextRange(chapter.fileName().length))) }
++    val done = {
++        onClose()
++        if (name.text != chapter.fileName()) {
++            scope.change(context, R.string.shelf_not_renamed) { context.appGraph.addChatFiles.rename(chapter, name.text) }
++        }
++    }
++    AlertDialog(
++        onDismissRequest = onClose,
++        title = { Text(stringResource(R.string.shelf_rename)) },
++        text = {
++            OutlinedTextField(
++                value = name,
++                onValueChange = { name = it },
++                modifier = Modifier.fillMaxWidth().focusRequester(focus),
++                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
++                keyboardActions = KeyboardActions(onDone = { if (name.text.isNotBlank()) done() }),
++                singleLine = true,
++            )
++        },
++        confirmButton = {
++            TextButton(onClick = done, enabled = name.text.isNotBlank()) { Text(stringResource(R.string.shelf_rename)) }
++        },
++        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.shelf_no)) } },
++    )
++    LaunchedEffect(focus) { focus.requestFocus() }
++}
++
++@Composable
++private fun ShelfDelete(chapter: Chapter, scope: CoroutineScope, onClose: () -> Unit) {
++    val context = LocalContext.current
++    AlertDialog(
++        onDismissRequest = onClose,
++        title = { Text(stringResource(R.string.shelf_delete_question, chapter.fileName())) },
++        text = { Text(stringResource(R.string.shelf_delete_detail)) },
++        confirmButton = {
++            TextButton(
++                onClick = {
++                    onClose()
++                    scope.change(context, R.string.shelf_not_deleted) { context.appGraph.addChatFiles.delete(chapter) }
++                },
++            ) { Text(stringResource(R.string.shelf_delete)) }
++        },
++        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.shelf_no)) } },
++    )
++}
++
++private fun CoroutineScope.change(context: Context, wrong: Int, action: suspend () -> Unit) = launch {
++    try {
++        action()
++    } catch (e: CancellationException) {
++        throw e
++    } catch (e: Exception) {
++        logcat(LogPriority.ERROR, e) { "File of the chat not changed" }
++        context.toast(context.getString(wrong))
++    }
++}
++
++/** The files are large: a few at a time. */
++private val reading = Semaphore(2)
++
++private val leadingNumber = Regex("""^[^ ]*[0-9][^ ]* *(?:- *)?""")
++
++/** "One Piece 1" and "Romance Dawn" for the chapter "001 Romance Dawn" of One Piece. */
++private fun Chapter.names(title: String): Pair<String, String> {
++    if (!isRecognizedNumber || name == title) return title to name.takeIf { it != title }.orEmpty()
++    val number = if (chapterNumber % 1 == 0.0) chapterNumber.toLong().toString() else chapterNumber.toString()
++    return "$title $number" to name.replace(leadingNumber, "")
 +}
 diff --git a/app/src/main/java/eu/kanade/presentation/library/components/LibraryToolbar.kt b/app/src/main/java/eu/kanade/presentation/library/components/LibraryToolbar.kt
 index d624b0d..bb8bc78 100644
@@ -864,6 +1147,135 @@ index 5a7e30b..915ae9f 100644
  
  @Composable
  fun ScanlatorFilterDialog(
+diff --git a/app/src/main/java/eu/kanade/presentation/more/MoreScreen.kt b/app/src/main/java/eu/kanade/presentation/more/MoreScreen.kt
+index 8149898..2998d26 100644
+--- a/app/src/main/java/eu/kanade/presentation/more/MoreScreen.kt
++++ b/app/src/main/java/eu/kanade/presentation/more/MoreScreen.kt
+@@ -1,25 +1,12 @@
+ package eu.kanade.presentation.more
+ 
+-import androidx.compose.foundation.layout.PaddingValues
+-import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.runtime.Composable
+-import androidx.compose.ui.platform.LocalUriHandler
+-import androidx.compose.ui.unit.dp
+-import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
+ import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+ import eu.kanade.tachiyomi.ui.more.DownloadQueueState
+ import mihon.icons.materialsymbols.MaterialSymbols
+-import mihon.icons.materialsymbols.automirroredrounded.Help
+ import mihon.icons.materialsymbols.automirroredrounded.Label
+-import mihon.icons.materialsymbols.rounded.CloudOff
+ import mihon.icons.materialsymbols.rounded.Download
+-import mihon.icons.materialsymbols.rounded.Eyeglasses2
+-import mihon.icons.materialsymbols.rounded.Info
+-import mihon.icons.materialsymbols.rounded.QueryStats
+ import mihon.icons.materialsymbols.rounded.Settings
+-import mihon.icons.materialsymbols.rounded.Storage
+-import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
+-import tachiyomi.core.common.Constants
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+ import tachiyomi.presentation.core.components.material.Scaffold
+@@ -29,47 +16,12 @@ import tachiyomi.presentation.core.i18n.stringResource
+ @Composable
+ fun MoreScreen(
+     downloadQueueStateProvider: () -> DownloadQueueState,
+-    downloadedOnly: Boolean,
+-    onDownloadedOnlyChange: (Boolean) -> Unit,
+-    incognitoMode: Boolean,
+-    onIncognitoModeChange: (Boolean) -> Unit,
+     onClickDownloadQueue: () -> Unit,
+     onClickCategories: () -> Unit,
+-    onClickStats: () -> Unit,
+-    onClickDataAndStorage: () -> Unit,
+     onClickSettings: () -> Unit,
+-    onClickSupport: () -> Unit,
+-    onClickAbout: () -> Unit,
+ ) {
+-    val uriHandler = LocalUriHandler.current
+-
+     Scaffold { contentPadding ->
+         ScrollbarLazyColumn(contentPadding = contentPadding) {
+-            item {
+-                LogoHeader(
+-                    iconPadding = PaddingValues(vertical = 32.dp),
+-                )
+-            }
+-            item {
+-                SwitchPreferenceWidget(
+-                    title = stringResource(MR.strings.label_downloaded_only),
+-                    subtitle = stringResource(MR.strings.downloaded_only_summary),
+-                    icon = MaterialSymbols.Rounded.CloudOff,
+-                    checked = downloadedOnly,
+-                    onCheckedChanged = onDownloadedOnlyChange,
+-                )
+-            }
+-            item {
+-                SwitchPreferenceWidget(
+-                    title = stringResource(MR.strings.pref_incognito_mode),
+-                    subtitle = stringResource(MR.strings.pref_incognito_mode_summary),
+-                    icon = MaterialSymbols.Rounded.Eyeglasses2,
+-                    checked = incognitoMode,
+-                    onCheckedChanged = onIncognitoModeChange,
+-                )
+-            }
+-
+-            item { HorizontalDivider() }
+ 
+             item {
+                 val downloadQueueState = downloadQueueStateProvider()
+@@ -107,22 +59,6 @@ fun MoreScreen(
+                     onPreferenceClick = onClickCategories,
+                 )
+             }
+-            item {
+-                TextPreferenceWidget(
+-                    title = stringResource(MR.strings.label_stats),
+-                    icon = MaterialSymbols.Rounded.QueryStats,
+-                    onPreferenceClick = onClickStats,
+-                )
+-            }
+-            item {
+-                TextPreferenceWidget(
+-                    title = stringResource(MR.strings.label_data_storage),
+-                    icon = MaterialSymbols.Rounded.Storage,
+-                    onPreferenceClick = onClickDataAndStorage,
+-                )
+-            }
+-
+-            item { HorizontalDivider() }
+ 
+             item {
+                 TextPreferenceWidget(
+@@ -131,27 +67,6 @@ fun MoreScreen(
+                     onPreferenceClick = onClickSettings,
+                 )
+             }
+-            item {
+-                TextPreferenceWidget(
+-                    title = stringResource(MR.strings.label_support_us),
+-                    icon = MaterialSymbols.RoundedFilled.VolunteerActivism,
+-                    onPreferenceClick = onClickSupport,
+-                )
+-            }
+-            item {
+-                TextPreferenceWidget(
+-                    title = stringResource(MR.strings.pref_category_about),
+-                    icon = MaterialSymbols.Rounded.Info,
+-                    onPreferenceClick = onClickAbout,
+-                )
+-            }
+-            item {
+-                TextPreferenceWidget(
+-                    title = stringResource(MR.strings.label_help),
+-                    icon = MaterialSymbols.AutoMirroredRounded.Help,
+-                    onPreferenceClick = { uriHandler.openUri(Constants.URL_HELP) },
+-                )
+-            }
+         }
+     }
+ }
 diff --git a/app/src/main/java/eu/kanade/presentation/more/NewUpdateScreen.kt b/app/src/main/java/eu/kanade/presentation/more/NewUpdateScreen.kt
 index f55b699..f0003b4 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/NewUpdateScreen.kt
@@ -885,7 +1297,7 @@ index f55b699..f0003b4 100644
  @Composable
  fun NewUpdateScreen(
 diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAdvancedScreen.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAdvancedScreen.kt
-index d0ac35c..851e5c7 100644
+index d0ac35c..e5d4344 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAdvancedScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAdvancedScreen.kt
 @@ -8,7 +8,6 @@ import android.webkit.WebStorage
@@ -904,6 +1316,230 @@ index d0ac35c..851e5c7 100644
  
  object SettingsAdvancedScreen : SearchableSettings {
  
+@@ -200,6 +200,34 @@ object SettingsAdvancedScreen : SearchableSettings {
+         )
+     }
+ 
++    @Composable
++    internal fun dohPref(networkPreferences: NetworkPreferences): Preference.PreferenceItem.ListPreference<Int> {
++        val context = LocalContext.current
++        return Preference.PreferenceItem.ListPreference(
++            preference = networkPreferences.dohProvider,
++            entries = mapOf(
++                -1 to stringResource(MR.strings.disabled),
++                PREF_DOH_CLOUDFLARE to "Cloudflare",
++                PREF_DOH_GOOGLE to "Google",
++                PREF_DOH_ADGUARD to "AdGuard",
++                PREF_DOH_QUAD9 to "Quad9",
++                PREF_DOH_ALIDNS to "AliDNS",
++                PREF_DOH_DNSPOD to "DNSPod",
++                PREF_DOH_360 to "360",
++                PREF_DOH_QUAD101 to "Quad 101",
++                PREF_DOH_MULLVAD to "Mullvad",
++                PREF_DOH_CONTROLD to "Control D",
++                PREF_DOH_NJALLA to "Njalla",
++                PREF_DOH_SHECAN to "Shecan",
++            ),
++            title = stringResource(MR.strings.pref_dns_over_https),
++            onValueChanged = {
++                context.toast(MR.strings.requires_app_restart)
++                true
++            },
++        )
++    }
++
+     @Composable
+     private fun getNetworkGroup(
+         networkPreferences: NetworkPreferences,
+@@ -243,29 +271,7 @@ object SettingsAdvancedScreen : SearchableSettings {
+                         }
+                     },
+                 ),
+-                Preference.PreferenceItem.ListPreference(
+-                    preference = networkPreferences.dohProvider,
+-                    entries = mapOf(
+-                        -1 to stringResource(MR.strings.disabled),
+-                        PREF_DOH_CLOUDFLARE to "Cloudflare",
+-                        PREF_DOH_GOOGLE to "Google",
+-                        PREF_DOH_ADGUARD to "AdGuard",
+-                        PREF_DOH_QUAD9 to "Quad9",
+-                        PREF_DOH_ALIDNS to "AliDNS",
+-                        PREF_DOH_DNSPOD to "DNSPod",
+-                        PREF_DOH_360 to "360",
+-                        PREF_DOH_QUAD101 to "Quad 101",
+-                        PREF_DOH_MULLVAD to "Mullvad",
+-                        PREF_DOH_CONTROLD to "Control D",
+-                        PREF_DOH_NJALLA to "Njalla",
+-                        PREF_DOH_SHECAN to "Shecan",
+-                    ),
+-                    title = stringResource(MR.strings.pref_dns_over_https),
+-                    onValueChanged = {
+-                        context.toast(MR.strings.requires_app_restart)
+-                        true
+-                    },
+-                ),
++                dohPref(networkPreferences),
+                 Preference.PreferenceItem.EditTextPreference(
+                     preference = userAgentPref,
+                     title = stringResource(MR.strings.pref_user_agent_string),
+diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAllScreen.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAllScreen.kt
+new file mode 100644
+index 0000000..90f9d5d
+--- /dev/null
++++ b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAllScreen.kt
+@@ -0,0 +1,152 @@
++package eu.kanade.presentation.more.settings.screen
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.ReadOnlyComposable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource as sheetString
++import cafe.adriel.voyager.navigator.LocalNavigator
++import cafe.adriel.voyager.navigator.currentOrThrow
++import eu.kanade.presentation.more.settings.Preference
++import eu.kanade.presentation.more.settings.screen.about.AboutScreen
++import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
++import eu.kanade.tachiyomi.R
++import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
++import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
++import mihon.app.di.appGraph
++import tachiyomi.i18n.MR
++import tachiyomi.presentation.core.i18n.pluralStringResource
++import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.util.collectAsState
++
++/** Everything there is to choose, on one page. What is not here keeps its usual value. */
++object SettingsAllScreen : SearchableSettings {
++
++    @ReadOnlyComposable
++    @Composable
++    override fun getTitleRes() = MR.strings.label_settings
++
++    @Composable
++    override fun getPreferences(): List<Preference> = listOf(reading(), chapters(), sources()) + files()
++
++    @Composable
++    private fun reading(): Preference.PreferenceGroup {
++        val reader = LocalContext.current.appGraph.readerPreferences
++        val volumeKeys by reader.readWithVolumeKeys.collectAsState()
++        return Preference.PreferenceGroup(
++            title = stringResource(MR.strings.pref_category_reader),
++            preferenceItems = listOf(
++                Preference.PreferenceItem.ListPreference(
++                    preference = reader.defaultReadingMode,
++                    entries = listOf(ReadingMode.WEBTOON, ReadingMode.RIGHT_TO_LEFT, ReadingMode.LEFT_TO_RIGHT)
++                        .associate { it.flagValue to stringResource(it.stringRes) },
++                    title = stringResource(MR.strings.pref_viewer_type),
++                ),
++                Preference.PreferenceItem.SwitchPreference(
++                    preference = reader.showPageNumber,
++                    title = stringResource(MR.strings.pref_show_page_number),
++                ),
++                Preference.PreferenceItem.SwitchPreference(
++                    preference = reader.readWithVolumeKeys,
++                    title = stringResource(MR.strings.pref_read_with_volume_keys),
++                ),
++                Preference.PreferenceItem.SwitchPreference(
++                    preference = reader.readWithVolumeKeysInverted,
++                    title = stringResource(MR.strings.pref_read_with_volume_keys_inverted),
++                    visible = volumeKeys,
++                ),
++            ),
++        )
++    }
++
++    @Composable
++    private fun chapters(): Preference.PreferenceGroup {
++        val context = LocalContext.current
++        val downloads = context.appGraph.downloadPreferences
++        return Preference.PreferenceGroup(
++            title = stringResource(MR.strings.chapters),
++            preferenceItems = listOf(
++                Preference.PreferenceItem.ListPreference(
++                    preference = context.appGraph.libraryPreferences.autoUpdateInterval,
++                    entries = mapOf(
++                        0 to stringResource(MR.strings.update_never),
++                        12 to stringResource(MR.strings.update_12hour),
++                        24 to stringResource(MR.strings.update_24hour),
++                        168 to stringResource(MR.strings.update_weekly),
++                    ),
++                    title = stringResource(MR.strings.pref_library_update_interval),
++                    onValueChanged = {
++                        LibraryUpdateWorker.setupTask(context, it)
++                        true
++                    },
++                ),
++                Preference.PreferenceItem.SwitchPreference(
++                    preference = downloads.downloadNewChapters,
++                    title = stringResource(MR.strings.pref_download_new),
++                ),
++                Preference.PreferenceItem.ListPreference(
++                    preference = downloads.autoDownloadWhileReading,
++                    entries = listOf(0, 2, 5, 10).associateWith {
++                        if (it == 0) {
++                            stringResource(MR.strings.disabled)
++                        } else {
++                            pluralStringResource(MR.plurals.next_unread_chapters, count = it, it)
++                        }
++                    },
++                    title = stringResource(MR.strings.auto_download_while_reading),
++                ),
++                Preference.PreferenceItem.ListPreference(
++                    preference = downloads.removeAfterReadSlots,
++                    entries = mapOf(
++                        -1 to sheetString(R.string.set_delete_never),
++                        0 to sheetString(R.string.set_delete_now),
++                        2 to sheetString(R.string.set_delete_two),
++                    ),
++                    title = sheetString(R.string.set_delete),
++                ),
++            ),
++        )
++    }
++
++    @Composable
++    private fun sources(): Preference.PreferenceGroup {
++        val graph = LocalContext.current.appGraph
++        val navigator = LocalNavigator.currentOrThrow
++        val stores by remember { graph.getExtensionStoreCountAsFlow() }.collectAsState(0)
++        return Preference.PreferenceGroup(
++            title = stringResource(MR.strings.label_sources),
++            preferenceItems = listOf(
++                Preference.PreferenceItem.TextPreference(
++                    title = sheetString(R.string.set_stores),
++                    subtitle = pluralStringResource(MR.plurals.num_repos, stores.toInt(), stores),
++                    onClick = { navigator.push(ExtensionStoresScreen()) },
++                ),
++                SettingsAdvancedScreen.dohPref(graph.networkPreferences),
++            ),
++        )
++    }
++
++    @Composable
++    private fun files(): List<Preference> {
++        val graph = LocalContext.current.appGraph
++        val navigator = LocalNavigator.currentOrThrow
++        return listOf(
++            Preference.PreferenceGroup(
++                title = stringResource(MR.strings.label_data_storage),
++                preferenceItems = listOf(
++                    SettingsDataScreen.getStorageLocationPref(graph.storagePreferences),
++                    SettingsDataScreen.getChatFolderPref(graph.storagePreferences),
++                ),
++            ),
++            SettingsDataScreen.getBackupAndRestoreGroup(graph.backupPreferences),
++            SettingsDataScreen.getDataGroup(),
++            Preference.PreferenceItem.TextPreference(
++                title = stringResource(MR.strings.pref_category_about),
++                subtitle = AboutScreen.getVersionName(withBuildDate = false),
++                onClick = { navigator.push(AboutScreen) },
++            ),
++        )
++    }
++}
 diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt
 index 028202e..653e352 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt
@@ -997,10 +1633,18 @@ index 028202e..653e352 100644
      private fun getDisplayGroup(
          uiPreferences: UiPreferences,
 diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDataScreen.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDataScreen.kt
-index b709e77..e3098c4 100644
+index b709e77..7d39821 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDataScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDataScreen.kt
-@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
+@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.settings.screen
+ import android.content.ActivityNotFoundException
+ import android.content.Intent
+ import android.net.Uri
++import android.provider.DocumentsContract
+ import androidx.activity.compose.ManagedActivityResultLauncher
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
  import androidx.compose.foundation.layout.fillMaxWidth
  import androidx.compose.foundation.layout.height
  import androidx.compose.foundation.layout.padding
@@ -1008,7 +1652,23 @@ index b709e77..e3098c4 100644
  import androidx.compose.material3.Checkbox
  import androidx.compose.material3.Icon
  import androidx.compose.material3.IconButton
-@@ -72,6 +71,7 @@ import tachiyomi.i18n.MR
+@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.platform.LocalUriHandler
++import androidx.compose.ui.res.stringResource as sheetString
+ import androidx.core.net.toUri
+ import cafe.adriel.voyager.navigator.LocalNavigator
+ import cafe.adriel.voyager.navigator.currentOrThrow
+@@ -51,6 +52,7 @@ import eu.kanade.tachiyomi.data.backup.create.BackupCreateWorker
+ import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreWorker
+ import eu.kanade.tachiyomi.data.export.LibraryExporter
+ import eu.kanade.tachiyomi.data.export.LibraryExporter.ExportOptions
++import eu.kanade.tachiyomi.R
+ import eu.kanade.tachiyomi.util.system.DeviceUtil
+ import eu.kanade.tachiyomi.util.system.toast
+ import eu.kanade.tachiyomi.util.system.workManager
+@@ -72,6 +74,7 @@ import tachiyomi.i18n.MR
  import tachiyomi.presentation.core.components.material.TextButton
  import tachiyomi.presentation.core.i18n.stringResource
  import tachiyomi.presentation.core.util.collectAsState
@@ -1016,6 +1676,90 @@ index b709e77..e3098c4 100644
  
  object SettingsDataScreen : SearchableSettings {
  
+@@ -102,6 +105,7 @@ object SettingsDataScreen : SearchableSettings {
+         return listOf(
+             getStorageLocationPref(storagePreferences = storagePreferences),
+             Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.pref_storage_location_info)),
++            getChatFolderPref(storagePreferences = storagePreferences),
+ 
+             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
+             getDataGroup(),
+@@ -159,7 +163,7 @@ object SettingsDataScreen : SearchableSettings {
+     }
+ 
+     @Composable
+-    private fun getStorageLocationPref(
++    internal fun getStorageLocationPref(
+         storagePreferences: StoragePreferences,
+     ): Preference.PreferenceItem.TextPreference {
+         val context = LocalContext.current
+@@ -178,8 +182,47 @@ object SettingsDataScreen : SearchableSettings {
+         )
+     }
+ 
++    /** The folder with loose comics; the system chooser opens on the one with Telegram's, where there is one. */
+     @Composable
+-    private fun getBackupAndRestoreGroup(backupPreferences: BackupPreferences): Preference.PreferenceGroup {
++    internal fun getChatFolderPref(
++        storagePreferences: StoragePreferences,
++    ): Preference.PreferenceItem.TextPreference {
++        val context = LocalContext.current
++        val scope = rememberCoroutineScope()
++        val chosen by storagePreferences.chatDirectory.collectAsState()
++        val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
++            if (uri != null) {
++                context.contentResolver.takePersistableUriPermission(
++                    uri,
++                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
++                )
++                storagePreferences.chatDirectory.set(uri.toString())
++                scope.launch { context.appGraph.addChatFiles() }
++            }
++        }
++
++        return Preference.PreferenceItem.TextPreference(
++            title = sheetString(R.string.chat_folder),
++            subtitle = if (chosen.isEmpty()) {
++                sheetString(R.string.chat_folder_none)
++            } else {
++                sheetString(
++                    R.string.chat_folder_chosen,
++                    remember(chosen) { UniFile.fromUri(context, chosen.toUri())?.name }.orEmpty(),
++                )
++            },
++            onClick = {
++                try {
++                    pick.launch(DocumentsContract.buildRootUri("org.booxaosp.home.comics", "telegram"))
++                } catch (e: ActivityNotFoundException) {
++                    context.toast(MR.strings.file_picker_error)
++                }
++            },
++        )
++    }
++
++    @Composable
++    internal fun getBackupAndRestoreGroup(backupPreferences: BackupPreferences): Preference.PreferenceGroup {
+         val context = LocalContext.current
+         val navigator = LocalNavigator.currentOrThrow
+         val scope = rememberCoroutineScope()
+@@ -270,16 +313,12 @@ object SettingsDataScreen : SearchableSettings {
+                         true
+                     },
+                 ),
+-                Preference.PreferenceItem.InfoPreference(
+-                    stringResource(MR.strings.backup_info) + "\n\n" +
+-                        stringResource(MR.strings.last_auto_backup_info, relativeTimeSpanString(lastAutoBackup)),
+-                ),
+             ),
+         )
+     }
+ 
+     @Composable
+-    private fun getDataGroup(): Preference.PreferenceGroup {
++    internal fun getDataGroup(): Preference.PreferenceGroup {
+         val context = LocalContext.current
+         val scope = rememberCoroutineScope()
+         val libraryPreferences = remember { context.appGraph.libraryPreferences }
 diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsMainScreen.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsMainScreen.kt
 index a8c9e93..9796c96 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsMainScreen.kt
@@ -1677,6 +2421,74 @@ index 87a2ae9..9c47e1c 100644
  
  @Composable
  fun ReaderPageActionsDialog(
+diff --git a/app/src/main/java/eu/kanade/presentation/reader/ReaderPageIndicator.kt b/app/src/main/java/eu/kanade/presentation/reader/ReaderPageIndicator.kt
+deleted file mode 100644
+index 4befd48..0000000
+--- a/app/src/main/java/eu/kanade/presentation/reader/ReaderPageIndicator.kt
++++ /dev/null
+@@ -1,62 +0,0 @@
+-package eu.kanade.presentation.reader
+-
+-import androidx.compose.foundation.layout.Box
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.Surface
+-import androidx.compose.material3.Text
+-import androidx.compose.runtime.Composable
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.drawscope.Stroke
+-import androidx.compose.ui.text.TextStyle
+-import androidx.compose.ui.text.font.FontWeight
+-import androidx.compose.ui.tooling.preview.PreviewLightDark
+-import androidx.compose.ui.unit.sp
+-import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+-
+-@Composable
+-fun ReaderPageIndicator(
+-    currentPage: Int,
+-    totalPages: Int,
+-    modifier: Modifier = Modifier,
+-) {
+-    if (currentPage <= 0 || totalPages <= 0) return
+-
+-    val text = "$currentPage / $totalPages"
+-
+-    val style = TextStyle(
+-        color = Color(235, 235, 235),
+-        fontSize = MaterialTheme.typography.bodySmall.fontSize,
+-        fontWeight = FontWeight.Bold,
+-        letterSpacing = 1.sp,
+-    )
+-    val strokeStyle = style.copy(
+-        color = Color(45, 45, 45),
+-        drawStyle = Stroke(width = 4f),
+-    )
+-
+-    Box(
+-        contentAlignment = Alignment.Center,
+-        modifier = modifier,
+-    ) {
+-        Text(
+-            text = text,
+-            style = strokeStyle,
+-        )
+-        Text(
+-            text = text,
+-            style = style,
+-        )
+-    }
+-}
+-
+-@PreviewLightDark
+-@Composable
+-private fun ReaderPageIndicatorPreview() {
+-    TachiyomiPreviewTheme {
+-        Surface {
+-            ReaderPageIndicator(currentPage = 10, totalPages = 69)
+-        }
+-    }
+-}
 diff --git a/app/src/main/java/eu/kanade/presentation/reader/appbars/ReaderInkBars.kt b/app/src/main/java/eu/kanade/presentation/reader/appbars/ReaderInkBars.kt
 new file mode 100644
 index 0000000..47916c0
@@ -3040,7 +3852,7 @@ index a2b5add..fa7064c 100644
  
      suspend fun search(query: String) {
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryTab.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryTab.kt
-index becfc91..016e388 100644
+index becfc91..2e9623d 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryTab.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryTab.kt
 @@ -61,6 +61,13 @@ import tachiyomi.presentation.core.screens.EmptyScreen
@@ -3057,11 +3869,12 @@ index becfc91..016e388 100644
  
  data object LibraryTab : Tab {
  
-@@ -92,6 +99,11 @@ data object LibraryTab : Tab {
+@@ -92,6 +99,12 @@ data object LibraryTab : Tab {
          val state by viewModel.state.collectAsStateWithLifecycle()
  
          val snackbarHostState = remember { SnackbarHostState() }
 +        var lastRead by remember { mutableStateOf<Pair<HistoryWithRelations, Chapter>?>(null) }
++        LaunchedEffect(viewModel) { viewModel.lastReadId.collect { lastRead = viewModel.getLastRead() } }
 +        LifecycleResumeEffect(Unit) {
 +            val job = scope.launch { lastRead = viewModel.getLastRead() }
 +            onPauseOrDispose { job.cancel() }
@@ -3069,7 +3882,7 @@ index becfc91..016e388 100644
  
          val onClickRefresh: suspend (Category?) -> Boolean = { category ->
              val started = LibraryUpdateWorker.startNow(context.workManager, category)
-@@ -113,33 +125,48 @@ data object LibraryTab : Tab {
+@@ -113,33 +126,48 @@ data object LibraryTab : Tab {
                      defaultCategoryTitle = stringResource(MR.strings.label_default),
                      page = state.coercedActiveCategoryIndex,
                  )
@@ -3144,11 +3957,54 @@ index becfc91..016e388 100644
              },
              bottomBar = {
                  LibraryBottomActionMenu(
+@@ -184,6 +212,7 @@ data object LibraryTab : Tab {
+                         selection = state.selection,
+                         contentPadding = contentPadding,
+                         currentPage = state.coercedActiveCategoryIndex,
++                        pages = pages,
+                         hasActiveFilters = state.hasActiveFilters,
+                         showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
+                         onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
+@@ -276,11 +305,19 @@ data object LibraryTab : Tab {
+ 
+         LaunchedEffect(Unit) {
+             launch { queryEvent.receiveAsFlow().collect(viewModel::search) }
++            launch { categoryEvent.receiveAsFlow().collectLatest { pages.send(viewModel.pageOf(it) ?: return@collectLatest) } }
+             launch { requestSettingsSheetEvent.receiveAsFlow().collectLatest { viewModel.showSettingsDialog() } }
+         }
+     }
+ 
+     // For invoking search from other screen
++    // The shortcut that opens one category
++    private val categoryEvent = Channel<String>(Channel.CONFLATED)
++    private val pages = Channel<Int>(Channel.CONFLATED)
++    fun showCategory(name: String) {
++        categoryEvent.trySend(name)
++    }
++
+     private val queryEvent = Channel<String>()
+     suspend fun search(query: String) = queryEvent.send(query)
+ 
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryViewModel.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryViewModel.kt
-index f0d30fe..e2d31f1 100644
+index f0d30fe..eb2aa57 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryViewModel.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryViewModel.kt
-@@ -76,6 +76,8 @@ import tachiyomi.domain.track.model.Track
+@@ -39,12 +39,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
+ import kotlinx.coroutines.flow.flatMapLatest
+ import kotlinx.coroutines.flow.flowOf
+ import kotlinx.coroutines.flow.flowOn
++import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.flow.stateIn
+ import kotlinx.coroutines.flow.update
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.plus
+ import kotlinx.coroutines.withContext
++import kotlinx.coroutines.withTimeoutOrNull
+ import mihon.core.common.utils.mutate
+ import mihon.core.metro.AppCoroutineScope
+ import mihon.domain.library.model.search.QueryNode
+@@ -76,6 +78,8 @@ import tachiyomi.domain.track.model.Track
  import tachiyomi.source.local.isLocal
  import kotlin.random.Random
  import kotlin.time.Duration.Companion.seconds
@@ -3157,7 +4013,7 @@ index f0d30fe..e2d31f1 100644
  
  @Inject
  @ViewModelKey
-@@ -86,6 +88,7 @@ class LibraryViewModel(
+@@ -86,6 +90,7 @@ class LibraryViewModel(
      private val getCategories: GetCategories,
      private val getTracksPerManga: GetTracksPerManga,
      private val getNextChapters: GetNextChapters,
@@ -3165,10 +4021,13 @@ index f0d30fe..e2d31f1 100644
      private val getChaptersByMangaId: GetChaptersByMangaId,
      private val getBookmarkedChaptersByMangaId: GetBookmarkedChaptersByMangaId,
      private val setReadStatus: SetReadStatus,
-@@ -493,6 +496,13 @@ class LibraryViewModel(
+@@ -493,6 +498,16 @@ class LibraryViewModel(
          return withContext(Dispatchers.Default) { chapters.getNextUnread(manga, downloadManager) }
      }
  
++    /** Changes when another chapter becomes the last read, also because its file has gone. */
++    val lastReadId: Flow<Long?> = historyRepository.getHistory("").map { it.firstOrNull()?.chapterId }.distinctUntilChanged()
++
 +    /** What was read last, with the chapter to go on from. */
 +    suspend fun getLastRead(): Pair<HistoryWithRelations, Chapter>? {
 +        val last = historyRepository.getLastHistory() ?: return null
@@ -3179,28 +4038,163 @@ index f0d30fe..e2d31f1 100644
      /**
       * Queues the amount specified of unread chapters from the list of selected manga
       */
+@@ -708,6 +723,11 @@ class LibraryViewModel(
+         searchQuery.update { query }
+     }
+ 
++    /** Where the category is among the pages, as soon as the library is read. */
++    suspend fun pageOf(category: String): Int? = withTimeoutOrNull(5.seconds) {
++        state.map { s -> s.displayedCategories.indexOfFirst { it.name == category } }.first { it >= 0 }
++    }
++
+     fun updateActiveCategoryIndex(index: Int) {
+         activeCategoryIndex.update { index }
+         // Coerce here rather than reading it back off [state], which is derived asynchronously
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt
+index 3984efa..227b2f0 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt
+@@ -89,6 +89,7 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
+ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
+ import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreen
+ import eu.kanade.tachiyomi.ui.home.HomeScreen
++import eu.kanade.tachiyomi.ui.library.LibraryTab
+ import eu.kanade.tachiyomi.ui.manga.MangaScreen
+ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
+ import eu.kanade.tachiyomi.ui.more.OnboardingScreen
+@@ -107,6 +108,7 @@ import kotlinx.coroutines.flow.callbackFlow
+ import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.flow.drop
+ import kotlinx.coroutines.flow.filter
++import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.flow.launchIn
+ import kotlinx.coroutines.flow.onEach
+ import kotlinx.coroutines.launch
+@@ -183,6 +185,18 @@ class MainActivity : BaseActivity() {
+         // while the crash screen tells what went wrong and lets the logs be shared
+         lifecycleScope.launch { databaseRepository.awaitOpen() }
+ 
++        // Comics may arrive at any time, also while one is looking
++        lifecycleScope.launch {
++            isAppMigrating.first { !it }
++            databaseRepository.awaitOpen()
++            repeatOnLifecycle(Lifecycle.State.RESUMED) {
++                while (true) {
++                    graph.addChatFiles()
++                    delay(5.seconds)
++                }
++            }
++        }
++
+         // Do not let the launcher create a new activity http://stackoverflow.com/questions/16283079
+         if (!isTaskRoot) {
+             finish()
+@@ -600,7 +614,13 @@ class MainActivity : BaseActivity() {
+         }
+ 
+         val tabToOpen = when (intent.action) {
+-            Constants.SHORTCUT_LIBRARY -> HomeScreen.Tab.Library()
++            Constants.SHORTCUT_LIBRARY -> {
++                intent.getStringExtra(Constants.CATEGORY_EXTRA)?.let {
++                    navigator.popUntilRoot()
++                    LibraryTab.showCategory(it)
++                }
++                HomeScreen.Tab.Library()
++            }
+             Constants.SHORTCUT_MANGA -> {
+                 val idToOpen = intent.extras?.getLong(Constants.MANGA_EXTRA) ?: return false
+                 navigator.popUntilRoot()
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt
+index f2609d2..bfcc3bf 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt
+@@ -5,7 +5,6 @@ import androidx.compose.animation.graphics.vector.AnimatedImageVector
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.setValue
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import cafe.adriel.voyager.navigator.LocalNavigator
+@@ -18,8 +17,6 @@ import dev.zacsweers.metro.ContributesIntoMap
+ import dev.zacsweers.metro.Inject
+ import dev.zacsweers.metrox.viewmodel.ViewModelKey
+ import dev.zacsweers.metrox.viewmodel.metroViewModel
+-import eu.kanade.core.preference.asState
+-import eu.kanade.domain.base.BasePreferences
+ import eu.kanade.presentation.more.MoreScreen
+ import eu.kanade.presentation.util.Tab
+ import eu.kanade.presentation.util.rememberAnimatedVectorPainter
+@@ -28,14 +25,12 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
+ import eu.kanade.tachiyomi.ui.category.CategoryScreen
+ import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
+ import eu.kanade.tachiyomi.ui.setting.SettingsScreen
+-import eu.kanade.tachiyomi.ui.stats.StatsScreen
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.launch
+-import mihon.feature.support.SupportUsScreen
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.i18n.stringResource
+ 
+@@ -65,17 +60,9 @@ data object MoreTab : Tab {
+         val downloadQueueState by viewModel.downloadQueueState.collectAsState()
+         MoreScreen(
+             downloadQueueStateProvider = { downloadQueueState },
+-            downloadedOnly = viewModel.downloadedOnly,
+-            onDownloadedOnlyChange = { viewModel.downloadedOnly = it },
+-            incognitoMode = viewModel.incognitoMode,
+-            onIncognitoModeChange = { viewModel.incognitoMode = it },
+             onClickDownloadQueue = { navigator.push(DownloadQueueScreen) },
+             onClickCategories = { navigator.push(CategoryScreen()) },
+-            onClickStats = { navigator.push(StatsScreen()) },
+-            onClickDataAndStorage = { navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage)) },
+             onClickSettings = { navigator.push(SettingsScreen()) },
+-            onClickSupport = { navigator.push(SupportUsScreen()) },
+-            onClickAbout = { navigator.push(SettingsScreen(SettingsScreen.Destination.About)) },
+         )
+     }
+ }
+@@ -85,11 +72,8 @@ data object MoreTab : Tab {
+ @ContributesIntoMap(AppScope::class)
+ class MoreViewModel(
+     private val downloadManager: DownloadManager,
+-    preferences: BasePreferences,
+ ) : ViewModel() {
+ 
+-    var downloadedOnly by preferences.downloadedOnly.asState(viewModelScope)
+-    var incognitoMode by preferences.incognitoMode.asState(viewModelScope)
+ 
+     private var _downloadQueueState: MutableStateFlow<DownloadQueueState> = MutableStateFlow(DownloadQueueState.Stopped)
+     val downloadQueueState: StateFlow<DownloadQueueState> = _downloadQueueState.asStateFlow()
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt
-index 8232cbd..aaae128 100644
+index 8232cbd..ad07402 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt
-@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Box
+@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
  import androidx.compose.foundation.layout.Row
  import androidx.compose.foundation.layout.fillMaxSize
- import androidx.compose.foundation.layout.navigationBarsPadding
+-import androidx.compose.foundation.layout.navigationBarsPadding
 -import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.CircularProgressIndicator
  import androidx.compose.material3.Text
  import androidx.compose.runtime.Composable
-@@ -54,8 +53,6 @@ import eu.kanade.presentation.reader.ReaderContentOverlay
+@@ -52,10 +50,7 @@ import eu.kanade.presentation.reader.DisplayRefreshHost
+ import eu.kanade.presentation.reader.OrientationSelectDialog
+ import eu.kanade.presentation.reader.ReaderContentOverlay
  import eu.kanade.presentation.reader.ReaderPageActionsDialog
- import eu.kanade.presentation.reader.ReaderPageIndicator
+-import eu.kanade.presentation.reader.ReaderPageIndicator
  import eu.kanade.presentation.reader.ReadingModeSelectDialog
 -import eu.kanade.presentation.reader.appbars.ReaderAppBars
 -import eu.kanade.presentation.reader.components.ChapterNavigatorType
  import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
  import eu.kanade.tachiyomi.R
  import eu.kanade.tachiyomi.data.coil.ImageDecoder
-@@ -76,7 +73,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+@@ -76,7 +71,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
  import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
  import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
  import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -3208,7 +4202,7 @@ index 8232cbd..aaae128 100644
  import eu.kanade.tachiyomi.ui.webview.WebViewActivity
  import eu.kanade.tachiyomi.util.system.openInBrowser
  import eu.kanade.tachiyomi.util.system.readerBackgroundColor
-@@ -103,6 +99,8 @@ import tachiyomi.i18n.MR
+@@ -103,6 +97,8 @@ import tachiyomi.i18n.MR
  import tachiyomi.presentation.core.util.collectAsState
  import java.io.ByteArrayOutputStream
  import kotlin.time.Duration.Companion.seconds
@@ -3217,7 +4211,32 @@ index 8232cbd..aaae128 100644
  
  class ReaderActivity : BaseActivity() {
  
-@@ -296,8 +294,6 @@ class ReaderActivity : BaseActivity() {
+@@ -250,7 +246,6 @@ class ReaderActivity : BaseActivity() {
+ 
+     private fun ReaderActivityBinding.setComposeOverlay(): Unit = composeOverlay.setComposeContent {
+         val state by viewModel.state.collectAsState()
+-        val showPageNumber by readerPreferences.showPageNumber.collectAsState()
+         val settingsviewModel = remember {
+             ReaderSettingsViewModel(
+                 readerState = viewModel.state,
+@@ -261,16 +256,6 @@ class ReaderActivity : BaseActivity() {
+         }
+ 
+         Box(modifier = Modifier.fillMaxSize()) {
+-            if (!state.menuVisible && showPageNumber) {
+-                ReaderPageIndicator(
+-                    currentPage = state.currentPage,
+-                    totalPages = state.totalPages,
+-                    modifier = Modifier
+-                        .align(Alignment.BottomCenter)
+-                        .navigationBarsPadding(),
+-                )
+-            }
+-
+             ContentOverlay(state = state)
+ 
+             AppBars(state = state)
+@@ -296,8 +281,6 @@ class ReaderActivity : BaseActivity() {
              is ReaderViewModel.Dialog.Settings -> {
                  ReaderSettingsDialog(
                      onDismissRequest = onDismissRequest,
@@ -3226,7 +4245,7 @@ index 8232cbd..aaae128 100644
                      viewModel = settingsviewModel,
                  )
              }
-@@ -449,75 +445,35 @@ class ReaderActivity : BaseActivity() {
+@@ -449,75 +432,35 @@ class ReaderActivity : BaseActivity() {
      @Composable
      fun AppBars(state: ReaderViewModel.State) {
          val isHttpSource = state.source is HttpSource
@@ -3235,14 +4254,14 @@ index 8232cbd..aaae128 100644
          val cropBorderWebtoon by readerPreferences.cropBordersWebtoon.collectAsState()
          val isPagerType = ReadingMode.isPagerType(viewModel.getMangaReadingMode())
 -        val cropEnabled = if (isPagerType) cropBorderPaged else cropBorderWebtoon
--
+ 
 -        val verticalNavigatorModes by readerPreferences.verticalNavigator.collectAsState()
 -        val verticalNavigator = verticalNavigatorModes.contains(
 -            ReadingMode.fromPreference(viewModel.getMangaReadingMode()),
 -        )
 -        val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
 -        val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
- 
+-
 -        ReaderAppBars(
 +        ReaderInkBars(
              visible = state.menuVisible,
@@ -3323,7 +4342,7 @@ index 8232cbd..aaae128 100644
      }
  
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/setting/ReaderPreferences.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/setting/ReaderPreferences.kt
-index 6270c96..5898ece 100644
+index 6270c96..90da904 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/setting/ReaderPreferences.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/setting/ReaderPreferences.kt
 @@ -18,9 +18,26 @@ class ReaderPreferences(
@@ -3354,15 +4373,6 @@ index 6270c96..5898ece 100644
  
      val loadAheadOnlyOverWifi: Preference<Boolean> = preferenceStore.getBoolean(
          "pref_reader_load_ahead_only_over_wifi",
-@@ -37,7 +54,7 @@ class ReaderPreferences(
- 
-     val doubleTapAnimSpeed: Preference<Int> = preferenceStore.getInt("pref_double_tap_anim_speed", 500)
- 
--    val showPageNumber: Preference<Boolean> = preferenceStore.getBoolean("pref_show_page_number_key", true)
-+    val showPageNumber: Preference<Boolean> = preferenceStore.getBoolean("pref_show_page_number_key", false)
- 
-     val verticalNavigator: Preference<Set<ReadingMode>> = preferenceStore.getEnumSet(
-         "pref_vertical_navigator",
 @@ -54,7 +71,7 @@ class ReaderPreferences(
          65,
      )
@@ -3752,10 +4762,10 @@ index 0000000..94c7580
 +}
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetViewer.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetViewer.kt
 new file mode 100644
-index 0000000..47b6345
+index 0000000..6282ec4
 --- /dev/null
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetViewer.kt
-@@ -0,0 +1,570 @@
+@@ -0,0 +1,605 @@
 +package eu.kanade.tachiyomi.ui.reader.viewer.sheet
 +
 +import android.graphics.Bitmap
@@ -3771,6 +4781,7 @@ index 0000000..47b6345
 +import android.text.Layout
 +import android.text.StaticLayout
 +import android.text.TextPaint
++import android.text.TextUtils
 +import android.view.KeyEvent
 +import android.view.MotionEvent
 +import android.view.View
@@ -3850,13 +4861,20 @@ index 0000000..47b6345
 +    private val gap get() = if (strip) dp(24) else 0
 +    private val edge get() = if (strip) dp(14) else 0
 +    private val columnWide get() = (view.width - 2 * side - (columns - 1) * gap) / columns
-+    private val columnHigh get() = view.height - 2 * edge
++    /** The row under the drawings, that says where one is. */
++    private val foot get() = if (preferences.showPageNumber.get()) dp(46) else 0
++    private val high get() = view.height - foot
++    private val columnHigh get() = high - 2 * edge
 +
 +    init {
 +        combine(
 +            preferences.sheetColumns.changes(),
 +            preferences.sheetColumnsWide.changes(),
-+            combine(preferences.sheetPair.changes(), preferences.sheetCover.changes()) { a, b -> a to b },
++            combine(
++                preferences.sheetPair.changes(),
++                preferences.sheetCover.changes(),
++                preferences.showPageNumber.changes(),
++            ) { a, b, c -> Triple(a, b, c) },
 +            preferences.sheetContrast.changes(),
 +            (if (strip) preferences.cropBordersWebtoon else preferences.cropBorders).changes(),
 +        ) { a, b, c, d, e -> listOf(a, b, c, d, e) }
@@ -4143,15 +5161,15 @@ index 0000000..47b6345
 +        // Pages that touch in the middle, as in a book
 +        val sizes = s.pages.map { images[s.chapter.pages?.getOrNull(it)]?.rows }
 +        val room = view.width.toFloat() / s.pages.size
-+        val scales = sizes.map { min(room / (it?.width ?: 1), view.height.toFloat() / (it?.height ?: 1)) }
++        val scales = sizes.map { min(room / (it?.width ?: 1), high.toFloat() / (it?.height ?: 1)) }
 +        val wides = sizes.mapIndexed { i, r -> (r?.width ?: 1) * scales[i] }
 +        var x = (view.width - wides.sum()) / 2
 +        val order = if (way == Way.RIGHT_TO_LEFT) s.pages.indices.reversed() else s.pages.indices
 +        for (i in order) {
 +            val r = sizes[i] ?: continue
-+            val high = r.height * scales[i]
-+            val y = (view.height - high) / 2
-+            out += Placed(s.pages[i], Rect(0, 0, r.width, r.height), RectF(x, y, x + wides[i], y + high))
++            val tall = r.height * scales[i]
++            val y = (high - tall) / 2
++            out += Placed(s.pages[i], Rect(0, 0, r.width, r.height), RectF(x, y, x + wides[i], y + tall))
 +            x += wides[i]
 +        }
 +        return out
@@ -4183,7 +5201,7 @@ index 0000000..47b6345
 +                val g = column.paper ?: return@forEachIndexed
 +                if (g > WHITE) return@forEachIndexed
 +                paint.color = Color.rgb(g, g, g)
-+                c.drawRect(x.toFloat(), edge + column.high - 1f, x + columnWide.toFloat(), h - edge.toFloat(), paint)
++                c.drawRect(x.toFloat(), edge + column.high - 1f, x + columnWide.toFloat(), min(edge + column.high + dp(40), high - edge).toFloat(), paint)
 +            }
 +            paint.color = Color.BLACK
 +            placed.forEachIndexed { i, (p, image, dst) ->
@@ -4192,8 +5210,35 @@ index 0000000..47b6345
 +                else c.drawBitmap(source, p.src, dst, paint)
 +            }
 +            if (card >= 0) card(c, s, card)
++            c.setMatrix(null)
++            if (foot > 0) where(c, s)
 +            b
 +        }
++    }
++
++    /** The chapter on the left, the page on the right, and between them and the drawings a line as long as what was read. */
++    private fun where(c: Canvas, s: Sheet) {
++        val all = s.chapter.pages?.size ?: return
++        val top = high.toFloat()
++        val wide = view.width.toFloat()
++        val ink = Paint().apply { color = Color.WHITE }
++        c.drawRect(0f, top, wide, view.height.toFloat(), ink)
++        ink.color = Color.BLACK
++        val last = s.columns.lastOrNull()?.slices?.lastOrNull()
++        val rows = last?.let { images[s.chapter.pages?.getOrNull(it.page)]?.rows?.height } ?: 1
++        val read = if (last == null || s.next == null) 1f else (last.page + last.bottom.toFloat() / rows) / all
++        c.drawRect(0f, top, wide, top + density, ink)
++        c.drawRect(0f, top, wide * read.coerceIn(0f, 1f), top + 5 * density, ink)
++        val from = 1 + (s.pages.minOrNull() ?: (all - 1))
++        val to = 1 + (s.pages.maxOrNull() ?: (all - 1))
++        val number = text(32, 750)
++        val name = text(28, 500)
++        val page = activity.getString(R.string.sheet_where, if (from == to) "$to" else "$from\u2013$to", all)
++        val base = top + 36 * density
++        val at = wide - dp(18) - number.measureText(page)
++        c.drawText(page, at, base, number)
++        val title = TextUtils.ellipsize(s.chapter.chapter.name, name, at - dp(48), TextUtils.TruncateAt.END)
++        c.drawText(title, 0, title.length, dp(18).toFloat(), base, name)
 +    }
 +
 +    private fun contrast(level: Int): ColorMatrixColorFilter? {
@@ -4582,6 +5627,273 @@ index 0000000..98e806d
 +        }
 +    }
 +}
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/setting/SettingsScreen.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/setting/SettingsScreen.kt
+index 17a7182..d311dea 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/setting/SettingsScreen.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/setting/SettingsScreen.kt
+@@ -1,27 +1,17 @@
+ package eu.kanade.tachiyomi.ui.setting
+ 
+-import androidx.compose.foundation.layout.WindowInsets
+-import androidx.compose.foundation.layout.WindowInsetsSides
+-import androidx.compose.foundation.layout.consumeWindowInsets
+-import androidx.compose.foundation.layout.only
+-import androidx.compose.foundation.layout.systemBars
+-import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+-import androidx.compose.ui.Modifier
+ import cafe.adriel.voyager.navigator.LocalNavigator
+ import cafe.adriel.voyager.navigator.Navigator
+ import cafe.adriel.voyager.navigator.currentOrThrow
+-import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
+ import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
+-import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
++import eu.kanade.presentation.more.settings.screen.SettingsAllScreen
+ import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
+ import eu.kanade.presentation.more.settings.screen.about.AboutScreen
+ import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
+ import eu.kanade.presentation.util.LocalBackPress
+ import eu.kanade.presentation.util.Screen
+-import eu.kanade.presentation.util.isTabletUi
+-import tachiyomi.presentation.core.components.TwoPanelBox
+ 
+ class SettingsScreen(
+     private val destination: Int? = null,
+@@ -32,49 +22,24 @@ class SettingsScreen(
+     @Composable
+     override fun Content() {
+         val parentNavigator = LocalNavigator.currentOrThrow
+-        if (!isTabletUi()) {
+-            Navigator(
+-                screen = when (destination) {
+-                    Destination.About.id -> AboutScreen
+-                    Destination.DataAndStorage.id -> SettingsDataScreen
+-                    Destination.Tracking.id -> SettingsTrackingScreen
+-                    else -> SettingsMainScreen
+-                },
+-                onBackPressed = null,
+-            ) {
+-                val pop: () -> Unit = {
+-                    if (it.canPop) {
+-                        it.pop()
+-                    } else {
+-                        parentNavigator.pop()
+-                    }
+-                }
+-                CompositionLocalProvider(LocalBackPress provides pop) {
+-                    DefaultNavigatorScreenTransition(navigator = it)
++        Navigator(
++            screen = when (destination) {
++                Destination.About.id -> AboutScreen
++                Destination.DataAndStorage.id -> SettingsDataScreen
++                Destination.Tracking.id -> SettingsTrackingScreen
++                else -> SettingsAllScreen
++            },
++            onBackPressed = null,
++        ) {
++            val pop: () -> Unit = {
++                if (it.canPop) {
++                    it.pop()
++                } else {
++                    parentNavigator.pop()
+                 }
+             }
+-        } else {
+-            Navigator(
+-                screen = when (destination) {
+-                    Destination.About.id -> AboutScreen
+-                    Destination.DataAndStorage.id -> SettingsDataScreen
+-                    Destination.Tracking.id -> SettingsTrackingScreen
+-                    else -> SettingsAppearanceScreen
+-                },
+-                onBackPressed = null,
+-            ) {
+-                val insets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
+-                TwoPanelBox(
+-                    modifier = Modifier
+-                        .windowInsetsPadding(insets)
+-                        .consumeWindowInsets(insets),
+-                    startContent = {
+-                        CompositionLocalProvider(LocalBackPress provides parentNavigator::pop) {
+-                            SettingsMainScreen.Content(twoPane = true)
+-                        }
+-                    },
+-                    endContent = { DefaultNavigatorScreenTransition(navigator = it) },
+-                )
++            CompositionLocalProvider(LocalBackPress provides pop) {
++                DefaultNavigatorScreenTransition(navigator = it)
+             }
+         }
+     }
+diff --git a/app/src/main/java/mihon/app/di/AppGraph.kt b/app/src/main/java/mihon/app/di/AppGraph.kt
+index c1da46d..94fa48f 100644
+--- a/app/src/main/java/mihon/app/di/AppGraph.kt
++++ b/app/src/main/java/mihon/app/di/AppGraph.kt
+@@ -45,10 +45,12 @@ import kotlinx.serialization.protobuf.ProtoBuf
+ import mihon.core.metro.IsDebugBuild
+ import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
+ import mihon.domain.extension.repository.ExtensionStoreRepository
++import mihon.domain.source.interactor.AddChatFiles
+ import nl.adaptivity.xmlutil.serialization.XML
+ import tachiyomi.domain.backup.service.BackupPreferences
+ import tachiyomi.domain.category.interactor.GetCategories
+ import tachiyomi.domain.category.interactor.ResetCategoryFlags
++import tachiyomi.domain.chapter.repository.ChapterRepository
+ import tachiyomi.domain.download.service.DownloadPreferences
+ import tachiyomi.domain.library.service.LibraryPreferences
+ import tachiyomi.domain.manga.interactor.GetFavorites
+@@ -56,6 +58,7 @@ import tachiyomi.domain.manga.interactor.ResetViewerFlags
+ import tachiyomi.domain.source.service.SourceManager
+ import tachiyomi.domain.storage.service.StoragePreferences
+ import tachiyomi.domain.track.interactor.UpsertTrack
++import tachiyomi.source.local.LocalSource
+ 
+ @DependencyGraph(
+     scope = AppScope::class,
+@@ -116,6 +119,9 @@ interface AppGraph : ViewModelGraph {
+     val networkHelper: NetworkHelper
+     val javaScriptEngine: JavaScriptEngine
+ 
++    val addChatFiles: AddChatFiles
++    val localSource: LocalSource
++    val chapterRepository: ChapterRepository
+     val getFavorites: GetFavorites
+     val getCategories: GetCategories
+     val resetViewerFlags: ResetViewerFlags
+diff --git a/app/src/main/java/mihon/domain/source/interactor/AddChatFiles.kt b/app/src/main/java/mihon/domain/source/interactor/AddChatFiles.kt
+new file mode 100644
+index 0000000..a947fad
+--- /dev/null
++++ b/app/src/main/java/mihon/domain/source/interactor/AddChatFiles.kt
+@@ -0,0 +1,127 @@
++package mihon.domain.source.interactor
++
++import dev.zacsweers.metro.AppScope
++import dev.zacsweers.metro.Inject
++import dev.zacsweers.metro.SingleIn
++import eu.kanade.domain.manga.interactor.UpdateManga
++import eu.kanade.tachiyomi.source.model.SManga
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++import kotlinx.coroutines.withContext
++import logcat.LogPriority
++import mihon.domain.manga.model.toDomainManga
++import tachiyomi.core.common.util.system.logcat
++import tachiyomi.domain.category.interactor.CreateCategoryWithName
++import tachiyomi.domain.category.interactor.GetCategories
++import tachiyomi.domain.category.interactor.SetMangaCategories
++import tachiyomi.domain.category.model.Category
++import tachiyomi.domain.chapter.model.Chapter
++import tachiyomi.domain.chapter.model.ChapterUpdate
++import tachiyomi.domain.chapter.repository.ChapterRepository
++import tachiyomi.domain.history.model.HistoryUpdate
++import tachiyomi.domain.history.repository.HistoryRepository
++import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
++import tachiyomi.domain.manga.interactor.NetworkToLocalManga
++import tachiyomi.domain.storage.service.StoragePreferences
++import tachiyomi.source.local.LocalSource
++import tachiyomi.source.local.io.ChatFiles
++import tachiyomi.source.local.io.ChatName
++
++/** Puts the comics that have arrived in the chosen folder in the library, as new chapters. */
++@Inject
++@SingleIn(AppScope::class)
++class AddChatFiles(
++    private val chatFiles: ChatFiles,
++    private val localSource: LocalSource,
++    private val preferences: StoragePreferences,
++    private val getCategories: GetCategories,
++    private val createCategoryWithName: CreateCategoryWithName,
++    private val setMangaCategories: SetMangaCategories,
++    private val networkToLocalManga: NetworkToLocalManga,
++    private val updateManga: UpdateManga,
++    private val updateMangaFromRemote: UpdateMangaFromRemote,
++    private val getMangaByUrlAndSourceId: GetMangaByUrlAndSourceId,
++    private val chapterRepository: ChapterRepository,
++    private val historyRepository: HistoryRepository,
++) {
++    private val mutex = Mutex()
++
++    suspend operator fun invoke() = withContext(Dispatchers.IO) {
++        mutex.withLock {
++            try {
++                val titles = chatFiles.titles()
++                val gone = preferences.chatSeen.get().filter { it.endsWith("//") }.map { it.removeSuffix("//") } - titles.keys
++                titles.forEach { (title, files) -> sync(title, files.map { "$title/$it" }) }
++                gone.forEach { sync(it, emptyList()) }
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                logcat(LogPriority.ERROR, e) { "Loose comics not read" }
++            }
++        }
++    }
++
++    /** Another name for the file, and with it maybe another title. How far one has read goes along. */
++    suspend fun rename(chapter: Chapter, name: String) = withContext(Dispatchers.IO) {
++        val file = chapter.url.substringAfterLast('/')
++        val to = name.replace('/', '-').trim() + "." + file.substringAfterLast('.')
++        if (to == file) return@withContext
++        val read = historyRepository.getHistoryByMangaId(chapter.mangaId).find { it.chapterId == chapter.id }
++        chatFiles.rename(file, to)
++        invoke()
++        val title = ChatName.of(to).title
++        val manga = getMangaByUrlAndSourceId.await(title, LocalSource.ID) ?: return@withContext
++        val new = chapterRepository.getChapterByUrlAndMangaId("$title/$to", manga.id) ?: return@withContext
++        chapterRepository.update(
++            ChapterUpdate(new.id) {
++                this.read = chapter.read
++                bookmark = chapter.bookmark
++                lastPageRead = chapter.lastPageRead
++            },
++        )
++        read?.readAt?.let { historyRepository.upsertHistory(HistoryUpdate(new.id, it, read.readDuration)) }
++    }
++
++    /** The file goes; in the chat it can be downloaded again. */
++    suspend fun delete(chapter: Chapter) = withContext(Dispatchers.IO) {
++        chatFiles.delete(chapter.url.substringAfterLast('/'))
++        invoke()
++    }
++
++    private suspend fun sync(title: String, urls: List<String>) {
++        val seen = preferences.chatSeen.get()
++        // As the last time, also in what is no longer there. Titles of a version without the category have no second mark
++        if (seen.filterTo(HashSet()) { it.startsWith("$title/") } == (urls + "$title/" + "$title//").toSet()) return
++        val manga = networkToLocalManga(
++            SManga.create().apply {
++                this.title = title
++                url = title
++            }.toDomainManga(LocalSource.ID),
++        )
++        // Only the first time: a title the user has taken out of the library stays out
++        if ("$title/" !in seen && !manga.favorite) updateManga.awaitUpdateFavorite(manga.id, true)
++        if ("$title//" !in seen) category()?.let { setMangaCategories.await(manga.id, listOf(it.id)) }
++        updateMangaFromRemote(localSource, manga, fetchDetails = true, fetchChapters = true).onSuccess {
++            val others = seen.filterNot { it.startsWith("$title/") }
++            if (urls.isEmpty() && chapterRepository.getChapterByMangaId(manga.id).isEmpty()) {
++                // Nothing is left of it: should it come back, it will be new
++                updateManga.awaitUpdateFavorite(manga.id, false)
++                preferences.chatSeen.set(others.toSet())
++            } else {
++                preferences.chatSeen.set(others.toSet() + urls + "$title/" + "$title//")
++            }
++        }
++    }
++
++    /** They stay together, one touch away. */
++    private suspend fun category(): Category? {
++        suspend fun find() = getCategories.await().find { it.name == CATEGORY }
++        return find() ?: createCategoryWithName.await(CATEGORY).let { find() }
++    }
++
++    companion object {
++        const val CATEGORY = "Telegram"
++    }
++}
 diff --git a/app/src/main/java/mihon/feature/migration/dialog/MigrateMangaDialog.kt b/app/src/main/java/mihon/feature/migration/dialog/MigrateMangaDialog.kt
 index 06fe4af..56e21b6 100644
 --- a/app/src/main/java/mihon/feature/migration/dialog/MigrateMangaDialog.kt
@@ -4689,10 +6001,10 @@ index 6eb81ae..f9cd294 100644
              }
 diff --git a/app/src/main/res/values-it/sheet.xml b/app/src/main/res/values-it/sheet.xml
 new file mode 100644
-index 0000000..4eb713f
+index 0000000..04b7465
 --- /dev/null
 +++ b/app/src/main/res/values-it/sheet.xml
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,48 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="sheet_loading">Carico…</string>
@@ -4721,6 +6033,25 @@ index 0000000..4eb713f
 +    <string name="sheet_unread">%d da leggere</string>
 +    <string name="sheet_all_read">Letto tutto</string>
 +    <string name="sheet_cover_alone">La prima pagina sta da sola</string>
++    <string name="sheet_where">%1$s di %2$d</string>
++    <string name="chat_folder">Fumetti da Telegram</string>
++    <string name="chat_folder_none">Scegli la cartella: i file nuovi entrano da soli in libreria</string>
++    <string name="chat_folder_chosen">%s. I file nuovi entrano da soli in libreria</string>
++    <string name="shelf_read">Letto</string>
++    <string name="shelf_page">Pagina %d</string>
++    <string name="set_stores">Archivi delle fonti</string>
++    <string name="set_delete">Cancella i capitoli scaricati già letti</string>
++    <string name="set_delete_never">Mai</string>
++    <string name="set_delete_now">Subito</string>
++    <string name="set_delete_two">Tieni gli ultimi due</string>
++    <string name="shelf_rename">Rinomina</string>
++    <string name="shelf_delete">Elimina</string>
++    <string name="shelf_title">Apri la scheda</string>
++    <string name="shelf_no">No</string>
++    <string name="shelf_delete_question">Eliminare “%s”?</string>
++    <string name="shelf_delete_detail">Il file sparisce dal tablet. Nella chat resta, da riscaricare.</string>
++    <string name="shelf_not_renamed">Non riesco a rinominarlo. Se succede ancora, scegli di nuovo la cartella nelle impostazioni</string>
++    <string name="shelf_not_deleted">Non riesco a eliminarlo. Se succede ancora, scegli di nuovo la cartella nelle impostazioni</string>
 +</resources>
 diff --git a/app/src/main/res/values/ink.xml b/app/src/main/res/values/ink.xml
 new file mode 100644
@@ -4746,10 +6077,10 @@ index 0000000..03d8f43
 +</resources>
 diff --git a/app/src/main/res/values/sheet.xml b/app/src/main/res/values/sheet.xml
 new file mode 100644
-index 0000000..bcbb141
+index 0000000..2b99224
 --- /dev/null
 +++ b/app/src/main/res/values/sheet.xml
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,48 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="sheet_loading">Loading…</string>
@@ -4778,6 +6109,25 @@ index 0000000..bcbb141
 +    <string name="sheet_unread">%d to read</string>
 +    <string name="sheet_all_read">All read</string>
 +    <string name="sheet_cover_alone">The first page stands alone</string>
++    <string name="sheet_where">%1$s of %2$d</string>
++    <string name="chat_folder">Comics from Telegram</string>
++    <string name="chat_folder_none">Choose the folder: new files enter the library by themselves</string>
++    <string name="chat_folder_chosen">%s. New files enter the library by themselves</string>
++    <string name="shelf_read">Read</string>
++    <string name="shelf_page">Page %d</string>
++    <string name="set_stores">Extension stores</string>
++    <string name="set_delete">Delete downloads once read</string>
++    <string name="set_delete_never">Never</string>
++    <string name="set_delete_now">At once</string>
++    <string name="set_delete_two">Keep the last two</string>
++    <string name="shelf_rename">Rename</string>
++    <string name="shelf_delete">Delete</string>
++    <string name="shelf_title">Open its page</string>
++    <string name="shelf_no">No</string>
++    <string name="shelf_delete_question">Delete “%s”?</string>
++    <string name="shelf_delete_detail">The file goes from the tablet. In the chat it stays, to be downloaded again.</string>
++    <string name="shelf_not_renamed">I cannot rename it. Choose the folder again in the settings if this goes on</string>
++    <string name="shelf_not_deleted">I cannot delete it. Choose the folder again in the settings if this goes on</string>
 +</resources>
 diff --git a/app/src/test/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/StripCutterTest.kt b/app/src/test/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/StripCutterTest.kt
 new file mode 100644
@@ -4854,6 +6204,18 @@ index 0000000..7810147
 +        all(listOf(image(500 to false)), 200).map { it.high } shouldBe listOf(0)
 +    }
 +}
+diff --git a/core/common/src/main/kotlin/tachiyomi/core/common/Constants.kt b/core/common/src/main/kotlin/tachiyomi/core/common/Constants.kt
+index bfeff12..5563842 100644
+--- a/core/common/src/main/kotlin/tachiyomi/core/common/Constants.kt
++++ b/core/common/src/main/kotlin/tachiyomi/core/common/Constants.kt
+@@ -13,6 +13,7 @@ object Constants {
+ 
+     // Shortcut actions
+     const val SHORTCUT_LIBRARY = "eu.kanade.tachiyomi.SHOW_LIBRARY"
++    const val CATEGORY_EXTRA = "category"
+     const val SHORTCUT_MANGA = "eu.kanade.tachiyomi.SHOW_MANGA"
+     const val SHORTCUT_UPDATES = "eu.kanade.tachiyomi.SHOW_RECENTLY_UPDATED"
+     const val SHORTCUT_HISTORY = "eu.kanade.tachiyomi.SHOW_RECENTLY_READ"
 diff --git a/domain/src/main/java/tachiyomi/domain/library/model/LibraryDisplayMode.kt b/domain/src/main/java/tachiyomi/domain/library/model/LibraryDisplayMode.kt
 index bc2fde0..cfcd40b 100644
 --- a/domain/src/main/java/tachiyomi/domain/library/model/LibraryDisplayMode.kt
@@ -4867,6 +6229,21 @@ index bc2fde0..cfcd40b 100644
  
          fun deserialize(serialized: String): LibraryDisplayMode {
              return when (serialized) {
+diff --git a/domain/src/main/java/tachiyomi/domain/storage/service/StoragePreferences.kt b/domain/src/main/java/tachiyomi/domain/storage/service/StoragePreferences.kt
+index 42282f7..c2a0f97 100644
+--- a/domain/src/main/java/tachiyomi/domain/storage/service/StoragePreferences.kt
++++ b/domain/src/main/java/tachiyomi/domain/storage/service/StoragePreferences.kt
+@@ -18,4 +18,10 @@ class StoragePreferences(
+         Preference.appStateKey("storage_dir"),
+         folderProvider.path(),
+     )
++
++    /** A folder with loose comics, see ChatFiles. */
++    val chatDirectory: Preference<String> = preferenceStore.getString(Preference.appStateKey("chat_dir"), "")
++
++    /** The loose comics already in the library, and their titles followed by a slash. */
++    val chatSeen: Preference<Set<String>> = preferenceStore.getStringSet(Preference.appStateKey("chat_seen"), emptySet())
+ }
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/components/AdaptiveSheet.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/components/AdaptiveSheet.kt
 index 1f11751..2b7a9e8 100644
 --- a/presentation-core/src/main/java/tachiyomi/presentation/core/components/AdaptiveSheet.kt
@@ -5788,3 +7165,334 @@ index be61d24..75d453b 100644
  import kotlin.time.Duration.Companion.milliseconds
  import kotlin.time.Duration.Companion.seconds
  
+diff --git a/source-local/build.gradle.kts b/source-local/build.gradle.kts
+index a5075b4..2811910 100644
+--- a/source-local/build.gradle.kts
++++ b/source-local/build.gradle.kts
+@@ -33,4 +33,7 @@ dependencies {
+     implementation(libs.jsoup)
+ 
+     implementation(libs.kotlinx.datetime)
++
++    testImplementation(libs.bundles.test)
++    testRuntimeOnly(libs.junit.platform.launcher)
+ }
+diff --git a/source-local/src/main/kotlin/tachiyomi/source/local/LocalSource.kt b/source-local/src/main/kotlin/tachiyomi/source/local/LocalSource.kt
+index b49bb04..9257398 100644
+--- a/source-local/src/main/kotlin/tachiyomi/source/local/LocalSource.kt
++++ b/source-local/src/main/kotlin/tachiyomi/source/local/LocalSource.kt
+@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
+ import eu.kanade.tachiyomi.source.model.SManga
+ import eu.kanade.tachiyomi.source.model.SMangaUpdate
+ import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
++import eu.kanade.tachiyomi.util.storage.DiskUtil
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.async
+@@ -46,10 +47,12 @@ import tachiyomi.i18n.MR
+ import tachiyomi.source.local.filter.OrderBy
+ import tachiyomi.source.local.image.LocalCoverManager
+ import tachiyomi.source.local.io.Archive
++import tachiyomi.source.local.io.ChatName
+ import tachiyomi.source.local.io.Format
+ import tachiyomi.source.local.io.LocalSourceFileSystem
+ import tachiyomi.source.local.metadata.fillMetadata
+ import uy.kohesive.injekt.injectLazy
++import java.io.File
+ import java.io.InputStream
+ import java.nio.charset.StandardCharsets
+ import kotlin.time.Duration.Companion.days
+@@ -171,7 +174,7 @@ class LocalSource(
+         // Augment manga details based on metadata files
+         try {
+             val mangaDir = fileSystem.getMangaDirectory(manga.url) ?: error("${manga.url} is not a valid directory")
+-            val mangaDirFiles = mangaDir.listFiles().orEmpty()
++            val mangaDirFiles = fileSystem.getFilesInMangaDirectory(manga.url)
+ 
+             val comicInfoFile = mangaDirFiles
+                 .firstOrNull { it.name == COMIC_INFO_FILE }
+@@ -301,7 +304,9 @@ class LocalSource(
+                     name = if (chapterFile.isDirectory) {
+                         chapterFile.name
+                     } else {
+-                        chapterFile.nameWithoutExtension
++                        // A loose file has the title in its name
++                        ChatName.of(chapterFile.name.orEmpty()).takeIf { it.title == manga.url }?.chapter
++                            ?: chapterFile.nameWithoutExtension
+                     }.orEmpty()
+                     date_upload = chapterFile.lastModified()
+                     chapter_number = ChapterRecognition
+@@ -349,9 +354,8 @@ class LocalSource(
+     fun getFormat(chapter: SChapter): Format {
+         try {
+             val (mangaDirName, chapterName) = chapter.url.split('/', limit = 2)
+-            return fileSystem.getBaseDirectory()
+-                ?.findFile(mangaDirName)
+-                ?.findFile(chapterName)
++            return fileSystem.getFilesInMangaDirectory(mangaDirName)
++                .find { it.name == chapterName }
+                 ?.let(Format.Companion::valueOf)
+                 ?: throw Exception(context.stringResource(MR.strings.chapter_not_found))
+         } catch (e: Format.UnknownFormatException) {
+@@ -363,42 +367,61 @@ class LocalSource(
+ 
+     private fun updateCover(chapter: SChapter, manga: SManga): UniFile? {
+         return try {
+-            when (val format = getFormat(chapter)) {
+-                is Format.Directory -> {
+-                    val entry = format.file.listFiles()
+-                        ?.sortedWith { f1, f2 ->
+-                            f1.name.orEmpty().compareToCaseInsensitiveNaturalOrder(
+-                                f2.name.orEmpty(),
+-                            )
+-                        }
+-                        ?.find {
+-                            !it.isDirectory && ImageUtil.isImage(it.name) { it.openInputStream() }
+-                        }
++            firstImage(chapter) { coverManager.update(manga, it) }
++        } catch (e: Throwable) {
++            logcat(LogPriority.ERROR, e) { "Error updating cover for ${manga.title}" }
++            null
++        }
++    }
+ 
+-                    entry?.let { coverManager.update(manga, it.openInputStream()) }
+-                }
+-                is Format.Archive -> {
+-                    format.file.archiveReader(context).use { reader ->
+-                        val entry = reader.useEntries { entries ->
+-                            entries
+-                                .sortedWith { f1, f2 -> f1.name.compareToCaseInsensitiveNaturalOrder(f2.name) }
+-                                .find { it.isFile && ImageUtil.isImage(it.name) { reader.getInputStream(it.name)!! } }
+-                        }
++    /** The first image of a chapter, kept aside: the cover, when each chapter is a book of its own. */
++    fun chapterCover(chapterUrl: String): File? {
++        val file = File(File(context.cacheDir, "chapter_covers").apply { mkdirs() }, DiskUtil.hashKeyForDisk(chapterUrl))
++        if (file.length() > 0) return file
++        val chapter = SChapter.create().apply { url = chapterUrl }
++        return try {
++            val part = File(file.path + ".part")
++            firstImage(chapter) { image -> part.outputStream().use { image.copyTo(it) } }
++            file.takeIf { part.renameTo(it) }
++        } catch (e: Exception) {
++            logcat(LogPriority.ERROR, e) { "No cover for $chapterUrl" }
++            null
++        }
++    }
+ 
+-                        entry?.let { coverManager.update(manga, reader.getInputStream(it.name)!!) }
++    private fun <T> firstImage(chapter: SChapter, use: (InputStream) -> T): T? {
++        return when (val format = getFormat(chapter)) {
++            is Format.Directory -> {
++                val entry = format.file.listFiles()
++                    ?.sortedWith { f1, f2 ->
++                        f1.name.orEmpty().compareToCaseInsensitiveNaturalOrder(
++                            f2.name.orEmpty(),
++                        )
++                    }
++                    ?.find {
++                        !it.isDirectory && ImageUtil.isImage(it.name) { it.openInputStream() }
+                     }
+-                }
+-                is Format.Epub -> {
+-                    format.file.epubReader(context).use { epub ->
+-                        val entry = epub.getImagesFromPages().firstOrNull()
+ 
+-                        entry?.let { coverManager.update(manga, epub.getInputStream(it)!!) }
++                entry?.openInputStream()?.use(use)
++            }
++            is Format.Archive -> {
++                format.file.archiveReader(context).use { reader ->
++                    val entry = reader.useEntries { entries ->
++                        entries
++                            .sortedWith { f1, f2 -> f1.name.compareToCaseInsensitiveNaturalOrder(f2.name) }
++                            .find { it.isFile && ImageUtil.isImage(it.name) { reader.getInputStream(it.name)!! } }
+                     }
++
++                    entry?.let { reader.getInputStream(it.name)!!.use(use) }
++                }
++            }
++            is Format.Epub -> {
++                format.file.epubReader(context).use { epub ->
++                    val entry = epub.getImagesFromPages().firstOrNull()
++
++                    entry?.let { epub.getInputStream(it)!!.use(use) }
+                 }
+             }
+-        } catch (e: Throwable) {
+-            logcat(LogPriority.ERROR, e) { "Error updating cover for ${manga.title}" }
+-            null
+         }
+     }
+ 
+diff --git a/source-local/src/main/kotlin/tachiyomi/source/local/io/Archive.kt b/source-local/src/main/kotlin/tachiyomi/source/local/io/Archive.kt
+index ea18e9b..d34ed39 100644
+--- a/source-local/src/main/kotlin/tachiyomi/source/local/io/Archive.kt
++++ b/source-local/src/main/kotlin/tachiyomi/source/local/io/Archive.kt
+@@ -10,4 +10,6 @@ object Archive {
+     fun isSupported(file: UniFile): Boolean {
+         return file.extension?.lowercase() in SUPPORTED_ARCHIVE_TYPES
+     }
++
++    fun isSupported(name: String): Boolean = name.substringAfterLast('.', "").lowercase() in SUPPORTED_ARCHIVE_TYPES
+ }
+diff --git a/source-local/src/main/kotlin/tachiyomi/source/local/io/ChatFiles.kt b/source-local/src/main/kotlin/tachiyomi/source/local/io/ChatFiles.kt
+new file mode 100644
+index 0000000..6d08529
+--- /dev/null
++++ b/source-local/src/main/kotlin/tachiyomi/source/local/io/ChatFiles.kt
+@@ -0,0 +1,56 @@
++package tachiyomi.source.local.io
++
++import android.content.Context
++import android.net.Uri
++import android.provider.DocumentsContract
++import android.provider.DocumentsContract.Document
++import androidx.core.net.toUri
++import com.hippo.unifile.UniFile
++import dev.zacsweers.metro.AppScope
++import dev.zacsweers.metro.Inject
++import dev.zacsweers.metro.SingleIn
++import tachiyomi.domain.storage.service.StoragePreferences
++
++/**
++ * Loose comics in a folder the user picked, e.g. what a chat app has downloaded. They stay where they are: each one is
++ * a chapter of the title its name begins with.
++ */
++@Inject
++@SingleIn(AppScope::class)
++class ChatFiles(
++    private val context: Context,
++    private val preferences: StoragePreferences,
++) {
++    /** The names of the files by title, in a single question to the folder. */
++    fun titles(): Map<String, List<String>> = list().groupBy({ ChatName.of(it.first).title }, { it.first })
++        .filterKeys { it.isNotEmpty() }
++
++    fun files(title: String): List<UniFile> = list().filter { ChatName.of(it.first).title == title }
++        .mapNotNull { UniFile.fromUri(context, it.second) }
++
++    fun rename(file: String, to: String) {
++        DocumentsContract.renameDocument(context.contentResolver, uri(file), to) ?: error("Not renamed: $file")
++    }
++
++    fun delete(file: String) {
++        check(DocumentsContract.deleteDocument(context.contentResolver, uri(file))) { "Not deleted: $file" }
++    }
++
++    private fun uri(file: String): Uri = list().first { it.first == file }.second
++
++    private fun list(): List<Pair<String, Uri>> {
++        val tree = preferences.chatDirectory.get().ifEmpty { return emptyList() }.toUri()
++        val top = DocumentsContract.getTreeDocumentId(tree)
++        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
++        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, top)
++        return context.contentResolver.query(children, columns, null, null, null)?.use { c ->
++            buildList {
++                while (c.moveToNext()) {
++                    val name = c.getString(1) ?: continue
++                    if (c.getString(2) == Document.MIME_TYPE_DIR || !Archive.isSupported(name)) continue
++                    add(name to DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)))
++                }
++            }
++        } ?: error("The folder with the loose comics does not answer")
++    }
++}
+diff --git a/source-local/src/main/kotlin/tachiyomi/source/local/io/ChatName.kt b/source-local/src/main/kotlin/tachiyomi/source/local/io/ChatName.kt
+new file mode 100644
+index 0000000..02635b0
+--- /dev/null
++++ b/source-local/src/main/kotlin/tachiyomi/source/local/io/ChatName.kt
+@@ -0,0 +1,24 @@
++package tachiyomi.source.local.io
++
++/** What the name of a loose file tells: One_Piece_001_Romance_Dawn.cbz is "001 Romance Dawn" of "One Piece". */
++data class ChatName(val title: String, val chapter: String) {
++    companion object {
++        private const val WORD = """(?:volume|vol|capitolo|cap|chapter|ch|numero|num|n|v|c)\.? ?|#"""
++
++        private val named = Regex("""(?<=[ (])(?:$WORD)[0-9]+(?:\.[0-9]+)?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
++        private val padded = Regex("""(?<= )0[0-9]+(?:\.[0-9]+)?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
++        private val plain = Regex("""(?<= )[0-9]+(?:\.[0-9]+)?(?![a-z0-9])""", RegexOption.IGNORE_CASE)
++
++        private val group = Regex("""^(?: *(?:\[[^]]*]|@[^ ]+))+ *""")
++        private val spaces = Regex("""[_\s]+""")
++        private val forbidden = Regex("""["*/:<>?\\|]""")
++
++        fun of(file: String): ChatName {
++            val name = file.substringBeforeLast('.').replace(spaces, " ").trim()
++            val clean = name.replace(group, "").ifEmpty { name }
++            val at = (named.find(clean) ?: padded.find(clean) ?: plain.find(clean))?.range?.first
++            val title = clean.take(at ?: clean.length).replace(forbidden, " ").replace(spaces, " ").trim(' ', '-', '(', '.', ',')
++            return if (at == null || title.isEmpty()) ChatName(title, clean) else ChatName(title, clean.drop(at).trim(' ', '-'))
++        }
++    }
++}
+diff --git a/source-local/src/main/kotlin/tachiyomi/source/local/io/LocalSourceFileSystem.kt b/source-local/src/main/kotlin/tachiyomi/source/local/io/LocalSourceFileSystem.kt
+index 0efb22c..6ed94c9 100644
+--- a/source-local/src/main/kotlin/tachiyomi/source/local/io/LocalSourceFileSystem.kt
++++ b/source-local/src/main/kotlin/tachiyomi/source/local/io/LocalSourceFileSystem.kt
+@@ -10,6 +10,7 @@ import tachiyomi.domain.storage.service.StorageManager
+ @SingleIn(AppScope::class)
+ class LocalSourceFileSystem(
+     private val storageManager: StorageManager,
++    private val chatFiles: ChatFiles,
+ ) {
+ 
+     fun getBaseDirectory(): UniFile? {
+@@ -17,16 +18,20 @@ class LocalSourceFileSystem(
+     }
+ 
+     fun getFilesInBaseDirectory(): List<UniFile> {
+-        return getBaseDirectory()?.listFiles().orEmpty().toList()
++        val base = getBaseDirectory() ?: return emptyList()
++        val files = base.listFiles().orEmpty().toList()
++        // A title made only of loose files gets a folder for its cover
++        val missing = chatFiles.titles().keys - files.mapNotNullTo(HashSet()) { it.name }
++        return files + missing.mapNotNull { base.createDirectory(it) }
+     }
+ 
+     fun getMangaDirectory(name: String): UniFile? {
+         return getBaseDirectory()
+-            ?.findFile(name)
++            ?.let { it.findFile(name) ?: if (name in chatFiles.titles()) it.createDirectory(name) else null }
+             ?.takeIf { it.isDirectory }
+     }
+ 
+     fun getFilesInMangaDirectory(name: String): List<UniFile> {
+-        return getMangaDirectory(name)?.listFiles().orEmpty().toList()
++        return getMangaDirectory(name)?.listFiles().orEmpty().toList() + chatFiles.files(name)
+     }
+ }
+diff --git a/source-local/src/test/kotlin/tachiyomi/source/local/io/ChatNameTest.kt b/source-local/src/test/kotlin/tachiyomi/source/local/io/ChatNameTest.kt
+new file mode 100644
+index 0000000..81bf261
+--- /dev/null
++++ b/source-local/src/test/kotlin/tachiyomi/source/local/io/ChatNameTest.kt
+@@ -0,0 +1,26 @@
++package tachiyomi.source.local.io
++
++import org.junit.jupiter.api.Assertions.assertEquals
++import org.junit.jupiter.api.Test
++
++class ChatNameTest {
++    private fun check(file: String, title: String, chapter: String) = assertEquals(ChatName(title, chapter), ChatName.of(file))
++
++    @Test
++    fun names() {
++        check(
++            "One_Piece_New_Edition_001_Romance_Dawn_lalba_di_una_grande_avventura.cbz",
++            "One Piece New Edition",
++            "001 Romance Dawn lalba di una grande avventura",
++        )
++        check("20th Century Boys 05.cbz", "20th Century Boys", "05")
++        check("Blade Runner 2049 01.cbr", "Blade Runner 2049", "01")
++        check("[Gruppo] Berserk - Vol. 12.cbz", "Berserk", "Vol. 12")
++        check("@canale Dylan Dog n.121 Finche morte.cbz", "Dylan Dog", "n.121 Finche morte")
++        check("Naruto v01 c003.cbz", "Naruto", "v01 c003")
++        check("Bleach 567.5 - Extra.cbz", "Bleach", "567.5 - Extra")
++        check("Akira.cbz", "Akira", "Akira")
++        check("012.cbz", "012", "012")
++        check("Monster (3).cbz", "Monster (3)", "Monster (3)")
++    }
++}

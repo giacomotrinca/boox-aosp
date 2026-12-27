@@ -58,14 +58,16 @@ How it was worked out, with formats and pitfalls: [docs/epdc.md](docs/epdc.md) a
 
 <table>
   <tr>
-    <td width="50%"><img src="./assets/screenshots/shade.png" alt="Shade: a large clock, light and warmth bars side by side, eight buttons with their names, black when on and outlined when off, then the notifications separated by black lines"></td>
+    <td width="50%"><img src="./assets/screenshots/shade.png" alt="Shade: a large clock, light and warmth as two wide capsules, a row of commands (new note, resume book, voice, screenshot, clean, rotate, settings), five switches that are black when on, then the notifications separated by black lines"></td>
     <td width="50%"><img src="./assets/screenshots/apps.png" alt="App list: names in large type under the status bar, with a menu for one app bordered in black"></td>
   </tr>
   <tr>
-    <td><b>One shade, no second level.</b> Light, warmth, buttons and notifications on the same page. Solid black or white, because a gray is a pattern of dots here.</td>
+    <td><b>One shade, no second level.</b> Light, warmth, a new note, the last book, the recorder, a screenshot, and the switches on the same page as the notifications. Solid black or white, because a gray is a pattern of dots here.</td>
     <td><b>A status bar you can use.</b> Date, front light and rotation are always at hand. Tap the clock to open the shade.</td>
   </tr>
 </table>
+
+**Books, wherever they come from.** The library shows covers in pages, with the last book read one touch away. Its second section holds the PDFs that Telegram has downloaded: they are read and written on in a copy, and each change goes back to the file of Telegram, unless both have changed. In Manga the same section holds comics. In both, hold a cover to rename or delete the file.
 
 The building is the [Gasometer of Rome](https://it.wikipedia.org/wiki/Gazometro_di_Roma), in the [Ostiense](https://en.wikipedia.org/wiki/Ostiense) district. It is drawn in code, in true perspective, so it stays sharp at any size. The interface speaks English and Italian.
 
@@ -76,7 +78,7 @@ The building is the [Gasometer of Rome](https://it.wikipedia.org/wiki/Gazometro_
 | Boot, display, partial updates | Works |
 | Touch, gestures, rotation by hand | Works |
 | Front light and warmth | Works |
-| Home screen, taskbar, status bar, shade | Works |
+| Home screen, library, taskbar, status bar, shade | Works |
 | Ink that follows the pen | Works, with a new piece of the stroke about every 25 ms |
 | Lock screen on the power button | Works |
 | Keyboard drawn for paper | Works |
@@ -116,7 +118,7 @@ The next reboot returns to the stock system. Once a build has started well, `too
 | --- | --- |
 | [`patches/`](patches) | One patch per AOSP project |
 | [`device/onyx/maxlumi2/`](device/onyx/maxlumi2) | Product settings and resource overlays |
-| [`packages/apps/BooxHome/`](packages/apps/BooxHome) | Home screen, lock screen, taskbar, light panel |
+| [`packages/apps/BooxHome/`](packages/apps/BooxHome) | Home screen, library, lock screen, taskbar, light panel, buttons of the shade |
 | [`packages/apps/BooxVoice/`](packages/apps/BooxVoice) | A recorder that writes what it hears while one speaks, Italian and English, without the network. Installed apart from the image |
 | [`mihon/`](mihon) | Mihon with a reader that lays strips and pages on whole sheets. Installed apart from the image |
 | [`packages/apps/BooxUi/`](packages/apps/BooxUi) | Type, menus and icons shared by the apps |

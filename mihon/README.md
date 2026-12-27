@@ -6,11 +6,14 @@
 
 - A long strip is laid in columns as wide as a phone, two upright and three on the side (one to four, as you like). It is cut in the blank between two panels, so that a panel stays whole; long blanks are shortened.
 - Pages are shown one at a time, two with the tablet on its side, from the right or from the left, with the cover alone. A wide page takes the sheet for itself, and pairs can be shifted by one.
+- The page and the length of the chapter are always along the bottom edge.
 - The next sheet is ready before it is asked for.
 - Three levels of contrast, for pale scans.
 - Touch the sides to turn, the middle for the commands. Two fingers or a double touch to enlarge.
 
-**The rest** is black on white with no shades, waves or animations. The five sections are words along the bottom edge, the last manga read is at the top of the library, and every list turns a page at each stroke of the finger.
+**Comics from a chat.** Choose the folder in *Settings, Comics from Telegram*, and what is downloaded there enters the library by itself while one looks. Each file has its own cover. Hold it to rename or delete it: title and number come from its name, and how far one has read goes along. On our build the home app offers that folder, with only the comics in it (`ChatComics` in [`BooxHome`](../packages/apps/BooxHome)), since Telegram's own is closed to other apps.
+
+**The rest** is black on white with no shades, waves or animations. The five sections are words along the bottom edge, the last manga read is at the top of the library, and every list turns a page at each stroke of the finger. The settings are one page, with what is of use here.
 
 | File | Content |
 | --- | --- |

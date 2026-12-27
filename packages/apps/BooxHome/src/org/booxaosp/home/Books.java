@@ -2,11 +2,13 @@ package org.booxaosp.home;
 
 import android.content.ContentProviderClient;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Environment;
+import android.os.StrictMode;
 import android.util.Log;
 
 import java.io.File;
@@ -83,6 +85,12 @@ final class Books {
     }
 
     static List<File> all(Context c) {
+        List<File> out = files(c);
+        sort(c, out, 0);
+        return out;
+    }
+
+    private static List<File> files(Context c) {
         List<File> out = new ArrayList<>();
         for (String d : DIRS) scan(new File(Environment.getExternalStorageDirectory(), d), 0, out);
         SharedPreferences p = opened(c);
@@ -90,24 +98,31 @@ final class Books {
             File f = new File(k);
             if (k.startsWith("/") && k.lastIndexOf('.') > 0 && f.isFile() && !out.contains(f)) out.add(f);
         }
-        out.sort((a, b) -> {
-            int byOpened = Long.compare(p.getLong(b.getPath(), 0), p.getLong(a.getPath(), 0));
-            return byOpened != 0 ? byOpened : Long.compare(b.lastModified(), a.lastModified());
-        });
         return out;
     }
 
     /** 0: last read first; 1: by title; 2: last arrived first. */
-    static List<File> all(Context c, int order) {
-        List<File> out = all(c);
+    private static void sort(Context c, List<File> out, int order) {
+        SharedPreferences p = opened(c);
+        out.sort((a, b) -> {
+            int byOpened = Long.compare(p.getLong(b.getPath(), 0), p.getLong(a.getPath(), 0));
+            return byOpened != 0 ? byOpened : Long.compare(b.lastModified(), a.lastModified());
+        });
         Collator words = Collator.getInstance();
         if (order == 1) out.sort((a, b) -> words.compare(title(a), title(b)));
         if (order == 2) out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+    }
+
+    /** All the books, or only those that came from Telegram. */
+    static List<File> all(Context c, boolean chat, int order) {
+        List<File> out = chat ? Chat.books(c) : files(c);
+        sort(c, out, order);
         return out;
     }
 
-    static boolean wasOpened(Context c, File f) {
-        return opened(c).getLong(f.getPath(), 0) > 0;
+    /** When it was opened last, or 0. */
+    static long opened(Context c, File f) {
+        return opened(c).getLong(f.getPath(), 0);
     }
 
     static List<File> recent(Context c, int max) {
@@ -120,13 +135,21 @@ final class Books {
         return out;
     }
 
-    static void markOpened(Context c, File f) {
+    /** What opens the book in the reader, which wants its real path (file://). */
+    static Intent open(Context c, File f) {
+        StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
+        markOpened(c, f);
+        return new Intent(Intent.ACTION_VIEW, Uri.fromFile(f)).setClassName("com.onyx.kreader", "com.onyx.kreader.ui.ReaderHomeActivity");
+    }
+
+    private static void markOpened(Context c, File f) {
         opened(c).edit().putLong(f.getPath(), System.currentTimeMillis()).apply();
     }
 
     /** Removes the file from the tablet. Notes and page kept by the reader are not touched. */
     static boolean delete(Context c, File f) {
         if (!f.delete() && f.exists()) return false;
+        Chat.deleted(c, f);
         MediaScannerConnection.scanFile(c, new String[] {f.getPath()}, null, null); // forgets it
         opened(c).edit().remove(f.getPath()).remove(PAGE + f.getPath()).apply();
         return true;
@@ -138,6 +161,7 @@ final class Books {
         if (name.isEmpty()) return c.getString(R.string.no_name);
         if (to.exists()) return c.getString(R.string.name_taken);
         if (!f.renameTo(to)) return c.getString(R.string.cannot_rename);
+        Chat.renamed(c, f, to);
         SharedPreferences p = opened(c);
         SharedPreferences.Editor e = p.edit();
         if (p.contains(f.getPath())) e.putLong(to.getPath(), p.getLong(f.getPath(), 0));

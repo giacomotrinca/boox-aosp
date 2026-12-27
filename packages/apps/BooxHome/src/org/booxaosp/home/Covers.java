@@ -52,30 +52,6 @@ final class Covers {
         return b;
     }
 
-    /** The top of a page of a PDF, from where its text begins; null for other books. */
-    static Bitmap page(File f, int page, int width, int height) {
-        if (!Books.type(f).equals("PDF")) return null;
-        try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
-                PdfRenderer r = new PdfRenderer(fd);
-                PdfRenderer.Page p = r.openPage(Math.max(0, Math.min(r.getPageCount() - 1, page - 1)))) {
-            int h = Math.max(1, Math.min(width * 3, width * p.getHeight() / Math.max(1, p.getWidth())));
-            Bitmap all = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888);
-            new Canvas(all).drawColor(Color.WHITE);
-            p.render(all, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-            int top = 0;
-            int[] line = new int[width];
-            for (boolean empty = true; empty && top < h - height; top += empty ? 4 : 0) {
-                all.getPixels(line, 0, width, 0, top, width, 1);
-                for (int x = 0; empty && x < width; x += 3) empty = Color.green(line[x]) > 160;
-            }
-            top = Math.max(0, top - width / 40);
-            return Bitmap.createBitmap(all, 0, top, width, Math.min(height, h - top));
-        } catch (IOException | RuntimeException | OutOfMemoryError e) {
-            android.util.Log.w("BooxHome", "Page not read", e);
-            return null;
-        }
-    }
-
     private static Bitmap pdf(File f) throws IOException {
         try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
                 PdfRenderer r = new PdfRenderer(fd); PdfRenderer.Page p = r.openPage(0)) {

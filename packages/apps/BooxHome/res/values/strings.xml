@@ -37,8 +37,7 @@
     <string name="root_allowed">Root allowed: ask again</string>
     <string name="root_denied">Root denied: ask again</string>
     <string name="view_covers">Covers</string>
-    <string name="view_compact">Compact</string>
-    <string name="view_list">Spines</string>
+    <string name="view_list">List</string>
     <string name="view">View</string>
     <string name="order">Order</string>
     <string name="by_read">Last read</string>
@@ -46,5 +45,12 @@
     <string name="by_arrival">Last arrived</string>
     <string name="cannot_rename">Cannot rename it</string>
     <string name="none_found">Nothing with this name.</string>
-    <string name="go_on">Go on reading</string>
+    <string name="go_on">Resume</string>
+    <string name="comics">Comics</string>
+    <string name="new_note">New note</string>
+    <string name="resume_book">Resume book</string>
+    <string name="voice">Voice</string>
+    <string name="shot">Screenshot</string>
+    <string name="telegram" translatable="false">Telegram</string>
+    <string name="cannot_open_file">I cannot open it</string>
 </resources>

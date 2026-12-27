@@ -58,12 +58,14 @@ public class HomeActivity extends Activity {
     private static final String[] SLOT_APPS = {
             NOTES, READER, "app.mihon", "com.capyreader.app", "info.plateaukao.einkbro"};
     /** Ways to see the books, in the order of the button that changes them. */
-    private static final int SPINES = 0;
-    private static final int COVERS = 1;
-    private static final int COMPACT = 2;
-    private static final int[] VIEW_NAMES = {R.string.view_list, R.string.view_covers, R.string.view_compact};
+    private static final int COVERS = 0;
+    private static final int LIST = 1;
+    private static final int[] VIEW_NAMES = {R.string.view_covers, R.string.view_list};
     private static final int[] ORDER_NAMES = {R.string.by_read, R.string.by_title, R.string.by_arrival};
     private static final int FOOT_DP = 97;
+    private static final int RESUME_DP = 132; // the last book read, above the others
+    private static final int SIDE_DP = 52;
+    private static final int UNDER_DP = 96; // the line and the name under a cover
     private static final int STATUS_DP = 44; // the status bar, over the page
     private static final int SKY_DP = 742; // height in portrait
     private static final int SKY_WIDE_DP = 830; // width in landscape
@@ -85,11 +87,11 @@ public class HomeActivity extends Activity {
     private List<App> mApps = new ArrayList<>();
     private int mPage = -1; // -1 = home, otherwise a page of apps or books
     private boolean mLibrary; // the pages show books
+    private boolean mChat; // only those that came from Telegram
+    private boolean mChats; // there are some
     private List<File> mBooks = new ArrayList<>();
     private String mQuery = ""; // the books shown have it in the title
     private int mSlot = -1; // the word of the home screen that waits for its app, or -1
-    private Bitmap mPageShown; // the page one was reading, and what it is
-    private String mPageKey = "";
     private GestureDetector mGestures;
     private boolean mOnBar;
 
@@ -130,6 +132,7 @@ public class HomeActivity extends Activity {
             }
         });
         loadApps();
+        Chat.watch(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
         f.addAction(Intent.ACTION_PACKAGE_REMOVED);
         f.addAction(Intent.ACTION_PACKAGE_CHANGED);
@@ -157,7 +160,28 @@ public class HomeActivity extends Activity {
         show(); // reads the recent books again
         syncBooks(0);
         syncBooks(1500); // the reader writes its page while it closes
+        mRoot.postDelayed(mArrivals, 5000);
     }
+
+    /** Books may arrive while one is looking at the library. */
+    private final Runnable mArrivals = new Runnable() {
+        @Override
+        public void run() {
+            mRoot.postDelayed(this, 5000);
+            if (!mLibrary || mPage < 0 || !hasWindowFocus()) return; // not under an open menu
+            boolean chat = mChat;
+            int order = order();
+            String query = mQuery;
+            mCovers.execute(() -> {
+                List<File> now = find(Books.all(HomeActivity.this, chat, order), query);
+                boolean chats = !Chat.books(HomeActivity.this).isEmpty();
+                runOnUiThread(() -> {
+                    if (!mLibrary || mPage < 0 || !hasWindowFocus() || chat != mChat || order != order() || !query.equals(mQuery)) return;
+                    if (!now.equals(mBooks) || chats != mChats) again();
+                });
+            });
+        }
+    };
 
     private void syncBooks(long delay) {
         mRoot.postDelayed(() -> {
@@ -175,6 +199,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onStop() {
         unregisterReceiver(mTick);
+        mRoot.removeCallbacks(mArrivals);
         super.onStop();
     }
 
@@ -237,28 +262,28 @@ public class HomeActivity extends Activity {
 
     private int columns() {
         if (!mLibrary) return wide() ? 4 : 3;
-        return view() == COMPACT ? (wide() ? 8 : 6) : wide() ? 6 : 4;
+        return view() == LIST ? 1 : wide() ? 7 : 5;
     }
 
     private int rows() {
         if (!mLibrary) return wide() ? 11 : 15;
-        return view() == COMPACT ? (wide() ? 4 : 6) : wide() ? 3 : 4;
+        return view() == LIST ? (wide() ? 10 : 15) : wide() ? 3 : 4;
     }
 
-    /** How many books a page holds. With the spines, the first one also has the page one was reading. */
-    private int perPage(int page) {
-        if (!mLibrary || view() != SPINES) return columns() * rows();
-        return page == 0 && reading() ? (wide() ? 13 : 11) : wide() ? 24 : 18;
+    private int perPage() {
+        return columns() * rows();
     }
 
     private int first(int page) {
-        return page <= 0 ? 0 : perPage(0) + (page - 1) * perPage(1);
+        return Math.max(0, page) * perPage();
     }
 
-    /** The first book is open at its page, above or beside the others. */
-    private boolean reading() {
-        return mLibrary && mQuery.isEmpty() && view() == SPINES && order() == 0
-                && !mBooks.isEmpty() && Books.wasOpened(this, mBooks.get(0));
+    /** The book to go on with, or null. */
+    private File last() {
+        if (!mLibrary || !mQuery.isEmpty()) return null;
+        File last = null;
+        for (File b : mBooks) if (Books.opened(this, b) > (last == null ? 0 : Books.opened(this, last))) last = b;
+        return last;
     }
 
     private int order() {
@@ -266,21 +291,20 @@ public class HomeActivity extends Activity {
     }
 
     private int view() {
-        return Math.floorMod(mPrefs.getInt("shelf", SPINES), VIEW_NAMES.length);
+        return Math.floorMod(mPrefs.getInt("books_view", COVERS), VIEW_NAMES.length);
     }
 
     /** Changes the view and stays on the page of the book that was first. */
     private void setView(int view) {
         int first = first(mPage);
-        mPrefs.edit().putInt("shelf", view).apply();
+        mPrefs.edit().putInt("books_view", view).apply();
         mPage = 0;
         while (mPage < pages() - 1 && first(mPage + 1) <= first) mPage++;
         show();
     }
 
     private int pages() {
-        int rest = (mLibrary ? mBooks : mApps).size() - perPage(0);
-        return rest <= 0 ? 1 : 1 + (rest + perPage(1) - 1) / perPage(1);
+        return Math.max(1, ((mLibrary ? mBooks : mApps).size() + perPage() - 1) / perPage());
     }
 
     private void go(int delta) {
@@ -390,41 +414,37 @@ public class HomeActivity extends Activity {
         View page;
         if (count == 0) {
             TextView none = Type.body(text(getString(mQuery.isEmpty() ? R.string.no_books : R.string.none_found)), 26, 500);
-            none.setPadding(dp(48), dp(STATUS_DP + 48), dp(48), 0);
+            none.setPadding(dp(48), dp(mLibrary ? 48 : STATUS_DP + 48), dp(48), 0);
             page = none;
         } else {
-            page = mLibrary && view() == SPINES ? spines() : grid(count);
+            page = !mLibrary ? grid(count) : view() == LIST ? list() : covers();
         }
+        if (mLibrary) v.addView(new View(this), new LinearLayout.LayoutParams(1, dp(STATUS_DP)));
+        File last = last();
+        if (last != null) v.addView(resume(last));
         v.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
         v.addView(foot());
         return v;
     }
 
+    /** Names in columns, read from the top down like an index. */
     private View grid(int count) {
         LinearLayout grid = column();
-        int side = mLibrary ? 40 : 56;
-        grid.setPadding(dp(side), dp(STATUS_DP + 20), dp(side), dp(mLibrary ? 0 : 20));
+        grid.setPadding(dp(56), dp(STATUS_DP + 20), dp(56), dp(20));
         int columns = columns();
         int rows = rows();
         int first = first(mPage);
         for (int y = 0; y < rows; y++) {
             LinearLayout line = new LinearLayout(this);
             for (int x = 0; x < columns; x++) {
-                // Apps read down the columns, like an index; books along the rows, like a shelf
-                int k = first + (mLibrary ? y * columns + x : x * rows + y);
-                View cell = k >= count ? new View(this) : mLibrary ? cover(mBooks.get(k)) : appName(mApps.get(k));
+                int k = first + x * rows + y;
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
                 p.rightMargin = x < columns - 1 ? dp(28) : 0;
-                line.addView(cell, p);
+                line.addView(k >= count ? new View(this) : appName(mApps.get(k)), p);
             }
             grid.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         return grid;
-    }
-
-    private View cover(File b) {
-        return view() == COMPACT ? book(b, 160, 198, 20, Gravity.START)
-                : book(b, wide() ? 210 : 260, wide() ? 270 : 316, 27, Gravity.START);
     }
 
     /** What is shown and its commands, along the bottom edge: the same row as in Notes. */
@@ -441,8 +461,13 @@ public class HomeActivity extends Activity {
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setPadding(dp(32), 0, dp(20), 0);
         title.setMaxWidth(dp(520));
-        if (mLibrary) title.setOnClickListener(x -> { if (!mQuery.isEmpty()) find(""); });
-        bar.addView(title, new LinearLayout.LayoutParams(-2, -1));
+        if (mLibrary && mChats && mQuery.isEmpty()) {
+            bar.addView(section(R.string.books, false));
+            bar.addView(section(R.string.telegram, true));
+        } else {
+            if (mLibrary) title.setOnClickListener(x -> { if (!mQuery.isEmpty()) find(""); });
+            bar.addView(title, new LinearLayout.LayoutParams(-2, -1));
+        }
         if (mSlot >= 0) {
             TextView back = Type.display(text(getString(R.string.restore, getString(SLOT_NAMES[mSlot]))), 34, 600);
             back.setGravity(Gravity.CENTER_VERTICAL);
@@ -465,6 +490,24 @@ public class HomeActivity extends Activity {
         bar.setPadding(0, 0, dp(12), 0);
         all.addView(bar, new LinearLayout.LayoutParams(-1, dp(FOOT_DP)));
         return all;
+    }
+
+    /** The books, or those that came from Telegram: the one shown is a black block, as the sections of Manga. */
+    private View section(int name, boolean chat) {
+        TextView t = Type.display(text(getString(name)), 40, 800);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(32), 0, dp(32), 0);
+        if (chat == mChat) {
+            t.setTextColor(Color.WHITE);
+            t.setBackgroundColor(Color.BLACK);
+        }
+        t.setOnClickListener(x -> {
+            if (chat == mChat) return;
+            mChat = chat;
+            find("");
+        });
+        t.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
+        return t;
     }
 
     private View icon(int icon, int name, View.OnClickListener l) {
@@ -502,195 +545,166 @@ public class HomeActivity extends Activity {
                 find(mQuery);
             });
         }
-        m.show(mRoot.getWidth(), mRoot.getHeight() - dp(FOOT_DP + 12) - dp(480));
+        m.show(mRoot.getWidth(), mRoot.getHeight() - dp(FOOT_DP + 12) - dp(414));
     }
 
-    /** The page one was reading, then the other books: a pile, or a shelf when the tablet is lying. */
-    private View spines() {
-        boolean found = !mQuery.isEmpty(); // from the top, or the keyboard would cover them
-        boolean wide = wide() && !found;
-        LinearLayout v = wide ? new LinearLayout(this) : column();
+    /** The covers, all of them whole. */
+    private View covers() {
+        boolean wide = wide();
         int first = first(mPage);
-        int count = Math.min(perPage(mPage), mBooks.size() - first);
-        boolean reading = mPage == 0 && reading();
-        if (reading) {
-            v.addView(open(mBooks.get(0)), wide ? new LinearLayout.LayoutParams(dp(740), -1)
-                    : new LinearLayout.LayoutParams(-1, 0, 1));
-            first++;
-            count--;
-        } else {
-            v.setPadding(0, dp(STATUS_DP), 0, 0);
+        int columns = columns();
+        int rows = rows();
+        LinearLayout shelf = column();
+        shelf.setPadding(dp(SIDE_DP), dp(28), dp(SIDE_DP), 0);
+        int width = ((wide ? 1660 : 1245) - 2 * SIDE_DP - (columns - 1) * 36) / columns;
+        int free = (wide ? 1245 : 1660) - STATUS_DP - FOOT_DP - 28 - (last() == null ? 0 : RESUME_DP + 2);
+        int height = Math.min(width * 141 / 100, free / rows - UNDER_DP);
+        for (int y = 0; y < rows; y++) {
+            LinearLayout line = new LinearLayout(this);
+            for (int x = 0; x < columns; x++) {
+                int k = first + y * columns + x;
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(width), -1);
+                p.rightMargin = x < columns - 1 ? dp(36) : 0;
+                line.addView(k >= mBooks.size() ? new View(this) : book(mBooks.get(k), width, height, 26, Gravity.START), p);
+            }
+            shelf.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
         }
-        LinearLayout pile = wide ? new LinearLayout(this) : column();
-        pile.setGravity(wide ? Gravity.START | Gravity.BOTTOM : found ? Gravity.TOP : Gravity.BOTTOM); // it rests on the row below
-        pile.setPadding(wide ? dp(16) : 0, dp(wide ? 60 : 12), 0, 0);
-        int gap = dp(3);
-        // Thick books are thicker, as long as they all fit
-        int[] thick = new int[count];
-        int sum = 0;
-        for (int i = 0; i < count; i++) {
-            int[] at = Books.place(this, mBooks.get(first + i));
-            int pages = at[1] == 0 ? 60 : at[1] == 10000 ? 250 : at[1];
-            sum += thick[i] = dp((int) Math.min(104, 58 + 5 * Math.log(pages) + pages / 25)) + gap;
+        return shelf;
+    }
+
+    /** The last book read, one touch away: the same strip as in Manga. */
+    private View resume(File b) {
+        LinearLayout v = row();
+        FrameLayout box = new FrameLayout(this);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(RESUME_DP - 24));
+        bp.leftMargin = dp(SIDE_DP);
+        v.addView(box, bp);
+        LinearLayout side = column();
+        side.setGravity(Gravity.CENTER_VERTICAL);
+        side.setPadding(dp(20), 0, dp(20), 0);
+        TextView title = Type.display(text(Books.title(b)), 36, 800);
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        side.addView(title);
+        String page = Books.page(this, b);
+        if (!page.isEmpty()) side.addView(Type.body(text(page), 21, 400));
+        v.addView(side, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView go = Type.display(text(getString(R.string.go_on) + " \u203A"), 34, 700);
+        go.setTextColor(Color.WHITE);
+        go.setBackgroundColor(Color.BLACK);
+        go.setGravity(Gravity.CENTER);
+        go.setPadding(dp(40), 0, dp(40), 0);
+        v.addView(go, new LinearLayout.LayoutParams(-2, -1));
+        actions(v, b);
+        LinearLayout all = column();
+        all.addView(v, new LinearLayout.LayoutParams(-1, dp(RESUME_DP)));
+        View line = new View(this);
+        line.setBackgroundColor(Color.BLACK);
+        all.addView(line, new LinearLayout.LayoutParams(-1, dp(1) + 1));
+        cover(box, b, 200, RESUME_DP - 24);
+        return all;
+    }
+
+    /** Draws the cover in its place as soon as it is read. */
+    private void cover(FrameLayout box, File b, int width, int height) {
+        int screen = mScreen;
+        mCovers.execute(() -> {
+            if (screen != mScreen) return;
+            Bitmap front = Covers.get(this, b);
+            runOnUiThread(() -> {
+                if (screen == mScreen) show(box, front, b, width, height);
+            });
+        });
+    }
+
+    /** A page or a cover, whole and with its edge; if there is none, the title makes a cover. Sizes in dp. */
+    private void show(FrameLayout box, Bitmap b, File f, int width, int height) {
+        box.removeAllViews();
+        GradientDrawable edge = new GradientDrawable();
+        edge.setStroke(dp(2), Color.BLACK);
+        if (b == null) {
+            int w = Math.min(width, height * 100 / 141);
+            TextView plain = Type.display(text(Books.title(f)), w / 6, 800);
+            plain.setPadding(dp(w / 12), dp(w / 12), dp(w / 12), dp(w / 12));
+            plain.setEllipsize(TextUtils.TruncateAt.END);
+            plain.setMaxLines(6);
+            plain.setBackground(edge);
+            box.addView(plain, new FrameLayout.LayoutParams(dp(w), dp(height), Gravity.BOTTOM));
+            return;
         }
-        int room = wide ? getResources().getDisplayMetrics().widthPixels - (reading ? dp(740) : 0) - dp(32)
-                : mRoot.getHeight() - dp(FOOT_DP + 14) - dp(reading ? 610 : STATUS_DP) - dp(12);
-        float squeeze = Math.min(1, room / (float) Math.max(1, sum));
-        for (int i = 0; i < count; i++) {
+        float k = Math.min(dp(width) / (float) b.getWidth(), dp(height) / (float) b.getHeight());
+        ImageView i = new ImageView(this);
+        i.setImageBitmap(b);
+        i.setScaleType(ImageView.ScaleType.FIT_XY);
+        ColorMatrix grey = new ColorMatrix();
+        grey.setSaturation(0);
+        i.setColorFilter(new ColorMatrixColorFilter(grey));
+        i.setForeground(edge);
+        // Resting at the bottom, as on a shelf
+        box.addView(i, new FrameLayout.LayoutParams(Math.round(b.getWidth() * k), Math.round(b.getHeight() * k), Gravity.BOTTOM));
+    }
+
+    /** One book for each row: for those who have many. */
+    private View list() {
+        LinearLayout v = column();
+        v.setPadding(dp(SIDE_DP), dp(12), dp(SIDE_DP), 0);
+        int first = first(mPage);
+        for (int i = 0; i < rows(); i++) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, 0, 1);
+            if (first + i >= mBooks.size()) {
+                v.addView(new View(this), p);
+                continue;
+            }
             File b = mBooks.get(first + i);
-            String page = Books.page(this, b);
-            // Not all of the same size, but each always of its own
-            float size = 1 - Math.floorMod(Books.title(b).hashCode(), 5) * .03f - (Books.type(b).equals("PDF") ? 0 : .06f);
-            Spine s = new Spine(this, Books.title(b), page.isEmpty() ? Books.type(b) : page, Books.read(this, b), size, wide);
-            int t = (int) (thick[i] * squeeze) - gap;
-            LinearLayout.LayoutParams p = wide ? new LinearLayout.LayoutParams(t, -1) : new LinearLayout.LayoutParams(-1, t);
-            if (wide) p.rightMargin = gap;
-            else p.topMargin = gap;
-            actions(s, b);
-            pile.addView(s, p);
+            LinearLayout line = row();
+            TextView title = Type.display(text(Books.title(b)), 38, 700);
+            title.setMaxLines(1);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView type = Type.body(text(Books.type(b)), 20, 500);
+            type.setPadding(dp(24), 0, dp(24), 0);
+            line.addView(type);
+            line.addView(new Read(this, Books.read(this, b), 8), new LinearLayout.LayoutParams(dp(180), dp(8)));
+            TextView at = Type.body(text(Books.page(this, b)), 20, 500);
+            at.setGravity(Gravity.END);
+            line.addView(at, new LinearLayout.LayoutParams(dp(130), -2));
+            LinearLayout all = column();
+            all.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
+            View under = new View(this);
+            under.setBackgroundColor(Color.BLACK);
+            all.addView(under, new LinearLayout.LayoutParams(-1, dp(1)));
+            actions(all, b);
+            v.addView(all, p);
         }
-        v.addView(pile, wide ? new LinearLayout.LayoutParams(0, -1, 1)
-                : reading ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(-1, 0, 1));
         return v;
     }
 
-    /** The last book, at the page where one was: touch it to go on. */
-    private View open(File b) {
-        boolean wide = wide();
-        LinearLayout v = column();
-        FrameLayout page = new FrameLayout(this);
-        page.setPadding(0, dp(STATUS_DP), 0, 0);
-        LinearLayout plain = row();
-        plain.setPadding(dp(32), dp(20), dp(32), dp(20));
-        ImageView cover = new ImageView(this);
-        cover.setAdjustViewBounds(true);
-        plain.addView(cover, new LinearLayout.LayoutParams(-2, wide ? dp(420) : -1));
-        TextView big = Type.display(text(Books.title(b)), 92, 800);
-        big.setMaxLines(wide ? 3 : 4);
-        big.setEllipsize(TextUtils.TruncateAt.END);
-        big.setPadding(dp(28), 0, 0, 0);
-        plain.addView(big, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout name = row();
-        name.setPadding(dp(32), 0, dp(32), 0);
-        TextView title = Type.display(text(Books.title(b)), 32, 700);
-        title.setMaxLines(1);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        name.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        name.addView(Type.body(text(Books.page(this, b)), 22, 500));
-        View over = new View(this);
-        over.setBackgroundColor(Color.BLACK);
-        View under = new View(this);
-        under.setBackgroundColor(Color.BLACK);
-        v.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
-        v.addView(over, new LinearLayout.LayoutParams(-1, dp(1) + 1));
-        v.addView(name, new LinearLayout.LayoutParams(-1, dp(56)));
-        v.addView(under, new LinearLayout.LayoutParams(-1, dp(1) + 1));
-        v.setContentDescription(getString(R.string.go_on));
-        actions(v, b);
-
-        int at = Books.place(this, b)[0];
-        int width = wide ? dp(740) : getResources().getDisplayMetrics().widthPixels;
-        int height = getResources().getDisplayMetrics().heightPixels;
-        String key = b.getPath() + b.lastModified() + " " + at + " " + width;
-        if (key.equals(mPageKey) && mPageShown != null) {
-            page.addView(sheet(mPageShown));
-            return frame(v);
-        }
-        int screen = mScreen;
-        mCovers.execute(() -> {
-            if (screen != mScreen) return;
-            Bitmap sheet = Covers.page(b, at, width, height);
-            Bitmap front = sheet == null ? Covers.get(this, b) : null;
-            runOnUiThread(() -> {
-                if (screen != mScreen) return;
-                if (sheet != null) {
-                    mPageShown = sheet;
-                    mPageKey = key;
-                    page.addView(sheet(sheet));
-                } else {
-                    if (front != null) cover.setImageBitmap(front);
-                    page.addView(plain, new FrameLayout.LayoutParams(-1, -1));
-                }
-            });
-        });
-        return frame(v);
-    }
-
-    private View sheet(Bitmap b) {
-        ImageView i = new ImageView(this);
-        i.setImageBitmap(b);
-        i.setScaleType(ImageView.ScaleType.MATRIX); // the top of the page, not reduced
-        return i;
-    }
-
-    /** Lying, the open book has an edge towards the shelf. */
-    private View frame(View v) {
-        if (!wide()) return v;
-        FrameLayout f = new FrameLayout(this);
-        f.addView(v);
-        View edge = new View(this);
-        edge.setBackgroundColor(Color.BLACK);
-        f.addView(edge, new FrameLayout.LayoutParams(dp(1) + 1, -1, Gravity.END));
-        return f;
-    }
-
-    /** Cover and title. Until there is a cover (or if there is none) the title makes a typographic one. */
+    /** Cover, how far one is, and title. */
     private View book(File b, int width, int height, int titleSp, int side) {
         LinearLayout v = column();
+        v.setGravity(side);
+        LinearLayout cover = column(); // as wide as the cover, whatever that is
         FrameLayout box = new FrameLayout(this);
-        TextView plain = Type.display(text(Books.title(b)), width / 6, 800);
-        plain.setTextColor(Color.WHITE);
-        plain.setBackgroundColor(Color.BLACK);
-        plain.setPadding(dp(width / 14), dp(width / 14), dp(width / 14), dp(width / 14));
-        plain.setEllipsize(TextUtils.TruncateAt.END);
-        plain.setMaxLines(6);
-        box.addView(plain, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(width), dp(height));
-        v.addView(box, bp);
-        TextView t = Type.display(text(Books.title(b)), titleSp, 600);
-        t.setMaxLines(1);
+        cover.addView(box, new LinearLayout.LayoutParams(-2, dp(height)));
+        v.addView(cover, new LinearLayout.LayoutParams(-2, -2));
+        TextView t = Type.display(text(Books.title(b)), titleSp, 650);
+        t.setMaxLines(mPage < 0 ? 1 : 2);
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setGravity(side);
+        t.setPadding(0, dp(mPage < 0 ? 12 : 8), 0, 0);
         String page = Books.page(this, b);
         TextView at = Type.body(text(page), mPage < 0 ? 20 : 17, 500);
         at.setGravity(side);
-        if (mPage < 0) {
-            t.setPadding(0, dp(12), 0, 0);
-            v.addView(t, new LinearLayout.LayoutParams(dp(width), -2));
-            if (!page.isEmpty()) v.addView(at, new LinearLayout.LayoutParams(dp(width), -2));
-        } else { // on one line, as in Notes
-            LinearLayout name = row();
-            name.setPadding(0, dp(7), 0, 0);
-            name.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-            at.setPadding(dp(8), 0, 0, 0);
-            if (!page.isEmpty()) name.addView(at);
-            v.addView(name, new LinearLayout.LayoutParams(dp(width), -2));
+        at.setPadding(0, dp(3), 0, 0);
+        if (mPage >= 0 && Books.read(this, b) > 0) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(6));
+            p.topMargin = dp(8);
+            cover.addView(new Read(this, Books.read(this, b), 6), p);
         }
+        v.addView(t, new LinearLayout.LayoutParams(mPage < 0 ? dp(width) : -1, -2));
+        if (mPage < 0 && !page.isEmpty()) v.addView(at, new LinearLayout.LayoutParams(dp(width), -2)); // elsewhere the line tells it
         actions(v, b);
-
-        int screen = mScreen;
-        mCovers.execute(() -> {
-            if (screen != mScreen) return;
-            Bitmap cover = Covers.get(this, b);
-            if (cover == null) return;
-            runOnUiThread(() -> {
-                if (screen != mScreen) return;
-                float k = Math.min(dp(width) / (float) cover.getWidth(), dp(height) / (float) cover.getHeight());
-                ImageView i = new ImageView(this);
-                i.setImageBitmap(cover);
-                i.setScaleType(ImageView.ScaleType.FIT_XY);
-                ColorMatrix grey = new ColorMatrix();
-                grey.setSaturation(0);
-                i.setColorFilter(new ColorMatrixColorFilter(grey));
-                GradientDrawable edge = new GradientDrawable();
-                edge.setStroke(dp(2), Color.BLACK);
-                i.setForeground(edge);
-                box.removeAllViews();
-                // Resting at the bottom, as on a shelf
-                box.addView(i, new FrameLayout.LayoutParams(Math.round(cover.getWidth() * k),
-                        Math.round(cover.getHeight() * k), Gravity.BOTTOM | side));
-            });
-        });
+        cover(box, b, width, height);
         return v;
     }
 
@@ -712,35 +726,31 @@ public class HomeActivity extends Activity {
         GradientDrawable dash = new GradientDrawable();
         dash.setStroke(dp(3), Color.BLACK, dp(11), dp(7));
         ring.setBackground(dash);
-        int out = dp(9);
+        int out = on.getWidth() < mRoot.getWidth() ? dp(9) : -dp(9); // around it, or inside if there is no room
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(on.getWidth() + 2 * out, on.getHeight() + 2 * out);
         p.leftMargin = at[0] - me[0] - out;
         p.topMargin = at[1] - me[1] - out;
-        if (on instanceof Spine) on.setSelected(true); // a pile leaves no room around
-        else mRoot.addView(ring, p);
+        mRoot.addView(ring, p);
         int middle = at[0] + on.getWidth() / 2;
         int above = at[1] - dp(Bar.HIGH_DP + 24);
         int y = above >= dp(STATUS_DP) ? above : Math.min(at[1] + on.getHeight() + dp(24), mRoot.getHeight() - dp(Bar.HIGH_DP + 12));
         if (on.getHeight() > mRoot.getHeight() / 2) y = mRoot.getHeight() / 2;
         int where = y;
         Bar bar = new Bar(this, 36 + 3 * Bar.CELL_DP);
-        PopupWindow.OnDismissListener end = () -> {
-            mRoot.removeView(ring);
-            on.setSelected(false);
-        };
+        PopupWindow.OnDismissListener end = () -> mRoot.removeView(ring);
         bar.win.setOnDismissListener(end);
         bar.icon(R.drawable.ic_rename, R.string.rename, () -> {
             bar.win.setOnDismissListener(null);
             bar.win.dismiss();
-            Bar.rename(mRoot, Books.title(b), middle, where, name -> {
-                String wrong = Books.rename(this, b, name);
+            own(b, mine -> Bar.rename(mRoot, Books.title(mine), middle, where, name -> {
+                String wrong = Books.rename(this, mine, name);
                 if (wrong == null) again();
                 return wrong;
-            }).win.setOnDismissListener(end);
+            }).win.setOnDismissListener(end));
         });
         bar.icon(R.drawable.ic_share, R.string.share, () -> {
             bar.win.dismiss();
-            share(b);
+            own(b, this::share);
         });
         bar.icon(R.drawable.ic_delete, R.string.delete, () -> {
             bar.win.setOnDismissListener(null);
@@ -771,9 +781,14 @@ public class HomeActivity extends Activity {
     }
 
     private void loadBooks() {
-        List<File> all = Books.all(this, order());
-        if (!mQuery.isEmpty()) all.removeIf(f -> !bare(Books.title(f)).contains(bare(mQuery)));
-        mBooks = all;
+        mChats = !Chat.books(this).isEmpty();
+        mChat &= mChats;
+        mBooks = find(Books.all(this, mChat, order()), mQuery);
+    }
+
+    private static List<File> find(List<File> books, String query) {
+        if (!query.isEmpty()) books.removeIf(f -> !bare(Books.title(f)).contains(bare(query)));
+        return books;
     }
 
     /** Without capitals and accents. */
@@ -782,9 +797,28 @@ public class HomeActivity extends Activity {
     }
 
     private void read(File b) {
-        Books.markOpened(this, b);
-        start(new Intent(Intent.ACTION_VIEW, Uri.fromFile(b))
-                .setClassName(READER, READER + ".ui.ReaderHomeActivity"));
+        own(b, mine -> start(Books.open(this, mine)));
+    }
+
+    /** What the file of Telegram needs before it is touched: a copy of ours, that the reader can open and write on. */
+    private void own(File b, java.util.function.Consumer<File> then) {
+        if (!Chat.theirs(b)) {
+            then.accept(b);
+            return;
+        }
+        mCovers.execute(() -> {
+            File mine = null;
+            try {
+                mine = Chat.copy(this, b);
+            } catch (java.io.IOException e) {
+                android.util.Log.w("BooxHome", "Not copied", e);
+            }
+            File done = mine;
+            runOnUiThread(() -> {
+                if (done != null) then.accept(done);
+                else Toast.makeText(this, R.string.cannot_open_file, Toast.LENGTH_SHORT).show();
+            });
+        });
     }
 
     /** Other apps cannot open a path: they get the address of the file in the media store. */
@@ -804,6 +838,7 @@ public class HomeActivity extends Activity {
 
     private void library() {
         mQuery = "";
+        mChat = false;
         loadBooks();
         mLibrary = true;
         mPage = 0;

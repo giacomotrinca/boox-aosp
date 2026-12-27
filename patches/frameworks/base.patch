@@ -822,6 +822,28 @@ index fbbf7916..2d4cf8ba 100644
          return calculateBarColor(mWindow.getAttributes().flags, FLAG_TRANSLUCENT_STATUS,
                  mSemiTransparentBarColor, mWindow.mStatusBarColor,
                  getWindowSystemUiVisibility(), SYSTEM_UI_FLAG_LIGHT_STATUS_BAR,
+diff --git a/packages/SystemUI/res/drawable/ic_eink_flame.xml b/packages/SystemUI/res/drawable/ic_eink_flame.xml
+new file mode 100644
+index 00000000..446b810a
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_eink_flame.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp" android:height="40dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:pathData="M12.5 2.5c.6 4 6 6.2 6 11.7a6.5 6.5 0 0 1-13 0c0-2.7 1.4-4.5 2.8-5.7.2 1.7.9 2.7 2.1 3C9.900 8.300 10.7 5 12.5 2.5z" android:fillColor="#fff"/>
++</vector>
+diff --git a/packages/SystemUI/res/drawable/ic_eink_sun.xml b/packages/SystemUI/res/drawable/ic_eink_sun.xml
+new file mode 100644
+index 00000000..35b39c4d
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_eink_sun.xml
+@@ -0,0 +1,6 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp" android:height="40dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:pathData="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5" android:strokeColor="#fff" android:strokeWidth="1.8"
++        android:strokeLineCap="round" android:strokeLineJoin="round"/>
++    <path android:pathData="M7.8 12a4.2 4.2 0 1 0 8.4 0a4.2 4.2 0 1 0 -8.4 0z" android:fillColor="#fff"/>
++</vector>
 diff --git a/packages/SystemUI/res/drawable/ic_status_bar_light.xml b/packages/SystemUI/res/drawable/ic_status_bar_light.xml
 new file mode 100644
 index 00000000..14863ae1
@@ -7458,10 +7480,10 @@ index 4527c6c7..57d05699 100644
      </FrameLayout>
  
 diff --git a/packages/SystemUI/res/layout/quick_status_bar_expanded_header.xml b/packages/SystemUI/res/layout/quick_status_bar_expanded_header.xml
-index dc341274..394b4817 100644
+index dc341274..156604b4 100644
 --- a/packages/SystemUI/res/layout/quick_status_bar_expanded_header.xml
 +++ b/packages/SystemUI/res/layout/quick_status_bar_expanded_header.xml
-@@ -41,11 +41,18 @@
+@@ -41,11 +41,19 @@
      <!-- Layout containing tooltips, alarm text, etc. -->
      <include layout="@layout/quick_settings_header_info" />
  
@@ -7469,7 +7491,8 @@ index dc341274..394b4817 100644
 +        android:id="@+id/quick_qs_light"
 +        android:layout_width="match_parent"
 +        android:layout_height="wrap_content"
-+        android:layout_marginBottom="14dp"
++        android:layout_marginTop="8dp"
++        android:layout_marginBottom="16dp"
 +        android:layout_below="@id/quick_qs_status_icons" />
 +
      <com.android.systemui.qs.QuickQSPanel
@@ -7613,7 +7636,7 @@ index 174f5c73..21e690b8 100644
 +    <string name="eink_warmth">Warmth</string>
  </resources>
 diff --git a/packages/SystemUI/res/values/styles.xml b/packages/SystemUI/res/values/styles.xml
-index 990e092e..8174ecb4 100644
+index 990e092e..344dad7b 100644
 --- a/packages/SystemUI/res/values/styles.xml
 +++ b/packages/SystemUI/res/values/styles.xml
 @@ -94,10 +94,16 @@
@@ -7634,7 +7657,7 @@ index 990e092e..8174ecb4 100644
      <style name="TextAppearance.StatusBar.Expanded" parent="@*android:style/TextAppearance.StatusBar">
          <item name="android:textColor">?android:attr/textColorTertiary</item>
      </style>
-@@ -238,8 +244,23 @@
+@@ -238,8 +244,29 @@
      </style>
  
      <style name="TextAppearance.QS.Status" parent="TextAppearance.QS.TileLabel.Secondary">
@@ -7652,6 +7675,12 @@ index 990e092e..8174ecb4 100644
 +        <item name="android:fontFamily">@font/sofia_xcond</item>
 +        <item name="android:fontVariationSettings">\'wght\' 800</item>
 +    </style>
++    <style name="TextAppearance.EinkCommand" parent="@*android:style/TextAppearance.DeviceDefault">
++        <item name="android:textSize">24sp</item>
++        <item name="android:fontFamily">@font/sofia_xcond</item>
++        <item name="android:fontVariationSettings">\'wght\' 650</item>
++        <item name="android:textColor">#ff000000</item>
++    </style>
 +    <style name="TextAppearance.EinkTile" parent="@*android:style/TextAppearance.DeviceDefault">
 +        <item name="android:textSize">19sp</item>
 +        <item name="android:fontFamily">@font/sofia</item>
@@ -7660,7 +7689,7 @@ index 990e092e..8174ecb4 100644
      </style>
  
      <style name="TextAppearance.DeviceManagementDialog">
-@@ -587,7 +608,9 @@
+@@ -587,7 +614,9 @@
          parent="@android:style/Widget.Material.Button.Borderless">
          <item name="android:textColor">?attr/wallpaperTextColor</item>
          <item name="android:textAllCaps">false</item>
@@ -7714,10 +7743,10 @@ index 3ca1f59f..33c9390f 100644
      public void setHasMediaArtwork(boolean hasBackdrop) {
 diff --git a/packages/SystemUI/src/com/android/systemui/eink/LightBars.java b/packages/SystemUI/src/com/android/systemui/eink/LightBars.java
 new file mode 100644
-index 00000000..bc53e59e
+index 00000000..132ed0c9
 --- /dev/null
 +++ b/packages/SystemUI/src/com/android/systemui/eink/LightBars.java
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,154 @@
 +/*
 + * Copyright (C) 2026 The Boox AOSP project
 + *
@@ -7741,6 +7770,7 @@ index 00000000..bc53e59e
 +import android.graphics.Canvas;
 +import android.graphics.Color;
 +import android.graphics.Paint;
++import android.graphics.drawable.Drawable;
 +import android.os.UserHandle;
 +import android.provider.Settings;
 +import android.util.AttributeSet;
@@ -7748,7 +7778,6 @@ index 00000000..bc53e59e
 +import android.view.MotionEvent;
 +import android.view.View;
 +import android.widget.LinearLayout;
-+import android.widget.TextView;
 +
 +import com.android.systemui.R;
 +
@@ -7773,23 +7802,20 @@ index 00000000..bc53e59e
 +    public LightBars(Context context, AttributeSet attrs) {
 +        super(context, attrs);
 +        setGravity(Gravity.CENTER_VERTICAL);
-+        mLight = add(R.string.eink_light, 0, step -> Settings.System.putIntForUser(
++        mLight = add(R.string.eink_light, R.drawable.ic_eink_sun, step -> Settings.System.putIntForUser(
 +                mContext.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS,
 +                MIN_BRIGHTNESS + Math.round(step * (MAX_BRIGHTNESS - MIN_BRIGHTNESS) / (float) MAX),
 +                UserHandle.USER_CURRENT));
-+        mWarmth = add(R.string.eink_warmth, 40, step -> Settings.Global.putInt(
++        mWarmth = add(R.string.eink_warmth, R.drawable.ic_eink_flame, step -> Settings.Global.putInt(
 +                mContext.getContentResolver(), WARMTH, step));
 +    }
 +
-+    private Bar add(int name, int left, IntConsumer listener) {
-+        final TextView label = new TextView(mContext);
-+        label.setTextAppearance(R.style.TextAppearance_EinkTile);
-+        label.setText(name);
-+        label.setPadding(dp(left), 0, dp(12), 0);
-+        addView(label);
-+        final Bar bar = new Bar(mContext, listener);
-+        bar.setContentDescription(label.getText());
-+        addView(bar, new LayoutParams(0, dp(56), 1));
++    private Bar add(int name, int icon, IntConsumer listener) {
++        final Bar bar = new Bar(mContext, mContext.getDrawable(icon), listener);
++        bar.setContentDescription(mContext.getString(name));
++        final LayoutParams params = new LayoutParams(0, dp(64), 1);
++        if (getChildCount() > 0) params.setMarginStart(dp(16));
++        addView(bar, params);
 +        return bar;
 +    }
 +
@@ -7821,15 +7847,16 @@ index 00000000..bc53e59e
 +        mWarmth.show(Settings.Global.getInt(mContext.getContentResolver(), WARMTH, MAX / 2));
 +    }
 +
-+    /** A line with a dot. It is redrawn only when the step changes. */
++    /** A capsule that fills up, its icon inside, as on the home screen. Redrawn only when the step changes. */
 +    private static final class Bar extends View {
 +        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 +        private final IntConsumer mListener;
-+        private final float mUnit = getResources().getDisplayMetrics().density;
++        private final Drawable mIcon;
 +        private int mStep;
 +
-+        Bar(Context context, IntConsumer listener) {
++        Bar(Context context, Drawable icon, IntConsumer listener) {
 +            super(context);
++            mIcon = icon;
 +            mListener = listener;
 +            mPaint.setColor(Color.BLACK);
 +        }
@@ -7844,12 +7871,18 @@ index 00000000..bc53e59e
 +
 +        @Override
 +        protected void onDraw(Canvas canvas) {
-+            final float radius = 10 * mUnit;
-+            final float y = Math.round(getHeight() / 2f);
-+            final float x = radius + (getWidth() - 2 * radius) * mStep / MAX;
-+            canvas.drawRect(radius, y - mUnit / 2, getWidth() - radius, y + mUnit / 2, mPaint);
-+            canvas.drawRect(radius, y - 2 * mUnit, x, y + 2 * mUnit, mPaint);
-+            canvas.drawCircle(x, y, radius, mPaint);
++            final float line = 2 * getResources().getDisplayMetrics().density;
++            final float w = getWidth();
++            final float h = getHeight();
++            mPaint.setStyle(Paint.Style.STROKE);
++            mPaint.setStrokeWidth(line);
++            canvas.drawRoundRect(line / 2, line / 2, w - line / 2, h - line / 2, h / 2, h / 2, mPaint);
++            mPaint.setStyle(Paint.Style.FILL);
++            // At zero a disc is left, to hold the icon
++            canvas.drawRoundRect(0, 0, h + (w - h) * mStep / MAX, h, h / 2, h / 2, mPaint);
++            final int gap = Math.round(h * .24f);
++            mIcon.setBounds(gap, gap, Math.round(h) - gap, Math.round(h) - gap);
++            mIcon.draw(canvas);
 +        }
 +
 +        @Override
@@ -7859,8 +7892,8 @@ index 00000000..bc53e59e
 +                getParent().requestDisallowInterceptTouchEvent(true); // not a swipe of the shade
 +            }
 +            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
-+                final float radius = 10 * mUnit;
-+                if (show(Math.round((event.getX() - radius) * MAX / (getWidth() - 2 * radius)))) {
++                final float h = getHeight();
++                if (show(Math.round((event.getX() - h / 2) * MAX / (getWidth() - h)))) {
 +                    mListener.accept(mStep);
 +                }
 +            }
@@ -7870,10 +7903,10 @@ index 00000000..bc53e59e
 +}
 diff --git a/packages/SystemUI/src/com/android/systemui/qs/EinkTileLayout.java b/packages/SystemUI/src/com/android/systemui/qs/EinkTileLayout.java
 new file mode 100644
-index 00000000..89ec2902
+index 00000000..8431d641
 --- /dev/null
 +++ b/packages/SystemUI/src/com/android/systemui/qs/EinkTileLayout.java
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,95 @@
 +/*
 + * Copyright (C) 2026 The Boox AOSP project
 + *
@@ -7893,50 +7926,84 @@ index 00000000..89ec2902
 +package com.android.systemui.qs;
 +
 +import android.content.Context;
++import android.view.View;
 +import android.widget.LinearLayout;
 +
-+/** The buttons of the shade: a grid as wide as the page, every button in full, no pages. */
++/**
++ * The buttons of the shade, every one in full, no pages: a row of commands (icon over name, no frame), then the
++ * switches in rows of five (framed, black when on).
++ */
 +class EinkTileLayout extends TileLayout {
++    private static final String COMMANDS = "custom(org.booxaosp.home/";
++    private static final int SWITCHES = 5; // in a row
++
 +    EinkTileLayout(Context context) {
 +        super(context);
 +        setLayoutParams(new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT,
 +                LayoutParams.WRAP_CONTENT));
 +    }
 +
++    static boolean isCommand(String spec) {
++        return spec != null && spec.startsWith(COMMANDS);
++    }
++
 +    @Override
 +    public boolean updateResources() {
-+        final float density = mContext.getResources().getDisplayMetrics().density;
-+        mColumns = 4;
-+        mCellHeight = Math.round(68 * density);
-+        mCellMarginHorizontal = mCellMarginVertical = Math.round(14 * density);
-+        return false;
++        return false; // the sizes come from the width
 +    }
 +
 +    @Override
 +    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 +        final int width = MeasureSpec.getSize(widthMeasureSpec);
-+        mRows = (mRecords.size() + mColumns - 1) / mColumns;
-+        mCellWidth = (width - getPaddingStart() - getPaddingEnd()
-+                - mCellMarginHorizontal * (mColumns - 1)) / mColumns;
++        setMeasuredDimension(width, place(width, false));
++    }
++
++    @Override
++    protected void onLayout(boolean changed, int l, int t, int r, int b) {
++        place(r - l, true);
++    }
++
++    /** Measures the buttons or puts them in place. @return the height. */
++    private int place(int width, boolean layout) {
++        int commands = 0;
 +        for (QSPanel.TileRecord record : mRecords) {
-+            record.tileView.measure(exactly(mCellWidth), exactly(mCellHeight));
++            if (isCommand(record.tile.getTileSpec())) commands++;
 +        }
-+        setMeasuredDimension(width,
-+                Math.max(0, mRows * (mCellHeight + mCellMarginVertical) - mCellMarginVertical));
++        final int high = dp(104);
++        final int box = dp(76);
++        final int gap = dp(12);
++        final int top = commands == 0 ? 0 : high + gap;
++        int command = 0;
++        int other = 0;
++        for (QSPanel.TileRecord record : mRecords) {
++            final View v = record.tileView;
++            if (isCommand(record.tile.getTileSpec())) {
++                final int x = width * command / commands;
++                put(v, x, 0, width * (command + 1) / commands - x, high, layout);
++                command++;
++            } else {
++                final int column = other % SWITCHES;
++                final int x = (width + gap) * column / SWITCHES;
++                put(v, x, top + other / SWITCHES * (box + gap),
++                        (width + gap) * (column + 1) / SWITCHES - gap - x, box, layout);
++                other++;
++            }
++        }
++        final int rows = (other + SWITCHES - 1) / SWITCHES;
++        return rows == 0 ? Math.max(0, top - gap) : top + rows * (box + gap) - gap;
 +    }
 +
-+    @Override
-+    protected int getColumnStart(int column) {
-+        return getPaddingStart() + column * (mCellWidth + mCellMarginHorizontal);
++    private static void put(View v, int x, int y, int width, int height, boolean layout) {
++        if (layout) v.layout(x, y, x + width, y + height);
++        else v.measure(exactly(width), exactly(height));
 +    }
 +
-+    @Override
-+    protected int getRowTop(int row) {
-+        return row * (mCellHeight + mCellMarginVertical);
++    private int dp(int value) {
++        return Math.round(value * getResources().getDisplayMetrics().density);
 +    }
 +}
 diff --git a/packages/SystemUI/src/com/android/systemui/qs/QuickQSPanel.java b/packages/SystemUI/src/com/android/systemui/qs/QuickQSPanel.java
-index affb7b91..84733652 100644
+index affb7b91..fb716e8e 100644
 --- a/packages/SystemUI/src/com/android/systemui/qs/QuickQSPanel.java
 +++ b/packages/SystemUI/src/com/android/systemui/qs/QuickQSPanel.java
 @@ -19,12 +19,9 @@ package com.android.systemui.qs;
@@ -7971,7 +8038,7 @@ index affb7b91..84733652 100644
  
  import java.util.ArrayList;
  import java.util.Collection;
-@@ -96,7 +95,13 @@ public class QuickQSPanel extends QSPanel {
+@@ -96,7 +95,14 @@ public class QuickQSPanel extends QSPanel {
  
      @Override
      protected TileLayout createRegularTileLayout() {
@@ -7982,11 +8049,12 @@ index affb7b91..84733652 100644
 +    @Override
 +    protected QSTileView createTileView(QSTile tile, boolean collapsedView) {
 +        final Context context = new ContextThemeWrapper(mContext, R.style.qs_theme);
-+        return new EinkTileView(context, tile.createTileView(context));
++        return new EinkTileView(context, tile.createTileView(context),
++                EinkTileLayout.isCommand(tile.getTileSpec()));
      }
  
      @Override
-@@ -267,153 +272,4 @@ public class QuickQSPanel extends QSPanel {
+@@ -267,153 +273,4 @@ public class QuickQSPanel extends QSPanel {
      protected QSEvent tileVisibleEvent() {
          return QSEvent.QQS_TILE_VISIBLE;
      }
@@ -8170,10 +8238,10 @@ index 694492a3..842980b1 100644
  
 diff --git a/packages/SystemUI/src/com/android/systemui/qs/tileimpl/EinkTileView.java b/packages/SystemUI/src/com/android/systemui/qs/tileimpl/EinkTileView.java
 new file mode 100644
-index 00000000..6d450ca0
+index 00000000..4496e50f
 --- /dev/null
 +++ b/packages/SystemUI/src/com/android/systemui/qs/tileimpl/EinkTileView.java
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,90 @@
 +/*
 + * Copyright (C) 2026 The Boox AOSP project
 + *
@@ -8207,36 +8275,45 @@ index 00000000..6d450ca0
 +import com.android.systemui.plugins.qs.QSIconView;
 +import com.android.systemui.plugins.qs.QSTile;
 +
-+/** A button with its name: black when on, white with a black border when off. No grays. */
++/**
++ * A command is an icon over its name; a switch is a framed button, black when on. No grays.
++ */
 +public class EinkTileView extends QSTileBaseView {
 +    private final GradientDrawable mBox = new GradientDrawable();
 +    private final TextView mLabel;
 +    private final int mStroke;
++    private final boolean mCommand;
 +
-+    public EinkTileView(Context context, QSIconView icon) {
++    public EinkTileView(Context context, QSIconView icon, boolean command) {
 +        super(context, icon, true);
++        mCommand = command;
 +        final float density = context.getResources().getDisplayMetrics().density;
 +        mStroke = Math.round(2 * density);
-+        setOrientation(HORIZONTAL);
-+        setGravity(Gravity.CENTER_VERTICAL);
-+        setPadding(Math.round(8 * density), 0, Math.round(16 * density), 0);
++        setOrientation(command ? VERTICAL : HORIZONTAL);
++        setGravity(command ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
++        if (!command) setPadding(Math.round(10 * density), 0, Math.round(12 * density), 0);
++        mBox.setCornerRadius(18 * density);
 +        getBgCircle().setVisibility(View.GONE);
 +        mLabel = new TextView(context);
-+        mLabel.setTextAppearance(R.style.TextAppearance_EinkTile);
-+        mLabel.setMaxLines(2);
++        mLabel.setTextAppearance(command ? R.style.TextAppearance_EinkCommand : R.style.TextAppearance_EinkTile);
++        mLabel.setMaxLines(command ? 1 : 2);
 +        mLabel.setEllipsize(TextUtils.TruncateAt.END);
-+        mLabel.setPadding(Math.round(6 * density), 0, 0, 0);
-+        addView(mLabel, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
++        if (command) {
++            addView(mLabel, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
++        } else {
++            mLabel.setPadding(Math.round(4 * density), 0, 0, 0);
++            addView(mLabel, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
++        }
 +        setBackground(mBox);
 +    }
 +
 +    @Override
 +    protected void handleStateChanged(QSTile.State state) {
 +        super.handleStateChanged(state);
-+        final boolean on = state.state == Tile.STATE_ACTIVE;
++        final boolean on = !mCommand && state.state == Tile.STATE_ACTIVE;
 +        final int ink = on ? Color.WHITE : Color.BLACK;
 +        mBox.setColor(on ? Color.BLACK : Color.WHITE);
-+        mBox.setStroke(state.state == Tile.STATE_UNAVAILABLE ? mStroke / 2 : mStroke, Color.BLACK);
++        mBox.setStroke(mCommand ? 0 : state.state == Tile.STATE_UNAVAILABLE ? mStroke / 2 : mStroke, Color.BLACK);
 +        if (!TextUtils.equals(mLabel.getText(), state.label)) mLabel.setText(state.label);
 +        mLabel.setTextColor(ink);
 +        if (mIcon.getIconView() instanceof ImageView) {
@@ -8320,7 +8397,7 @@ index e03db2c8..429e2762 100644
  
      /**
 diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/NotificationPanelViewController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/NotificationPanelViewController.java
-index 53cbf02e..7f389f11 100644
+index 53cbf02e..08b7aa49 100644
 --- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/NotificationPanelViewController.java
 +++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/NotificationPanelViewController.java
 @@ -50,6 +50,7 @@ import android.view.LayoutInflater;
@@ -8349,6 +8426,15 @@ index 53cbf02e..7f389f11 100644
          mQsExpansionEnabled = qsExpansionEnabled;
          if (mQs == null) return;
          mQs.setHeaderClickable(qsExpansionEnabled);
+@@ -1025,7 +1028,7 @@ public class NotificationPanelViewController extends PanelViewController {
+         }
+         if (isFullyCollapsed()) {
+             expand(true /* animate */);
+-        } else {
++        } else if (mQsExpansionEnabled) {
+             flingSettings(0 /* velocity */, FLING_EXPAND);
+         }
+     }
 @@ -1187,7 +1190,9 @@ public class NotificationPanelViewController extends PanelViewController {
  
      private void flingQsWithCurrentVelocity(float y, boolean isCancelMotionEvent) {
@@ -8369,6 +8455,14 @@ index 53cbf02e..7f389f11 100644
                  if (h >= getFalsingThreshold()) {
                      mQsTouchAboveFalsingThreshold = true;
                  }
+@@ -1677,6 +1682,7 @@ public class NotificationPanelViewController extends PanelViewController {
+ 
+     private void setQsExpansion(float height) {
+         height = Math.min(Math.max(height, mQsMinExpansionHeight), mQsMaxExpansionHeight);
++        if (!mQsExpansionEnabled) height = mQsMinExpansionHeight; // however it was asked for
+         mQsFullyExpanded = height == mQsMaxExpansionHeight && mQsMaxExpansionHeight != 0;
+         if (height > mQsMinExpansionHeight && !mQsExpanded && !mStackScrollerOverscrolling
+                 && !mDozing) {
 diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PanelViewController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PanelViewController.java
 index a4f9b06b..bc2915f9 100644
 --- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PanelViewController.java

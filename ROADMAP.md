@@ -92,7 +92,7 @@ A recorder for lessons, meetings and conversations that writes what it hears, in
 
 ## Test round
 
-Repeated on every image before it is called good. Last one: 27 December 2026, on the running build, connected by USB.
+Repeated on every image before it is called good. Last one: 27 December 2026, on a new image, connected by USB.
 
 | What | Result |
 |---|---|
@@ -101,7 +101,9 @@ Repeated on every image before it is called good. Last one: 27 December 2026, on
 | Light and warmth restored after a restart of the Android side, starting from wrong values | pass |
 | Every app with an icon opens; no crash, no "not responding" | pass, 12 of 12 |
 | Keyboard: letters, capitals, numbers, held accents, suggestions, emoji | pass |
-| Full image with all of the above | builds; not installed yet |
+| Full image with all of the above | installed; first start in 54 s, then two ordinary reboots |
+| Light and warmth after a cold start, touch, home | pass |
+| Apps, files, permissions and Wi-Fi brought over from the previous trial | pass |
 | Rotation, shade, quick settings | pass |
 | Each command of the shade | pass |
 | A PDF of Telegram: opened, underlined, closed | pass, its file is up to date 3 s later |
@@ -114,7 +116,6 @@ Repeated on every image before it is called good. Last one: 27 December 2026, on
 
 Still to do, they need the tablet in hand or a new image:
 
-- [ ] Full reboot: light, warmth and touch after a cold start
 - [ ] Sleep on battery for an hour, then touch, light and battery level
 - [ ] Speaker, headset and recording from an app
 - [ ] Pen: pressure, eraser, palm

@@ -1,0 +1,4 @@
+# Settings > E-ink
+set_prop(system_app, boox_epdc_prop)
+# Settings > Display > Font
+set_prop(system_app, boox_font_prop)

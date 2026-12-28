@@ -60,23 +60,119 @@ index 0954fe6..23f4182 100644
 +        AppCompatDelegate.MODE_NIGHT_NO,
      )
  }
+diff --git a/app/src/main/java/eu/kanade/presentation/browse/BrowseSourceScreen.kt b/app/src/main/java/eu/kanade/presentation/browse/BrowseSourceScreen.kt
+index 08d211e..152b412 100644
+--- a/app/src/main/java/eu/kanade/presentation/browse/BrowseSourceScreen.kt
++++ b/app/src/main/java/eu/kanade/presentation/browse/BrowseSourceScreen.kt
+@@ -2,19 +2,21 @@ package eu.kanade.presentation.browse
+ 
+ import androidx.compose.foundation.layout.PaddingValues
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.lazy.grid.GridCells
+ import androidx.compose.material3.SnackbarDuration
+ import androidx.compose.material3.SnackbarHostState
+ import androidx.compose.material3.SnackbarResult
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.paging.LoadState
+ import androidx.paging.compose.LazyPagingItems
+-import eu.kanade.presentation.browse.components.BrowseSourceComfortableGrid
+-import eu.kanade.presentation.browse.components.BrowseSourceCompactGrid
+ import eu.kanade.presentation.browse.components.BrowseSourceList
++import eu.kanade.presentation.browse.components.BrowseSourceSheet
+ import eu.kanade.presentation.components.AppBar
+ import eu.kanade.presentation.util.formattedMessage
+ import eu.kanade.tachiyomi.source.Source
+@@ -39,7 +41,8 @@ import tachiyomi.source.local.LocalSource
+ fun BrowseSourceContent(
+     source: Source?,
+     mangaList: LazyPagingItems<StateFlow<Manga>>,
+-    columns: GridCells,
++    columns: Int,
++    listing: String,
+     displayMode: LibraryDisplayMode,
+     snackbarHostState: SnackbarHostState,
+     contentPadding: PaddingValues,
+@@ -50,6 +53,7 @@ fun BrowseSourceContent(
+     onMangaLongClick: (Manga) -> Unit,
+ ) {
+     val context = LocalContext.current
++    var first by rememberSaveable(listing) { mutableIntStateOf(0) }
+ 
+     val errorState = mangaList.loadState.refresh.takeIf { it is LoadState.Error }
+         ?: mangaList.loadState.append.takeIf { it is LoadState.Error }
+@@ -117,15 +121,6 @@ fun BrowseSourceContent(
+     }
+ 
+     when (displayMode) {
+-        LibraryDisplayMode.ComfortableGrid -> {
+-            BrowseSourceComfortableGrid(
+-                mangaList = mangaList,
+-                columns = columns,
+-                contentPadding = contentPadding,
+-                onMangaClick = onMangaClick,
+-                onMangaLongClick = onMangaLongClick,
+-            )
+-        }
+         LibraryDisplayMode.List -> {
+             BrowseSourceList(
+                 mangaList = mangaList,
+@@ -134,15 +129,15 @@ fun BrowseSourceContent(
+                 onMangaLongClick = onMangaLongClick,
+             )
+         }
+-        LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
+-            BrowseSourceCompactGrid(
+-                mangaList = mangaList,
+-                columns = columns,
+-                contentPadding = contentPadding,
+-                onMangaClick = onMangaClick,
+-                onMangaLongClick = onMangaLongClick,
+-            )
+-        }
++        else -> BrowseSourceSheet(
++            mangaList = mangaList,
++            columns = columns,
++            first = first,
++            onFirst = { first = it },
++            contentPadding = contentPadding,
++            onMangaClick = onMangaClick,
++            onMangaLongClick = onMangaLongClick,
++        )
+     }
+ }
+ 
 diff --git a/app/src/main/java/eu/kanade/presentation/browse/ExtensionDetailsScreen.kt b/app/src/main/java/eu/kanade/presentation/browse/ExtensionDetailsScreen.kt
-index 9933610..8425d51 100644
+index 9933610..2f823d3 100644
 --- a/app/src/main/java/eu/kanade/presentation/browse/ExtensionDetailsScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/browse/ExtensionDetailsScreen.kt
-@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
+@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.height
  import androidx.compose.foundation.layout.padding
  import androidx.compose.foundation.layout.size
  import androidx.compose.foundation.lazy.items
 -import androidx.compose.material3.AlertDialog
- import androidx.compose.material3.Button
+-import androidx.compose.material3.Button
  import androidx.compose.material3.HorizontalDivider
  import androidx.compose.material3.Icon
-@@ -62,6 +61,7 @@ import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.Switch
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
+@@ -62,6 +59,9 @@ import tachiyomi.presentation.core.components.ScrollbarLazyColumn
  import tachiyomi.presentation.core.components.material.Scaffold
  import tachiyomi.presentation.core.components.material.padding
  import tachiyomi.presentation.core.i18n.stringResource
 +import tachiyomi.presentation.core.ink.AlertDialog
++import tachiyomi.presentation.core.ink.Button
++import tachiyomi.presentation.core.ink.OutlinedButton
  
  @Composable
  fun ExtensionDetailsScreen(
@@ -101,7 +197,7 @@ index 7f7e18b..b8e767d 100644
  @Composable
  fun ExtensionFilterScreen(
 diff --git a/app/src/main/java/eu/kanade/presentation/browse/ExtensionsScreen.kt b/app/src/main/java/eu/kanade/presentation/browse/ExtensionsScreen.kt
-index d5d7960..a3186f1 100644
+index d5d7960..2d82e9e 100644
 --- a/app/src/main/java/eu/kanade/presentation/browse/ExtensionsScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/browse/ExtensionsScreen.kt
 @@ -2,7 +2,6 @@ package eu.kanade.presentation.browse
@@ -112,16 +208,17 @@ index d5d7960..a3186f1 100644
  import androidx.compose.foundation.layout.Arrangement
  import androidx.compose.foundation.layout.Box
  import androidx.compose.foundation.layout.Column
-@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.RowScope
+@@ -13,9 +12,6 @@ import androidx.compose.foundation.layout.RowScope
  import androidx.compose.foundation.layout.padding
  import androidx.compose.foundation.layout.size
  import androidx.compose.foundation.lazy.items
 -import androidx.compose.foundation.shape.CircleShape
 -import androidx.compose.material3.AlertDialog
- import androidx.compose.material3.Button
+-import androidx.compose.material3.Button
  import androidx.compose.material3.CircularProgressIndicator
  import androidx.compose.material3.Icon
-@@ -30,7 +27,6 @@ import androidx.compose.runtime.remember
+ import androidx.compose.material3.IconButton
+@@ -30,7 +26,6 @@ import androidx.compose.runtime.remember
  import androidx.compose.runtime.setValue
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
@@ -129,16 +226,26 @@ index d5d7960..a3186f1 100644
  import androidx.compose.ui.platform.LocalContext
  import androidx.compose.ui.text.font.FontFamily
  import androidx.compose.ui.text.style.TextOverflow
-@@ -72,6 +68,7 @@ import tachiyomi.presentation.core.screens.EmptyScreen
+@@ -68,6 +63,8 @@ import tachiyomi.presentation.core.components.material.PullRefresh
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.components.material.topSmallPaddingValues
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.AlertDialog
++import tachiyomi.presentation.core.ink.Button
+ import tachiyomi.presentation.core.screens.EmptyScreen
  import tachiyomi.presentation.core.screens.EmptyScreenAction
  import tachiyomi.presentation.core.screens.LoadingScreen
- import tachiyomi.presentation.core.theme.header
-+import tachiyomi.presentation.core.ink.AlertDialog
- import tachiyomi.presentation.core.util.plus
+@@ -345,7 +342,7 @@ private fun ExtensionItemContent(
+             text = extension.name,
+             maxLines = 1,
+             overflow = TextOverflow.Ellipsis,
+-            style = MaterialTheme.typography.bodyMedium,
++            style = MaterialTheme.typography.titleMedium,
+         )
  
- @Composable
+         if (store != null) {
 diff --git a/app/src/main/java/eu/kanade/presentation/browse/GlobalSearchScreen.kt b/app/src/main/java/eu/kanade/presentation/browse/GlobalSearchScreen.kt
-index 1f9e2d4..6024ce1 100644
+index 1f9e2d4..decc0dc 100644
 --- a/app/src/main/java/eu/kanade/presentation/browse/GlobalSearchScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/browse/GlobalSearchScreen.kt
 @@ -1,7 +1,6 @@
@@ -157,29 +264,239 @@ index 1f9e2d4..6024ce1 100644
  
  @Composable
  fun GlobalSearchScreen(
+@@ -40,7 +40,7 @@ fun GlobalSearchScreen(
+                 navigateUp = navigateUp,
+                 onChangeSearchQuery = onChangeSearchQuery,
+                 onSearch = onSearch,
+-                hideSourceFilter = false,
++                hideSourceFilter = !state.hasPinned,
+                 sourceFilter = state.sourceFilter,
+                 onChangeSearchFilter = onChangeSearchFilter,
+                 onlyShowHasResults = state.onlyShowHasResults,
+@@ -93,6 +93,7 @@ internal fun GlobalSearchContent(
+                                 getManga = getManga,
+                                 onClick = onClickItem,
+                                 onLongClick = onLongClickItem,
++                                rows = if (items.size <= 2) 2 else 1,
+                             )
+                         }
+                         is SearchItemResult.Error -> {
 diff --git a/app/src/main/java/eu/kanade/presentation/browse/SourcesScreen.kt b/app/src/main/java/eu/kanade/presentation/browse/SourcesScreen.kt
-index 3d59c49..46d1002 100644
+index 3d59c49..a88f47b 100644
 --- a/app/src/main/java/eu/kanade/presentation/browse/SourcesScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/browse/SourcesScreen.kt
-@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
+@@ -1,28 +1,33 @@
+ package eu.kanade.presentation.browse
+ 
++import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
  import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
  import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
  import androidx.compose.foundation.lazy.items
 -import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.Icon
  import androidx.compose.material3.IconButton
- import androidx.compose.material3.LocalTextStyle
-@@ -35,8 +34,9 @@ import tachiyomi.presentation.core.i18n.stringResource
+-import androidx.compose.material3.LocalTextStyle
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+-import androidx.compose.material3.TextButton
+ import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.unit.dp
+ import eu.kanade.presentation.browse.components.BaseSourceItem
++import eu.kanade.tachiyomi.R
+ import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
+ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
+ import eu.kanade.tachiyomi.util.system.LocaleHelper
+ import mihon.icons.materialsymbols.MaterialSymbols
+ import mihon.icons.materialsymbols.rounded.Keep
++import mihon.icons.materialsymbols.rounded.Search
+ import mihon.icons.materialsymbols.roundedfilled.Keep
+ import tachiyomi.domain.source.model.Pin
+ import tachiyomi.domain.source.model.Source
+@@ -30,13 +35,17 @@ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+ import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
+ import tachiyomi.presentation.core.components.material.padding
+-import tachiyomi.presentation.core.components.material.topSmallPaddingValues
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.AlertDialog
++import tachiyomi.presentation.core.ink.InkLine
++import tachiyomi.presentation.core.ink.InkType
++import tachiyomi.presentation.core.ink.InkWord
++import tachiyomi.presentation.core.ink.inkTouch
  import tachiyomi.presentation.core.screens.EmptyScreen
  import tachiyomi.presentation.core.screens.LoadingScreen
  import tachiyomi.presentation.core.theme.header
 -import tachiyomi.presentation.core.util.plus
  import tachiyomi.source.local.isLocal
-+import tachiyomi.presentation.core.ink.AlertDialog
-+import tachiyomi.presentation.core.util.plus
++import androidx.compose.ui.res.stringResource as androidString
  
  @Composable
  fun SourcesScreen(
+@@ -45,6 +54,7 @@ fun SourcesScreen(
+     onClickItem: (Source, Listing) -> Unit,
+     onClickPin: (Source) -> Unit,
+     onLongClickItem: (Source) -> Unit,
++    onSearch: () -> Unit,
+ ) {
+     when {
+         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+@@ -53,9 +63,15 @@ fun SourcesScreen(
+             modifier = Modifier.padding(contentPadding),
+         )
+         else -> {
++            // Under a language there is no need to repeat it
++            val mixed = state.items.any {
++                it is SourceUiModel.Header &&
++                    (it.language == SourcesViewModel.PINNED_KEY || it.language == SourcesViewModel.LAST_USED_KEY)
++            }
+             ScrollbarLazyColumn(
+-                contentPadding = contentPadding + topSmallPaddingValues,
++                contentPadding = contentPadding,
+             ) {
++                item(key = "search", contentType = "search") { SearchRow(onSearch) }
+                 items(
+                     items = state.items,
+                     contentType = {
+@@ -81,6 +97,7 @@ fun SourcesScreen(
+                         is SourceUiModel.Item -> SourceItem(
+                             modifier = Modifier.animateItem(),
+                             source = model.source,
++                            showLanguage = mixed,
+                             onClickItem = onClickItem,
+                             onLongClickItem = onLongClickItem,
+                             onClickPin = onClickPin,
+@@ -92,23 +109,39 @@ fun SourcesScreen(
+     }
+ }
+ 
++/** Whoever comes here mostly looks for one title: it is the first thing, and as large as that. */
++@Composable
++private fun SearchRow(onSearch: () -> Unit) {
++    Row(
++        Modifier.fillMaxWidth().padding(24.dp).height(84.dp).border(2.3.dp, Color.Black).inkTouch(onClick = onSearch)
++            .padding(horizontal = 22.dp),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Icon(MaterialSymbols.Rounded.Search, null, Modifier.size(34.dp))
++        Text(androidString(R.string.find_title), Modifier.padding(start = 18.dp), style = InkType.display(32))
++    }
++}
++
+ @Composable
+ private fun SourceHeader(
+     language: String,
+     modifier: Modifier = Modifier,
+ ) {
+     val context = LocalContext.current
+-    Text(
+-        text = LocaleHelper.getSourceDisplayName(language, context),
+-        modifier = modifier
+-            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+-        style = MaterialTheme.typography.header,
+-    )
++    Column(modifier) {
++        Text(
++            text = LocaleHelper.getSourceDisplayName(language, context),
++            modifier = Modifier.padding(start = 24.dp, top = 22.dp, bottom = 8.dp),
++            style = InkType.body(21, 500),
++        )
++        InkLine()
++    }
+ }
+ 
+ @Composable
+ private fun SourceItem(
+     source: Source,
++    showLanguage: Boolean,
+     onClickItem: (Source, Listing) -> Unit,
+     onLongClickItem: (Source) -> Unit,
+     onClickPin: (Source) -> Unit,
+@@ -117,17 +150,13 @@ private fun SourceItem(
+     BaseSourceItem(
+         modifier = modifier,
+         source = source,
++        showLanguageInContent = showLanguage,
+         onClickItem = { onClickItem(source, Listing.Popular) },
+         onLongClickItem = { onLongClickItem(source) },
+         action = {
+             if (source.supportsLatest) {
+-                TextButton(onClick = { onClickItem(source, Listing.Latest) }) {
+-                    Text(
+-                        text = stringResource(MR.strings.latest),
+-                        style = LocalTextStyle.current.copy(
+-                            color = MaterialTheme.colorScheme.primary,
+-                        ),
+-                    )
++                InkWord(stringResource(MR.strings.latest), Modifier.height(72.dp), size = 30) {
++                    onClickItem(source, Listing.Latest)
+                 }
+             }
+             SourcePinButton(
+diff --git a/app/src/main/java/eu/kanade/presentation/browse/components/BaseBrowseItem.kt b/app/src/main/java/eu/kanade/presentation/browse/components/BaseBrowseItem.kt
+index 5748bab..bff6ee7 100644
+--- a/app/src/main/java/eu/kanade/presentation/browse/components/BaseBrowseItem.kt
++++ b/app/src/main/java/eu/kanade/presentation/browse/components/BaseBrowseItem.kt
+@@ -4,10 +4,10 @@ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.RowScope
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
+ import tachiyomi.presentation.core.components.material.padding
+ 
+ @Composable
+@@ -25,7 +25,7 @@ fun BaseBrowseItem(
+                 onClick = onClickItem,
+                 onLongClick = onLongClickItem,
+             )
+-            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
++            .padding(horizontal = 24.dp, vertical = 10.dp),
+         verticalAlignment = Alignment.CenterVertically,
+     ) {
+         icon()
+diff --git a/app/src/main/java/eu/kanade/presentation/browse/components/BaseSourceItem.kt b/app/src/main/java/eu/kanade/presentation/browse/components/BaseSourceItem.kt
+index aa31133..159af70 100644
+--- a/app/src/main/java/eu/kanade/presentation/browse/components/BaseSourceItem.kt
++++ b/app/src/main/java/eu/kanade/presentation/browse/components/BaseSourceItem.kt
+@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
+ import eu.kanade.tachiyomi.util.system.LocaleHelper
+ import tachiyomi.domain.source.model.Source
+ import tachiyomi.presentation.core.components.material.padding
++import tachiyomi.presentation.core.ink.InkType
+ import tachiyomi.presentation.core.util.secondaryItemAlpha
+ 
+ @Composable
+@@ -41,7 +42,7 @@ fun BaseSourceItem(
+ }
+ 
+ private val defaultIcon: @Composable RowScope.(Source) -> Unit = { source ->
+-    SourceIcon(source = source, modifier = Modifier.size(48.dp))
++    SourceIcon(source = source, modifier = Modifier.size(56.dp))
+ }
+ 
+ private val defaultContent: @Composable RowScope.(Source, String?) -> Unit = { source, sourceLangString ->
+@@ -54,7 +55,7 @@ private val defaultContent: @Composable RowScope.(Source, String?) -> Unit = { s
+             text = source.name,
+             maxLines = 1,
+             overflow = TextOverflow.Ellipsis,
+-            style = MaterialTheme.typography.bodyMedium,
++            style = InkType.display(32),
+         )
+         if (sourceLangString != null) {
+             Text(
 diff --git a/app/src/main/java/eu/kanade/presentation/browse/components/BrowseSourceDialogs.kt b/app/src/main/java/eu/kanade/presentation/browse/components/BrowseSourceDialogs.kt
 index 64955de..e6a33ae 100644
 --- a/app/src/main/java/eu/kanade/presentation/browse/components/BrowseSourceDialogs.kt
@@ -218,11 +535,340 @@ index 63be2a5..0a71846 100644
  import tachiyomi.presentation.core.util.plus
  
  @Composable
+diff --git a/app/src/main/java/eu/kanade/presentation/browse/components/BrowseSourceSheet.kt b/app/src/main/java/eu/kanade/presentation/browse/components/BrowseSourceSheet.kt
+new file mode 100644
+index 0000000..9b96ffb
+--- /dev/null
++++ b/app/src/main/java/eu/kanade/presentation/browse/components/BrowseSourceSheet.kt
+@@ -0,0 +1,113 @@
++package eu.kanade.presentation.browse.components
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.paging.LoadState
++import androidx.paging.compose.LazyPagingItems
++import eu.kanade.presentation.library.components.MangaComfortableGridItem
++import eu.kanade.tachiyomi.R
++import kotlinx.coroutines.flow.StateFlow
++import tachiyomi.domain.manga.model.Manga
++import tachiyomi.domain.manga.model.asMangaCover
++import tachiyomi.presentation.core.ink.InkTurn
++import tachiyomi.presentation.core.ink.InkType
++import tachiyomi.presentation.core.ink.inkStroke
++
++private val Gap = 14.dp
++private val Edge = 18.dp
++
++// Two lines of title and the room above them
++private val TitleHeight = 70.dp
++
++/**
++ * The covers of a source on whole pages: no row is cut, one stroke is one redraw.
++ *
++ * @param columns as chosen in the settings, or 0 for as many as the page takes.
++ * @param first the first title on the page. The caller keeps it, as the list may be empty for a moment.
++ */
++@Composable
++fun BrowseSourceSheet(
++    mangaList: LazyPagingItems<StateFlow<Manga>>,
++    columns: Int,
++    first: Int,
++    onFirst: (Int) -> Unit,
++    contentPadding: PaddingValues,
++    onMangaClick: (Manga) -> Unit,
++    onMangaLongClick: (Manga) -> Unit,
++) {
++    BoxWithConstraints(Modifier.fillMaxSize().padding(contentPadding)) {
++        val across = if (columns > 0) columns else ((maxWidth - Edge * 2 + Gap) / (206.dp + Gap)).toInt().coerceAtLeast(2)
++        val cover = (maxWidth - Edge * 2 - Gap * (across - 1)) / across
++        val rows = ((maxHeight - 98.dp - Edge * 2 + Gap) / (cover * 1.5f + TitleHeight + Gap)).toInt().coerceAtLeast(1)
++        val size = across * rows
++        val page = first / size
++        val count = mangaList.itemCount
++        val more = !mangaList.loadState.append.endOfPaginationReached
++        val turn = { forward: Boolean ->
++            if (forward && ((page + 1) * size < count || (more && page * size < count))) onFirst((page + 1) * size)
++            if (!forward && page > 0) onFirst((page - 1) * size)
++        }
++        // Whoever asks for a title makes the ones after it load: the next page is ready before it is turned to
++        if (count > 0) mangaList[(page * size + size * 2 - 1).coerceAtMost(count - 1)]
++
++        Column(Modifier.fillMaxSize()) {
++            Column(
++                Modifier.weight(1f).fillMaxWidth().inkStroke(turn).padding(Edge),
++                verticalArrangement = Arrangement.spacedBy(Gap),
++            ) {
++                if (page * size >= count) {
++                    Box(Modifier.fillMaxSize(), Alignment.Center) {
++                        val done = mangaList.loadState.append !is LoadState.Loading && !more
++                        Text(stringResource(if (done) R.string.sheet_no_next else R.string.sheet_loading), style = InkType.display(34))
++                    }
++                }
++                for (row in 0..<rows) {
++                    if (page * size + row * across >= count) break
++                    Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
++                        for (i in 0..<across) {
++                            val index = (page * size + row * across + i)
++                            Box(Modifier.weight(1f)) {
++                                if (index < count) {
++                                    mangaList[index]?.let { Cover(it, onMangaClick, onMangaLongClick) }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            InkTurn(
++                where = stringResource(R.string.catalog_page, page + 1),
++                back = page > 0,
++                forward = (page + 1) * size < count || more,
++                onTurn = turn,
++            )
++        }
++    }
++}
++
++@Composable
++private fun Cover(flow: StateFlow<Manga>, onClick: (Manga) -> Unit, onLongClick: (Manga) -> Unit) {
++    val manga by flow.collectAsState()
++    MangaComfortableGridItem(
++        title = manga.title,
++        coverData = manga.asMangaCover(),
++        coverBadgeStart = { InLibraryBadge(enabled = manga.favorite) },
++        onClick = { onClick(manga) },
++        onLongClick = { onLongClick(manga) },
++    )
++}
+diff --git a/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchCardRow.kt b/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchCardRow.kt
+index 456269b..4d7f279 100644
+--- a/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchCardRow.kt
++++ b/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchCardRow.kt
+@@ -2,19 +2,20 @@ package eu.kanade.presentation.browse.components
+ 
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+-import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.width
+-import androidx.compose.foundation.lazy.LazyRow
+-import androidx.compose.foundation.lazy.items
+-import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.State
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+-import eu.kanade.presentation.library.components.CommonMangaItemDefaults
+ import eu.kanade.presentation.library.components.MangaComfortableGridItem
+ import tachiyomi.domain.manga.model.Manga
+ import tachiyomi.domain.manga.model.MangaCover
+@@ -29,25 +30,35 @@ fun GlobalSearchCardRow(
+     getManga: @Composable (Manga) -> State<Manga>,
+     onClick: (Manga) -> Unit,
+     onLongClick: (Manga) -> Unit,
++    rows: Int = 1,
+ ) {
+     if (titles.isEmpty()) {
+         EmptyResultItem()
+         return
+     }
+ 
+-    LazyRow(
+-        contentPadding = PaddingValues(MaterialTheme.padding.small),
+-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+-    ) {
+-        items(titles) {
+-            val title by getManga(it)
+-            MangaItem(
+-                title = title.title,
+-                cover = title.asMangaCover(),
+-                isFavorite = title.favorite,
+-                onClick = { onClick(title) },
+-                onLongClick = { onLongClick(title) },
+-            )
++    // Only what the width takes: for the others there is the page of the source
++    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 18.dp)) {
++        val across = ((maxWidth + 14.dp) / 182.dp).toInt().coerceAtLeast(2)
++        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
++            titles.take(across * rows).chunked(across).forEach { line ->
++                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
++                    line.forEach {
++                        key(it.id) {
++                            val title by getManga(it)
++                            MangaItem(
++                                title = title.title,
++                                cover = title.asMangaCover(),
++                                isFavorite = title.favorite,
++                                onClick = { onClick(title) },
++                                onLongClick = { onLongClick(title) },
++                                modifier = Modifier.weight(1f),
++                            )
++                        }
++                    }
++                    repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
++                }
++            }
+         }
+     }
+ }
+@@ -59,16 +70,15 @@ private fun MangaItem(
+     isFavorite: Boolean,
+     onClick: () -> Unit,
+     onLongClick: () -> Unit,
++    modifier: Modifier = Modifier,
+ ) {
+-    Box(modifier = Modifier.width(96.dp)) {
++    Box(modifier) {
+         MangaComfortableGridItem(
+             title = title,
+-            titleMaxLines = 3,
+             coverData = cover,
+             coverBadgeStart = {
+                 InLibraryBadge(enabled = isFavorite)
+             },
+-            coverAlpha = if (isFavorite) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
+             onClick = onClick,
+             onLongClick = onLongClick,
+         )
+@@ -81,8 +91,8 @@ private fun EmptyResultItem() {
+         text = stringResource(MR.strings.no_results_found),
+         modifier = Modifier
+             .padding(
+-                horizontal = MaterialTheme.padding.medium,
+-                vertical = MaterialTheme.padding.small,
++                start = 24.dp,
++                bottom = 24.dp,
+             ),
+     )
+ }
+diff --git a/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchResultItems.kt b/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchResultItems.kt
+index debe0b5..4ef395d 100644
+--- a/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchResultItems.kt
++++ b/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchResultItems.kt
+@@ -20,12 +20,17 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.dp
++import eu.kanade.tachiyomi.R
+ import mihon.icons.materialsymbols.MaterialSymbols
+ import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+ import mihon.icons.materialsymbols.roundedfilled.Error
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.InkLine
++import tachiyomi.presentation.core.ink.InkType
++import tachiyomi.presentation.core.ink.inkTouch
++import androidx.compose.ui.res.stringResource as androidString
+ 
+ @Composable
+ fun GlobalSearchResultItem(
+@@ -37,28 +42,19 @@ fun GlobalSearchResultItem(
+ ) {
+     Column(modifier = modifier) {
+         Row(
+-            modifier = Modifier
+-                .padding(
+-                    start = MaterialTheme.padding.medium,
+-                    end = MaterialTheme.padding.extraSmall,
+-                )
+-                .fillMaxWidth()
+-                .clickable(onClick = onClick),
+-            horizontalArrangement = Arrangement.SpaceBetween,
++            Modifier.fillMaxWidth().height(76.dp).inkTouch(onClick = onClick),
+             verticalAlignment = Alignment.CenterVertically,
+         ) {
+-            Column {
+-                Text(
+-                    text = title,
+-                    style = MaterialTheme.typography.titleMedium,
+-                )
+-                Text(text = subtitle)
+-            }
+-            IconButton(onClick = onClick) {
+-                Icon(imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward, contentDescription = null)
+-            }
++            Text(title, Modifier.padding(start = 24.dp), style = InkType.display(34, 800), maxLines = 1)
++            Text(subtitle, Modifier.weight(1f).padding(start = 14.dp, top = 8.dp), style = InkType.body(19), maxLines = 1)
++            Text(
++                androidString(R.string.catalog_all),
++                Modifier.padding(horizontal = 24.dp),
++                style = InkType.display(30),
++            )
+         }
+         content()
++        InkLine()
+     }
+ }
+ 
 diff --git a/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt b/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt
-index 19ea6d8..96cd36c 100644
+index 19ea6d8..9831b7b 100644
 --- a/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt
 +++ b/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt
-@@ -60,6 +60,7 @@ fun GlobalSearchToolbar(
+@@ -1,37 +1,23 @@
+ package eu.kanade.presentation.browse.components
+ 
+ import androidx.compose.foundation.background
+-import androidx.compose.foundation.horizontalScroll
+-import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxWidth
+-import androidx.compose.foundation.layout.height
+-import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.material3.FilterChip
+-import androidx.compose.material3.FilterChipDefaults
+-import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
+ import androidx.compose.material3.LinearProgressIndicator
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.Text
+ import androidx.compose.material3.TopAppBarScrollBehavior
+-import androidx.compose.material3.VerticalDivider
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import eu.kanade.presentation.components.SearchToolbar
+ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
+-import mihon.icons.materialsymbols.MaterialSymbols
+-import mihon.icons.materialsymbols.rounded.DoneAll
+-import mihon.icons.materialsymbols.rounded.FilterList
+-import mihon.icons.materialsymbols.rounded.Keep
+ import tachiyomi.i18n.MR
+-import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.InkStrip
++import tachiyomi.presentation.core.ink.InkWord
+ 
+ @Composable
+ fun GlobalSearchToolbar(
+@@ -60,6 +46,7 @@ fun GlobalSearchToolbar(
              )
              if (progress in 1..<total) {
                  LinearProgressIndicator(
@@ -230,6 +876,82 @@ index 19ea6d8..96cd36c 100644
                      progress = { progress / total.toFloat() },
                      modifier = Modifier
                          .align(Alignment.BottomStart)
+@@ -68,66 +55,17 @@ fun GlobalSearchToolbar(
+             }
+         }
+ 
+-        Row(
+-            modifier = Modifier
+-                .horizontalScroll(rememberScrollState())
+-                .padding(horizontal = MaterialTheme.padding.small),
+-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+-            verticalAlignment = Alignment.CenterVertically,
+-        ) {
+-            // TODO: make this UX better; it only applies when triggering a new search
++        InkStrip {
+             if (!hideSourceFilter) {
+-                FilterChip(
+-                    selected = sourceFilter == SourceFilter.PinnedOnly,
+-                    onClick = { onChangeSearchFilter(SourceFilter.PinnedOnly) },
+-                    leadingIcon = {
+-                        Icon(
+-                            imageVector = MaterialSymbols.Rounded.Keep,
+-                            contentDescription = null,
+-                            modifier = Modifier
+-                                .size(FilterChipDefaults.IconSize),
+-                        )
+-                    },
+-                    label = {
+-                        Text(text = stringResource(MR.strings.pinned_sources))
+-                    },
+-                )
+-                FilterChip(
+-                    selected = sourceFilter == SourceFilter.All,
+-                    onClick = { onChangeSearchFilter(SourceFilter.All) },
+-                    leadingIcon = {
+-                        Icon(
+-                            imageVector = MaterialSymbols.Rounded.DoneAll,
+-                            contentDescription = null,
+-                            modifier = Modifier
+-                                .size(FilterChipDefaults.IconSize),
+-                        )
+-                    },
+-                    label = {
+-                        Text(text = stringResource(MR.strings.all))
+-                    },
+-                )
+-
+-                VerticalDivider(modifier = Modifier.height(FilterChipDefaults.Height))
++                InkWord(stringResource(MR.strings.all), black = sourceFilter == SourceFilter.All, size = 28) {
++                    onChangeSearchFilter(SourceFilter.All)
++                }
++                InkWord(stringResource(MR.strings.pinned_sources), black = sourceFilter == SourceFilter.PinnedOnly, size = 28) {
++                    onChangeSearchFilter(SourceFilter.PinnedOnly)
++                }
++                Spacer(Modifier.weight(1f))
+             }
+-
+-            FilterChip(
+-                selected = onlyShowHasResults,
+-                onClick = { onToggleResults() },
+-                leadingIcon = {
+-                    Icon(
+-                        imageVector = MaterialSymbols.Rounded.FilterList,
+-                        contentDescription = null,
+-                        modifier = Modifier
+-                            .size(FilterChipDefaults.IconSize),
+-                    )
+-                },
+-                label = {
+-                    Text(text = stringResource(MR.strings.has_results))
+-                },
+-            )
++            InkWord(stringResource(MR.strings.has_results), black = onlyShowHasResults, size = 28, onClick = onToggleResults)
+         }
+-
+-        HorizontalDivider()
+     }
+ }
 diff --git a/app/src/main/java/eu/kanade/presentation/category/components/CategoryDialogs.kt b/app/src/main/java/eu/kanade/presentation/category/components/CategoryDialogs.kt
 index 96430f8..2c95016 100644
 --- a/app/src/main/java/eu/kanade/presentation/category/components/CategoryDialogs.kt
@@ -319,6 +1041,60 @@ index 3ca7357..10018ea 100644
          offset = offset,
          scrollState = scrollState,
          properties = properties,
+diff --git a/app/src/main/java/eu/kanade/presentation/components/TabbedScreen.kt b/app/src/main/java/eu/kanade/presentation/components/TabbedScreen.kt
+index b8506df..2b48f91 100644
+--- a/app/src/main/java/eu/kanade/presentation/components/TabbedScreen.kt
++++ b/app/src/main/java/eu/kanade/presentation/components/TabbedScreen.kt
+@@ -9,23 +9,20 @@ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.pager.HorizontalPager
+ import androidx.compose.foundation.pager.PagerState
+ import androidx.compose.foundation.pager.rememberPagerState
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.PrimaryTabRow
+ import androidx.compose.material3.SnackbarHost
+ import androidx.compose.material3.SnackbarHostState
+-import androidx.compose.material3.Tab
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalLayoutDirection
+-import androidx.compose.ui.zIndex
+ import dev.icerock.moko.resources.StringResource
+ import kotlinx.coroutines.launch
+ import tachiyomi.presentation.core.components.material.Scaffold
+-import tachiyomi.presentation.core.components.material.TabText
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.InkStrip
++import tachiyomi.presentation.core.ink.InkWord
+ 
+ @Composable
+ fun TabbedScreen(
+@@ -60,16 +57,14 @@ fun TabbedScreen(
+                 end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
+             ),
+         ) {
+-            PrimaryTabRow(
+-                selectedTabIndex = state.currentPage,
+-                modifier = Modifier.zIndex(1f),
+-            ) {
++            InkStrip {
+                 tabs.forEachIndexed { index, tab ->
+-                    Tab(
+-                        selected = state.currentPage == index,
+-                        onClick = { scope.launch { state.animateScrollToPage(index) } },
+-                        text = { TabText(text = stringResource(tab.titleRes), badgeCount = tab.badgeNumber) },
+-                        unselectedContentColor = MaterialTheme.colorScheme.onSurface,
++                    InkWord(
++                        word = stringResource(tab.titleRes),
++                        black = state.currentPage == index,
++                        size = 28,
++                        count = tab.badgeNumber,
++                        onClick = { scope.launch { state.scrollToPage(index) } },
+                     )
+                 }
+             }
 diff --git a/app/src/main/java/eu/kanade/presentation/download/DownloadQueueList.kt b/app/src/main/java/eu/kanade/presentation/download/DownloadQueueList.kt
 index 7e1c1ab..0258961 100644
 --- a/app/src/main/java/eu/kanade/presentation/download/DownloadQueueList.kt
@@ -372,10 +1148,32 @@ index da6faa4..1b76cc6 100644
  @Composable
  fun DeleteLibraryMangaDialog(
 diff --git a/app/src/main/java/eu/kanade/presentation/library/components/CommonMangaItem.kt b/app/src/main/java/eu/kanade/presentation/library/components/CommonMangaItem.kt
-index 0ec67f5..6d376f1 100644
+index 0ec67f5..923066d 100644
 --- a/app/src/main/java/eu/kanade/presentation/library/components/CommonMangaItem.kt
 +++ b/app/src/main/java/eu/kanade/presentation/library/components/CommonMangaItem.kt
-@@ -35,19 +35,20 @@ import androidx.compose.ui.text.TextStyle
+@@ -1,6 +1,7 @@
+ package eu.kanade.presentation.library.components
+ 
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.border
+ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.BoxScope
+@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.FilledIconButton
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.IconButtonDefaults
+@@ -30,27 +30,28 @@ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.draw.drawBehind
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.graphics.Shadow
+ import androidx.compose.ui.text.TextStyle
  import androidx.compose.ui.text.style.TextOverflow
  import androidx.compose.ui.unit.Dp
  import androidx.compose.ui.unit.dp
@@ -389,7 +1187,6 @@ index 0ec67f5..6d376f1 100644
 +import tachiyomi.presentation.core.ink.InkType
  import tachiyomi.presentation.core.util.selectedBackground
  import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
-+import androidx.compose.foundation.border
  
  object CommonMangaItemDefaults {
 -    val GridHorizontalSpacer = 4.dp
@@ -398,7 +1195,20 @@ index 0ec67f5..6d376f1 100644
 +    val GridVerticalSpacer = 12.dp
  
      @Suppress("ConstPropertyName")
-     const val BrowseFavoriteCoverAlpha = 0.34f
+-    const val BrowseFavoriteCoverAlpha = 0.34f
++    const val BrowseFavoriteCoverAlpha = 1f
+ }
+ 
+ private val ContinueReadingButtonSizeSmall = 28.dp
+@@ -127,7 +128,7 @@ private fun BoxScope.CoverTextOverlay(
+ ) {
+     Box(
+         modifier = Modifier
+-            .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
++            .clip(RectangleShape)
+             .background(
+                 Brush.verticalGradient(
+                     0f to Color.Transparent,
 @@ -175,12 +176,13 @@ private fun BoxScope.CoverTextOverlay(
   */
  @Composable
@@ -794,6 +1604,65 @@ index 0000000..da9adab
 +    val number = if (chapterNumber % 1 == 0.0) chapterNumber.toLong().toString() else chapterNumber.toString()
 +    return "$title $number" to name.replace(leadingNumber, "")
 +}
+diff --git a/app/src/main/java/eu/kanade/presentation/library/components/LibraryTabs.kt b/app/src/main/java/eu/kanade/presentation/library/components/LibraryTabs.kt
+index 395fd02..00b010c 100644
+--- a/app/src/main/java/eu/kanade/presentation/library/components/LibraryTabs.kt
++++ b/app/src/main/java/eu/kanade/presentation/library/components/LibraryTabs.kt
+@@ -1,14 +1,15 @@
+ package eu.kanade.presentation.library.components
+ 
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.pager.PagerState
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.PrimaryScrollableTabRow
+-import androidx.compose.material3.Tab
++import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.runtime.Composable
+-import androidx.compose.ui.unit.dp
++import androidx.compose.ui.Modifier
+ import eu.kanade.presentation.category.visualName
+ import tachiyomi.domain.category.model.Category
+-import tachiyomi.presentation.core.components.material.TabText
++import tachiyomi.presentation.core.ink.InkStrip
++import tachiyomi.presentation.core.ink.InkWord
+ 
+ @Composable
+ internal fun LibraryTabs(
+@@ -18,22 +19,17 @@ internal fun LibraryTabs(
+     onTabItemClick: (Int) -> Unit,
+ ) {
+     val currentPageIndex = pagerState.currentPage.coerceAtMost(categories.lastIndex)
+-    PrimaryScrollableTabRow(
+-        selectedTabIndex = currentPageIndex,
+-        edgePadding = 0.dp,
+-    ) {
+-        categories.forEachIndexed { index, category ->
+-            Tab(
+-                selected = currentPageIndex == index,
+-                onClick = { onTabItemClick(index) },
+-                text = {
+-                    TabText(
+-                        text = category.visualName,
+-                        badgeCount = getItemCountForCategory(category),
+-                    )
+-                },
+-                unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+-            )
++    InkStrip {
++        Row(Modifier.horizontalScroll(rememberScrollState())) {
++            categories.forEachIndexed { index, category ->
++                InkWord(
++                    word = category.visualName,
++                    black = currentPageIndex == index,
++                    size = 28,
++                    count = getItemCountForCategory(category),
++                    onClick = { onTabItemClick(index) },
++                )
++            }
+         }
+     }
+ }
 diff --git a/app/src/main/java/eu/kanade/presentation/library/components/LibraryToolbar.kt b/app/src/main/java/eu/kanade/presentation/library/components/LibraryToolbar.kt
 index d624b0d..bb8bc78 100644
 --- a/app/src/main/java/eu/kanade/presentation/library/components/LibraryToolbar.kt
@@ -827,19 +1696,45 @@ index 166f540..baca3af 100644
  
  @Composable
  fun ChapterSettingsDialog(
+diff --git a/app/src/main/java/eu/kanade/presentation/manga/DuplicateMangaDialog.kt b/app/src/main/java/eu/kanade/presentation/manga/DuplicateMangaDialog.kt
+index bdfaa05..c338d85 100644
+--- a/app/src/main/java/eu/kanade/presentation/manga/DuplicateMangaDialog.kt
++++ b/app/src/main/java/eu/kanade/presentation/manga/DuplicateMangaDialog.kt
+@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.Typography
+ import androidx.compose.runtime.Composable
+@@ -75,6 +74,7 @@ import tachiyomi.presentation.core.components.BadgeGroup
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.pluralStringResource
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.OutlinedButton
+ import tachiyomi.presentation.core.util.secondaryItemAlpha
+ 
+ @Composable
 diff --git a/app/src/main/java/eu/kanade/presentation/manga/MangaScreen.kt b/app/src/main/java/eu/kanade/presentation/manga/MangaScreen.kt
-index 5e0d422..b17afdd 100644
+index 5e0d422..332897f 100644
 --- a/app/src/main/java/eu/kanade/presentation/manga/MangaScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/manga/MangaScreen.kt
-@@ -2,7 +2,6 @@ package eu.kanade.presentation.manga
+@@ -2,7 +2,7 @@ package eu.kanade.presentation.manga
  
  import androidx.activity.compose.BackHandler
  import androidx.compose.animation.core.animateFloatAsState
 -import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.background
  import androidx.compose.foundation.layout.Column
  import androidx.compose.foundation.layout.PaddingValues
  import androidx.compose.foundation.layout.WindowInsets
-@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.only
+@@ -12,17 +12,18 @@ import androidx.compose.foundation.layout.calculateEndPadding
+ import androidx.compose.foundation.layout.calculateStartPadding
+ import androidx.compose.foundation.layout.fillMaxHeight
+ import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.navigationBarsPadding
+ import androidx.compose.foundation.layout.only
  import androidx.compose.foundation.layout.padding
  import androidx.compose.foundation.layout.systemBars
  import androidx.compose.foundation.layout.wrapContentWidth
@@ -847,40 +1742,153 @@ index 5e0d422..b17afdd 100644
  import androidx.compose.foundation.lazy.LazyListScope
  import androidx.compose.foundation.lazy.items
  import androidx.compose.foundation.lazy.rememberLazyListState
-@@ -57,7 +55,6 @@ import eu.kanade.presentation.manga.components.MangaToolbar
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.SmallExtendedFloatingActionButton
+ import androidx.compose.material3.SnackbarHost
+ import androidx.compose.material3.SnackbarHostState
+@@ -36,12 +37,16 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+ import androidx.compose.ui.layout.onSizeChanged
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.LocalHapticFeedback
+ import androidx.compose.ui.platform.LocalLayoutDirection
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.util.fastAll
+ import androidx.compose.ui.util.fastAny
+ import androidx.compose.ui.util.fastMap
+@@ -52,15 +57,17 @@ import eu.kanade.presentation.manga.components.ExpandableMangaDescription
+ import eu.kanade.presentation.manga.components.MangaActionRow
+ import eu.kanade.presentation.manga.components.MangaBottomActionMenu
+ import eu.kanade.presentation.manga.components.MangaChapterListItem
++import eu.kanade.presentation.manga.components.MangaChapterSheet
+ import eu.kanade.presentation.manga.components.MangaInfoBox
+ import eu.kanade.presentation.manga.components.MangaToolbar
  import eu.kanade.presentation.manga.components.MissingChapterCountListItem
  import eu.kanade.presentation.util.formatChapterNumber
  import eu.kanade.tachiyomi.data.download.model.Download
 -import eu.kanade.tachiyomi.source.getNameForMangaInfo
  import eu.kanade.tachiyomi.ui.manga.ChapterList
  import eu.kanade.tachiyomi.ui.manga.MangaViewModel
- import eu.kanade.tachiyomi.util.system.copyToClipboard
-@@ -75,7 +72,16 @@ import tachiyomi.presentation.core.components.material.Scaffold
- import tachiyomi.presentation.core.i18n.stringResource
- import tachiyomi.presentation.core.util.shouldExpandFAB
- import tachiyomi.source.local.isLocal
-+import tachiyomi.presentation.core.ink.LazyColumn
- import kotlin.time.Instant
-+import androidx.compose.foundation.layout.navigationBarsPadding
-+import androidx.compose.ui.text.style.TextAlign
-+import androidx.compose.ui.text.style.TextOverflow
 +import eu.kanade.tachiyomi.util.chapter.getNextUnread
+ import eu.kanade.tachiyomi.util.system.copyToClipboard
++import kotlin.time.Instant
+ import mihon.icons.materialsymbols.MaterialSymbols
+ import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+ import tachiyomi.domain.chapter.model.Chapter
+@@ -73,9 +80,12 @@ import tachiyomi.presentation.core.components.VerticalFastScroller
+ import tachiyomi.presentation.core.components.material.PullRefresh
+ import tachiyomi.presentation.core.components.material.Scaffold
+ import tachiyomi.presentation.core.i18n.stringResource
 +import tachiyomi.presentation.core.ink.InkFoot
 +import tachiyomi.presentation.core.ink.InkWord
-+import androidx.compose.ui.unit.dp
-+import androidx.compose.material3.MaterialTheme
++import tachiyomi.presentation.core.ink.LazyColumn
++import tachiyomi.presentation.core.ink.inkPages
+ import tachiyomi.presentation.core.util.shouldExpandFAB
+ import tachiyomi.source.local.isLocal
+-import kotlin.time.Instant
  
  @Composable
  fun MangaScreen(
-@@ -536,8 +542,27 @@ fun MangaScreenLargeImpl(
+@@ -98,6 +108,7 @@ fun MangaScreen(
+     onTagSearch: (String) -> Unit,
+ 
+     onFilterButtonClicked: () -> Unit,
++    onFlipOrder: () -> Unit,
+     onRefresh: () -> Unit,
+     onContinueReading: () -> Unit,
+     onSearch: (query: String, global: Boolean) -> Unit,
+@@ -175,8 +186,6 @@ fun MangaScreen(
+         MangaScreenLargeImpl(
+             state = state,
+             snackbarHostState = snackbarHostState,
+-            chapterSwipeStartAction = chapterSwipeStartAction,
+-            chapterSwipeEndAction = chapterSwipeEndAction,
+             nextUpdate = nextUpdate,
+             navigateUp = navigateUp,
+             onChapterClicked = onChapterClicked,
+@@ -189,6 +198,7 @@ fun MangaScreen(
+             onTagSearch = onTagSearch,
+             onCopyTagToClipboard = onCopyTagToClipboard,
+             onFilterButtonClicked = onFilterButtonClicked,
++            onFlipOrder = onFlipOrder,
+             onRefresh = onRefresh,
+             onContinueReading = onContinueReading,
+             onSearch = onSearch,
+@@ -203,7 +213,6 @@ fun MangaScreen(
+             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
+             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+             onMultiDeleteClicked = onMultiDeleteClicked,
+-            onChapterSwipe = onChapterSwipe,
+             onChapterSelected = onChapterSelected,
+             onAllChapterSelected = onAllChapterSelected,
+             onInvertSelection = onInvertSelection,
+@@ -448,8 +457,6 @@ fun MangaScreenLargeImpl(
+     state: MangaViewModel.State.Success,
+     snackbarHostState: SnackbarHostState,
+     nextUpdate: Instant?,
+-    chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
+-    chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
+     navigateUp: () -> Unit,
+     onChapterClicked: (Chapter) -> Unit,
+     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+@@ -464,6 +471,7 @@ fun MangaScreenLargeImpl(
+     onCopyTagToClipboard: (tag: String) -> Unit,
+ 
+     onFilterButtonClicked: () -> Unit,
++    onFlipOrder: () -> Unit,
+     onRefresh: () -> Unit,
+     onContinueReading: () -> Unit,
+     onSearch: (query: String, global: Boolean) -> Unit,
+@@ -485,9 +493,6 @@ fun MangaScreenLargeImpl(
+     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
+     onMultiDeleteClicked: (List<Chapter>) -> Unit,
+ 
+-    // For swipe actions
+-    onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
+-
+     // Chapter selection
+     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
+     onAllChapterSelected: (Boolean) -> Unit,
+@@ -496,19 +501,12 @@ fun MangaScreenLargeImpl(
+     val layoutDirection = LocalLayoutDirection.current
+     val density = LocalDensity.current
+ 
+-    val (chapters, listItem, isAnySelected) = remember(state) {
+-        Triple(
+-            first = state.processedChapters,
+-            second = state.chapterListItems,
+-            third = state.isAnySelected,
+-        )
+-    }
++    val isAnySelected = state.isAnySelected
++    val next = remember(state.chapters, state.manga) { state.chapters.getNextUnread(state.manga) }
+ 
+     val insetPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues()
+     var topBarHeight by remember { mutableIntStateOf(0) }
+ 
+-    val chapterListState = rememberLazyListState()
+-
+     BackHandler(enabled = isAnySelected) {
+         onAllChapterSelected(false)
+     }
+@@ -536,8 +534,26 @@ fun MangaScreenLargeImpl(
              )
          },
          bottomBar = {
 -            // Aligned by its own modifier: a wrapper would always be laid out, and the scaffold then drops the
 -            // navigation bar inset under the FAB
-+            val next = remember(state.chapters) { state.chapters.getNextUnread(state.manga) }
 +            if (!isAnySelected && next != null) {
-+                InkFoot(Modifier.navigationBarsPadding()) {
++                InkFoot(Modifier.background(Color.White).navigationBarsPadding()) {
 +                    Text(
 +                        text = next.name,
 +                        modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
@@ -902,7 +1910,15 @@ index 5e0d422..b17afdd 100644
              SharedMangaBottomActionMenu(
                  selected = state.selectedChapters,
                  onMultiBookmarkClicked = onMultiBookmarkClicked,
-@@ -552,25 +577,6 @@ fun MangaScreenLargeImpl(
+@@ -545,32 +561,13 @@ fun MangaScreenLargeImpl(
+                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+                 onDownloadChapter = onDownloadChapter,
+                 onMultiDeleteClicked = onMultiDeleteClicked,
+-                fillFraction = 0.5f,
++                fillFraction = 1f,
+                 modifier = Modifier
+                     .fillMaxWidth()
+                     .wrapContentWidth(Alignment.End),
              )
          },
          snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -928,6 +1944,234 @@ index 5e0d422..b17afdd 100644
      ) { contentPadding ->
          PullRefresh(
              refreshing = state.isRefreshingData,
+@@ -583,19 +580,13 @@ fun MangaScreenLargeImpl(
+             ),
+         ) {
+             TwoPanelBox(
+-                modifier = Modifier.padding(
+-                    start = contentPadding.calculateStartPadding(layoutDirection),
+-                    end = contentPadding.calculateEndPadding(layoutDirection),
+-                ),
++                modifier = Modifier.padding(contentPadding),
+                 startContent = {
+-                    Column(
+-                        modifier = Modifier
+-                            .verticalScroll(rememberScrollState())
+-                            .padding(bottom = contentPadding.calculateBottomPadding()),
+-                    ) {
++                    val info = rememberScrollState()
++                    Column(Modifier.inkPages(info).verticalScroll(info, enabled = false)) {
+                         MangaInfoBox(
+                             isTabletUi = true,
+-                            appBarPadding = contentPadding.calculateTopPadding(),
++                            appBarPadding = 0.dp,
+                             manga = state.manga,
+                             source = remember { state.source },
+                             isStubSource = remember { state.source is StubSource },
+@@ -616,6 +607,7 @@ fun MangaScreenLargeImpl(
+                         )
+                         ExpandableMangaDescription(
+                             defaultExpandState = true,
++                            whole = true,
+                             description = state.manga.description,
+                             tagsProvider = { state.manga.genre },
+                             notes = state.manga.notes,
+@@ -626,44 +618,26 @@ fun MangaScreenLargeImpl(
+                     }
+                 },
+                 endContent = {
+-                    VerticalFastScroller(
+-                        listState = chapterListState,
+-                        topContentPadding = contentPadding.calculateTopPadding(),
+-                    ) {
+-                        LazyColumn(
+-                            modifier = Modifier.fillMaxHeight(),
+-                            state = chapterListState,
+-                            contentPadding = PaddingValues(
+-                                top = contentPadding.calculateTopPadding(),
+-                                bottom = contentPadding.calculateBottomPadding(),
+-                            ),
+-                        ) {
+-                            item(
+-                                key = MangaScreenItem.CHAPTER_HEADER,
+-                                contentType = MangaScreenItem.CHAPTER_HEADER,
+-                            ) {
+-                                ChapterHeader(
+-                                    enabled = !isAnySelected,
+-                                    chapterCount = chapters.size,
+-                                    missingChapterCount = state.missingChapterCount,
+-                                    onClick = onFilterButtonClicked,
+-                                )
+-                            }
+-
+-                            sharedChapterItems(
+-                                manga = state.manga,
+-                                chapters = listItem,
+-                                isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
+-                                chapterSwipeStartAction = chapterSwipeStartAction,
+-                                chapterSwipeEndAction = chapterSwipeEndAction,
++                    MangaChapterSheet(
++                        manga = state.manga,
++                        items = state.chapterListItems,
++                        next = next,
++                        readCount = state.processedChapters.count { it.chapter.read },
++                        manyScanlators = state.availableScanlators.size > 1,
++                        selecting = isAnySelected,
++                        onFlipOrder = onFlipOrder,
++                        onChapter = {
++                            onChapterItemClick(
++                                chapterItem = it,
++                                isAnyChapterSelected = isAnySelected,
++                                onToggleSelection = { _ -> onChapterSelected(it, !it.selected, false) },
+                                 onChapterClicked = onChapterClicked,
+-                                onDownloadChapter = onDownloadChapter,
+-                                downloadProgressProvider = downloadProgressProvider,
+-                                onChapterSelected = onChapterSelected,
+-                                onChapterSwipe = onChapterSwipe,
+                             )
+-                        }
+-                    }
++                        },
++                        onHold = { onChapterSelected(it, !it.selected, true) },
++                        onDownload = onDownloadChapter?.let { f -> { item, action -> f(listOf(item), action) } },
++                        downloadProgress = downloadProgressProvider,
++                    )
+                 },
+             )
+         }
+diff --git a/app/src/main/java/eu/kanade/presentation/manga/components/MangaBottomActionMenu.kt b/app/src/main/java/eu/kanade/presentation/manga/components/MangaBottomActionMenu.kt
+index 8050026..27c337e 100644
+--- a/app/src/main/java/eu/kanade/presentation/manga/components/MangaBottomActionMenu.kt
++++ b/app/src/main/java/eu/kanade/presentation/manga/components/MangaBottomActionMenu.kt
+@@ -1,12 +1,10 @@
+ package eu.kanade.presentation.manga.components
+ 
+ import androidx.compose.animation.AnimatedVisibility
+-import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.animation.core.tween
+ import androidx.compose.animation.expandVertically
+-import androidx.compose.animation.fadeIn
+-import androidx.compose.animation.fadeOut
+ import androidx.compose.animation.shrinkVertically
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+@@ -16,16 +14,13 @@ import androidx.compose.foundation.layout.RowScope
+ import androidx.compose.foundation.layout.WindowInsets
+ import androidx.compose.foundation.layout.WindowInsetsSides
+ import androidx.compose.foundation.layout.asPaddingValues
++import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.navigationBars
+ import androidx.compose.foundation.layout.only
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.windowInsetsPadding
+-import androidx.compose.foundation.shape.ZeroCornerSize
+ import androidx.compose.material3.DropdownMenuItem
+ import androidx.compose.material3.Icon
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.Surface
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.ripple
+ import androidx.compose.runtime.Composable
+@@ -37,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+ import androidx.compose.ui.platform.LocalHapticFeedback
+@@ -46,6 +42,7 @@ import androidx.compose.ui.unit.dp
+ import eu.kanade.presentation.components.DownloadDropdownMenu
+ import eu.kanade.presentation.components.DropdownMenu
+ import eu.kanade.presentation.manga.DownloadAction
++import kotlin.time.Duration.Companion.seconds
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.isActive
+@@ -64,7 +61,8 @@ import mihon.icons.materialsymbols.rounded.RemoveDone
+ import mihon.icons.materialsymbols.rounded.SwapCalls
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.i18n.stringResource
+-import kotlin.time.Duration.Companion.seconds
++import tachiyomi.presentation.core.ink.InkLine
++import tachiyomi.presentation.core.ink.InkType
+ 
+ @Composable
+ fun MangaBottomActionMenu(
+@@ -84,11 +82,8 @@ fun MangaBottomActionMenu(
+         exit = shrinkVertically(shrinkTowards = Alignment.Bottom),
+     ) {
+         val scope = rememberCoroutineScope()
+-        Surface(
+-            modifier = modifier,
+-            shape = MaterialTheme.shapes.large.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize),
+-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+-        ) {
++        Column(modifier.background(Color.White)) {
++            InkLine()
+             val haptic = LocalHapticFeedback.current
+             val confirm = remember { mutableStateListOf(false, false, false, false, false, false, false) }
+             var resetJob by remember { mutableStateOf<Job?>(null) }
+@@ -187,14 +182,10 @@ private fun RowScope.Button(
+     onClick: () -> Unit,
+     content: (@Composable () -> Unit)? = null,
+ ) {
+-    val animatedWeight by animateFloatAsState(
+-        targetValue = if (toConfirm) 2f else 1f,
+-        label = "weight",
+-    )
+     Box(
+         modifier = Modifier
+-            .size(48.dp)
+-            .weight(animatedWeight)
++            .height(72.dp)
++            .weight(1f)
+             .combinedClickable(
+                 interactionSource = null,
+                 indication = ripple(bounded = false),
+@@ -211,18 +202,13 @@ private fun RowScope.Button(
+                 imageVector = icon,
+                 contentDescription = title,
+             )
+-            AnimatedVisibility(
+-                visible = toConfirm,
+-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+-            ) {
+-                Text(
+-                    text = title,
+-                    overflow = TextOverflow.Visible,
+-                    maxLines = 1,
+-                    style = MaterialTheme.typography.labelSmall,
+-                )
+-            }
++            Text(
++                text = title,
++                modifier = Modifier.padding(top = 6.dp),
++                overflow = TextOverflow.Ellipsis,
++                maxLines = 1,
++                style = InkType.body(16, if (toConfirm) 700 else 500),
++            )
+         }
+         content?.invoke()
+     }
+@@ -245,11 +231,8 @@ fun LibraryBottomActionMenu(
+         exit = shrinkVertically(animationSpec = tween()),
+     ) {
+         val scope = rememberCoroutineScope()
+-        Surface(
+-            modifier = modifier,
+-            shape = MaterialTheme.shapes.large.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize),
+-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+-        ) {
++        Column(modifier.background(Color.White)) {
++            InkLine()
+             val haptic = LocalHapticFeedback.current
+             val confirm = remember { mutableStateListOf(false, false, false, false, false, false) }
+             var resetJob by remember { mutableStateOf<Job?>(null) }
 diff --git a/app/src/main/java/eu/kanade/presentation/manga/components/MangaChapterListItem.kt b/app/src/main/java/eu/kanade/presentation/manga/components/MangaChapterListItem.kt
 index c1ad3b9..604ce96 100644
 --- a/app/src/main/java/eu/kanade/presentation/manga/components/MangaChapterListItem.kt
@@ -959,6 +2203,298 @@ index c1ad3b9..604ce96 100644
                          maxLines = 1,
                          overflow = TextOverflow.Ellipsis,
                          onTextLayout = { textHeight = it.size.height },
+diff --git a/app/src/main/java/eu/kanade/presentation/manga/components/MangaChapterSheet.kt b/app/src/main/java/eu/kanade/presentation/manga/components/MangaChapterSheet.kt
+new file mode 100644
+index 0000000..729ee4a
+--- /dev/null
++++ b/app/src/main/java/eu/kanade/presentation/manga/components/MangaChapterSheet.kt
+@@ -0,0 +1,286 @@
++package eu.kanade.presentation.manga.components
++
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxHeight
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.material3.Icon
++import androidx.compose.material3.LocalContentColor
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.res.pluralStringResource
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import eu.kanade.presentation.components.relativeDateText
++import eu.kanade.presentation.util.formatChapterNumber
++import eu.kanade.tachiyomi.R
++import eu.kanade.tachiyomi.ui.manga.ChapterList
++import mihon.icons.materialsymbols.MaterialSymbols
++import mihon.icons.materialsymbols.roundedfilled.Bookmark
++import tachiyomi.domain.chapter.model.Chapter
++import tachiyomi.domain.manga.model.Manga
++import tachiyomi.i18n.MR
++import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.InkLine
++import tachiyomi.presentation.core.ink.InkSlider
++import tachiyomi.presentation.core.ink.InkStrip
++import tachiyomi.presentation.core.ink.InkStripHeight
++import tachiyomi.presentation.core.ink.InkType
++import tachiyomi.presentation.core.ink.InkWord
++import tachiyomi.presentation.core.ink.inkStroke
++import tachiyomi.source.local.isLocal
++import androidx.compose.ui.res.stringResource as androidString
++import tachiyomi.presentation.core.i18n.pluralStringResource as commonPlural
++
++private val CellHeight = 58.dp
++private const val MAX_WORDS = 7
++
++/**
++ * The chapters laid in columns on whole pages, read downwards. Below, one word for each page says which chapters it
++ * holds. It opens where the next chapter to read is.
++ */
++@Composable
++fun MangaChapterSheet(
++    manga: Manga,
++    items: List<ChapterList>,
++    next: Chapter?,
++    readCount: Int,
++    manyScanlators: Boolean,
++    selecting: Boolean,
++    onFlipOrder: () -> Unit,
++    onChapter: (ChapterList.Item) -> Unit,
++    onHold: (ChapterList.Item) -> Unit,
++    onDownload: ((ChapterList.Item, ChapterDownloadAction) -> Unit)?,
++    downloadProgress: (chapterId: Long) -> Int,
++    modifier: Modifier = Modifier,
++) {
++    // The first chapter of the page one has turned to, or -1 to follow what is to be read
++    var first by rememberSaveable { mutableIntStateOf(-1) }
++    val count = remember(items) { items.count { it is ChapterList.Item } }
++    val byNumber = manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER
++
++    BoxWithConstraints(modifier.fillMaxSize()) {
++        val columns = remember(items, maxWidth, manyScanlators, byNumber) {
++            val longest = if (byNumber) 14 else items.maxOfOrNull { (it as? ChapterList.Item)?.chapter?.name?.length ?: 0 } ?: 0
++            val wanted = (longest * 11 + if (manyScanlators) 330 else 200).dp.coerceAtLeast(330.dp)
++            (maxWidth / wanted).toInt().coerceIn(1, 4)
++        }
++        val rowsFor = { room: Dp -> (room / CellHeight).toInt().coerceAtLeast(1) }
++        val whole = rowsFor(maxHeight - InkStripHeight - 24.dp)
++        val fits = items.size <= whole * columns
++        val rows = if (fits) whole else rowsFor(maxHeight - InkStripHeight * 2 - 26.dp)
++        val size = rows * columns
++        val pages = remember(items, size) { items.chunked(size) }
++        val follow = remember(items, next) { items.indexOfFirst { (it as? ChapterList.Item)?.id == next?.id } }
++        val page = ((if (first < 0) follow.coerceAtLeast(0) else first) / size).coerceIn(0, (pages.size - 1).coerceAtLeast(0))
++        val turnTo = { n: Int -> if (n in pages.indices) first = n * size }
++
++        Column(Modifier.fillMaxSize()) {
++            InkStrip {
++                Text(
++                    pluralStringResource(R.plurals.chapters_count, count, count) +
++                        if (readCount > 0) " · " + pluralStringResource(R.plurals.chapters_read, readCount, readCount) else "",
++                    Modifier.weight(1f).padding(horizontal = 24.dp),
++                    style = InkType.body(21),
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                )
++                val descending = manga.sortDescending()
++                val flip = {
++                    first = 0
++                    onFlipOrder()
++                }
++                InkWord(androidString(R.string.chapters_from_last), black = descending, size = 26, pad = 20.dp) {
++                    if (!descending) flip()
++                }
++                InkWord(androidString(R.string.chapters_from_first), black = !descending, size = 26, pad = 20.dp) {
++                    if (descending) flip()
++                }
++            }
++            Row(
++                Modifier.weight(1f).fillMaxWidth()
++                    .inkStroke { forward -> turnTo(if (forward) page + 1 else page - 1) }
++                    .padding(horizontal = 12.dp, vertical = 12.dp),
++                horizontalArrangement = Arrangement.spacedBy(12.dp),
++            ) {
++                val shown = pages.getOrNull(page).orEmpty()
++                for (column in 0..<columns) {
++                    Column(Modifier.weight(1f)) {
++                        shown.drop(column * rows).take(rows).forEach { item ->
++                            when (item) {
++                                is ChapterList.MissingCount -> Missing(item.count)
++                                is ChapterList.Item -> ChapterCell(
++                                    item = item,
++                                    title = if (byNumber) {
++                                        stringResource(
++                                            MR.strings.display_mode_chapter,
++                                            formatChapterNumber(item.chapter.chapterNumber),
++                                        )
++                                    } else {
++                                        item.chapter.name
++                                    },
++                                    black = if (selecting) item.selected else item.id == next?.id,
++                                    scanlator = item.chapter.scanlator?.takeIf { manyScanlators && it.isNotBlank() },
++                                    onClick = { onChapter(item) },
++                                    onHold = { onHold(item) },
++                                    onDownload = onDownload?.takeIf { !manga.isLocal() }?.let { f -> { f(item, it) } },
++                                    enabled = !selecting,
++                                    progress = { downloadProgress(item.id) },
++                                )
++                            }
++                        }
++                    }
++                }
++            }
++            if (pages.size > 1) {
++                InkLine()
++                Row(Modifier.fillMaxWidth().height(InkStripHeight), verticalAlignment = Alignment.CenterVertically) {
++                    if (pages.size <= MAX_WORDS) {
++                        pages.forEachIndexed { i, one ->
++                            InkWord(
++                                one.range(i * size),
++                                Modifier.weight(1f),
++                                black = i == page,
++                                size = 26,
++                                pad = 6.dp,
++                                center = true,
++                            ) { turnTo(i) }
++                        }
++                    } else {
++                        InkSlider(
++                            at = page,
++                            count = pages.size,
++                            modifier = Modifier.weight(1f).padding(end = 32.dp),
++                            label = { pages.getOrNull(it)?.range(it * size).orEmpty() },
++                            onChange = turnTo,
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
++
++/** "136–93" by the numbers of the chapters, or by their place when these are not known. */
++private fun List<ChapterList>.range(start: Int): String {
++    val chapters = filterIsInstance<ChapterList.Item>().map { it.chapter }
++    val a = chapters.firstOrNull()
++    val b = chapters.lastOrNull()
++    if (a == null || b == null || !a.isRecognizedNumber || !b.isRecognizedNumber) return "${start + 1}–${start + size}"
++    return "${formatChapterNumber(a.chapterNumber)}–${formatChapterNumber(b.chapterNumber)}"
++}
++
++@Composable
++private fun Missing(count: Int) {
++    Row(Modifier.fillMaxWidth().height(CellHeight).padding(start = 40.dp), verticalAlignment = Alignment.CenterVertically) {
++        Text(commonPlural(MR.plurals.missing_chapters, count = count, count), style = InkType.body(18), maxLines = 1)
++    }
++}
++
++@Composable
++private fun ChapterCell(
++    item: ChapterList.Item,
++    title: String,
++    black: Boolean,
++    scanlator: String?,
++    enabled: Boolean,
++    onClick: () -> Unit,
++    onHold: () -> Unit,
++    onDownload: ((ChapterDownloadAction) -> Unit)?,
++    progress: () -> Int,
++) {
++    val ink = if (black) Color.White else Color.Black
++    val chapter = item.chapter
++    val begun = !chapter.read && chapter.lastPageRead > 0
++    Box(Modifier.height(CellHeight).padding(vertical = 2.dp)) {
++        Row(
++            Modifier.fillMaxSize().background(if (black) Color.Black else Color.Transparent).combinedClickable(
++                interactionSource = remember { MutableInteractionSource() },
++                indication = null,
++                onLongClick = onHold,
++                onClick = onClick,
++            ).padding(start = 12.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            // Full: to be read. Half: begun. A ring: read.
++            Canvas(Modifier.size(14.dp)) {
++                val w = 1.5.dp.toPx()
++                if (chapter.read || begun) {
++                    drawCircle(ink, size.width / 2 - w / 2, style = Stroke(w))
++                    if (begun) drawArc(ink, 90f, 180f, true, Offset.Zero, Size(size.width, size.height))
++                } else {
++                    drawCircle(ink)
++                }
++            }
++            Text(
++                title,
++                Modifier.weight(1f).padding(start = 12.dp),
++                color = ink,
++                style = InkType.display(27, if (chapter.read) 400 else 700),
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++            )
++            if (chapter.bookmark) {
++                Icon(MaterialSymbols.RoundedFilled.Bookmark, stringResource(MR.strings.action_filter_bookmarked), Modifier.size(22.dp), ink)
++            }
++            if (scanlator != null) {
++                Text(
++                    scanlator,
++                    Modifier.widthIn(max = 150.dp).padding(start = 10.dp),
++                    color = ink,
++                    style = InkType.body(16),
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
++            Text(
++                if (begun) androidString(R.string.shelf_page, chapter.lastPageRead + 1) else relativeDateText(chapter.dateUpload),
++                Modifier.padding(horizontal = 10.dp),
++                color = ink,
++                style = InkType.body(16),
++                maxLines = 1,
++            )
++            if (onDownload != null) {
++                val scheme = MaterialTheme.colorScheme
++                MaterialTheme(if (black) scheme.copy(primary = ink, onSurfaceVariant = ink, error = ink) else scheme) {
++                    CompositionLocalProvider(LocalContentColor provides ink) {
++                        Box(Modifier.fillMaxHeight(), Alignment.Center) {
++                            ChapterDownloadIndicator(
++                                enabled = enabled,
++                                downloadStateProvider = { item.downloadState },
++                                downloadProgressProvider = progress,
++                                onClick = onDownload,
++                            )
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
 diff --git a/app/src/main/java/eu/kanade/presentation/manga/components/MangaDialogs.kt b/app/src/main/java/eu/kanade/presentation/manga/components/MangaDialogs.kt
 index afa2caa..b8187b8 100644
 --- a/app/src/main/java/eu/kanade/presentation/manga/components/MangaDialogs.kt
@@ -980,10 +2516,26 @@ index afa2caa..b8187b8 100644
  @Composable
  fun DeleteChaptersDialog(
 diff --git a/app/src/main/java/eu/kanade/presentation/manga/components/MangaInfoHeader.kt b/app/src/main/java/eu/kanade/presentation/manga/components/MangaInfoHeader.kt
-index 6d4a720..38c937e 100644
+index 6d4a720..69d44ac 100644
 --- a/app/src/main/java/eu/kanade/presentation/manga/components/MangaInfoHeader.kt
 +++ b/app/src/main/java/eu/kanade/presentation/manga/components/MangaInfoHeader.kt
-@@ -44,14 +44,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
+@@ -1,12 +1,15 @@
+ package eu.kanade.presentation.manga.components
+ 
++import android.content.res.Configuration
+ import androidx.compose.animation.animateContentSize
+ import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.animation.core.spring
+ import androidx.compose.animation.graphics.res.animatedVectorResource
+ import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+ import androidx.compose.animation.graphics.vector.AnimatedImageVector
++import androidx.compose.foundation.BorderStroke
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.border
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+@@ -44,16 +47,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
  import androidx.compose.runtime.setValue
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
@@ -997,8 +2549,11 @@ index 6d4a720..38c937e 100644
 -import androidx.compose.ui.layout.ContentScale
  import androidx.compose.ui.layout.Layout
  import androidx.compose.ui.layout.onSizeChanged
++import androidx.compose.ui.platform.LocalConfiguration
  import androidx.compose.ui.platform.LocalContext
-@@ -63,8 +59,6 @@ import androidx.compose.ui.text.withLink
+ import androidx.compose.ui.text.LinkAnnotation
+ import androidx.compose.ui.text.SpanStyle
+@@ -63,8 +63,6 @@ import androidx.compose.ui.text.withLink
  import androidx.compose.ui.unit.Constraints
  import androidx.compose.ui.unit.Dp
  import androidx.compose.ui.unit.dp
@@ -1007,7 +2562,17 @@ index 6d4a720..38c937e 100644
  import coil3.request.ImageRequest
  import coil3.request.crossfade
  import com.mikepenz.markdown.model.markdownAnnotator
-@@ -100,7 +94,6 @@ import org.intellij.markdown.MarkdownTokenTypes
+@@ -76,6 +74,9 @@ import eu.kanade.tachiyomi.source.Source
+ import eu.kanade.tachiyomi.source.getNameForMangaInfo
+ import eu.kanade.tachiyomi.source.model.SManga
+ import eu.kanade.tachiyomi.util.system.copyToClipboard
++import kotlin.math.roundToInt
++import kotlin.time.Clock
++import kotlin.time.Instant
+ import kotlinx.datetime.TimeZone
+ import kotlinx.datetime.daysUntil
+ import mihon.app.di.appGraph
+@@ -100,16 +101,12 @@ import org.intellij.markdown.MarkdownTokenTypes
  import org.intellij.markdown.ast.findChildOfType
  import tachiyomi.domain.manga.model.Manga
  import tachiyomi.i18n.MR
@@ -1015,15 +2580,16 @@ index 6d4a720..38c937e 100644
  import tachiyomi.presentation.core.components.material.TextButton
  import tachiyomi.presentation.core.components.material.padding
  import tachiyomi.presentation.core.i18n.pluralStringResource
-@@ -110,6 +103,7 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
- import kotlin.math.roundToInt
- import kotlin.time.Clock
- import kotlin.time.Instant
-+import androidx.compose.foundation.border
+ import tachiyomi.presentation.core.i18n.stringResource
+ import tachiyomi.presentation.core.util.clickableNoIndication
+ import tachiyomi.presentation.core.util.secondaryItemAlpha
+-import kotlin.math.roundToInt
+-import kotlin.time.Clock
+-import kotlin.time.Instant
  
  @Composable
  fun MangaInfoBox(
-@@ -123,30 +117,6 @@ fun MangaInfoBox(
+@@ -123,30 +120,6 @@ fun MangaInfoBox(
      modifier: Modifier = Modifier,
  ) {
      Box(modifier = modifier) {
@@ -1054,7 +2620,7 @@ index 6d4a720..38c937e 100644
          // Manga & source info
          CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
              if (!isTabletUi) {
-@@ -186,7 +156,7 @@ fun MangaActionRow(
+@@ -186,7 +159,7 @@ fun MangaActionRow(
      onEditCategory: (() -> Unit)?,
      modifier: Modifier = Modifier,
  ) {
@@ -1063,7 +2629,7 @@ index 6d4a720..38c937e 100644
  
      // TODO: show something better when using custom interval
      val nextUpdateDays = remember(nextUpdate) {
-@@ -210,20 +180,21 @@ fun MangaActionRow(
+@@ -210,20 +183,21 @@ fun MangaActionRow(
              onClick = onAddToLibraryClicked,
              onLongClick = onEditCategory,
          )
@@ -1099,16 +2665,107 @@ index 6d4a720..38c937e 100644
          MangaActionButton(
              title = if (trackingCount == 0) {
                  stringResource(MR.strings.manga_tracking_tab)
-@@ -358,7 +329,7 @@ private fun MangaAndSourceTitlesLarge(
-         horizontalAlignment = Alignment.CenterHorizontally,
+@@ -256,6 +230,7 @@ fun ExpandableMangaDescription(
+     onCopyTagToClipboard: (tag: String) -> Unit,
+     onEditNotes: () -> Unit,
+     modifier: Modifier = Modifier,
++    whole: Boolean = false,
+ ) {
+     Column(modifier = modifier) {
+         val (expanded, onExpanded) = rememberSaveable {
+@@ -269,10 +244,11 @@ fun ExpandableMangaDescription(
+             expanded = expanded,
+             notes = notes,
+             onEditNotesClicked = onEditNotes,
++            whole = whole,
+             modifier = Modifier
+                 .padding(top = 8.dp)
+                 .padding(horizontal = 16.dp)
+-                .clickableNoIndication { onExpanded(!expanded) },
++                .then(if (whole) Modifier else Modifier.clickableNoIndication { onExpanded(!expanded) }),
+         )
+         val tags = tagsProvider()
+         if (!tags.isNullOrEmpty()) {
+@@ -304,7 +280,7 @@ fun ExpandableMangaDescription(
+                         },
+                     )
+                 }
+-                if (expanded) {
++                if (expanded || whole) {
+                     FlowRow(
+                         modifier = Modifier.padding(horizontal = 16.dp),
+                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+@@ -351,14 +327,15 @@ private fun MangaAndSourceTitlesLarge(
+     onCoverClick: () -> Unit,
+     doSearch: (query: String, global: Boolean) -> Unit,
+ ) {
++    val upright = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+     Column(
+         modifier = Modifier
+             .fillMaxWidth()
+             .padding(start = 16.dp, top = appBarPadding + 16.dp, end = 16.dp),
+-        horizontalAlignment = Alignment.CenterHorizontally,
++        horizontalAlignment = Alignment.Start,
      ) {
          MangaCover.Book(
 -            modifier = Modifier.fillMaxWidth(0.65f),
-+            modifier = Modifier.fillMaxWidth(0.72f).border(1.5.dp, Color.Black, MaterialTheme.shapes.extraSmall),
++            modifier = Modifier.fillMaxWidth(if (upright) 1f else .5f).border(1.5.dp, Color.Black, MaterialTheme.shapes.extraSmall),
              data = ImageRequest.Builder(LocalContext.current)
                  .data(manga)
                  .crossfade(true)
-@@ -736,13 +707,13 @@ private fun RowScope.MangaActionButton(
+@@ -375,7 +352,7 @@ private fun MangaAndSourceTitlesLarge(
+             source = source,
+             isStubSource = isStubSource,
+             doSearch = doSearch,
+-            textAlign = TextAlign.Center,
++            showTitle = false,
+         )
+     }
+ }
+@@ -433,9 +410,10 @@ private fun ColumnScope.MangaContentInfo(
+     isStubSource: Boolean,
+     doSearch: (query: String, global: Boolean) -> Unit,
+     textAlign: TextAlign? = LocalTextStyle.current.textAlign,
++    showTitle: Boolean = true,
+ ) {
+     val context = LocalContext.current
+-    Text(
++    if (showTitle) Text(
+         text = title.ifBlank { stringResource(MR.strings.unknown_title) },
+         style = MaterialTheme.typography.titleLarge,
+         modifier = Modifier.clickableNoIndication(
+@@ -617,10 +595,22 @@ private fun MangaSummary(
+     expanded: Boolean,
+     onEditNotesClicked: () -> Unit,
+     modifier: Modifier = Modifier,
++    whole: Boolean = false,
+ ) {
+     val context = LocalContext.current
+     val preferences = remember { context.appGraph.uiPreferences }
+     val loadImages = remember { preferences.imagesInDescription.get() }
++    if (whole) {
++        Column(modifier) {
++            MangaNotesSection(content = notes, expanded = true, onEditNotes = onEditNotesClicked)
++            MarkdownRender(
++                content = description,
++                annotator = descriptionAnnotator(loadImages, getMarkdownLinkStyle().toSpanStyle()),
++                loadImages = loadImages,
++            )
++        }
++        return
++    }
+     val animProgress by animateFloatAsState(
+         targetValue = if (expanded) 1f else 0f,
+         label = "summary",
+@@ -713,6 +703,7 @@ private fun TagsChip(
+         SuggestionChip(
+             modifier = modifier,
+             onClick = onClick,
++            border = BorderStroke(1.5.dp, Color.Black),
+             label = { Text(text = text, style = MaterialTheme.typography.bodySmall) },
+         )
+     }
+@@ -736,13 +727,13 @@ private fun RowScope.MangaActionButton(
                  imageVector = icon,
                  contentDescription = null,
                  tint = color,
@@ -1124,6 +2781,35 @@ index 6d4a720..38c937e 100644
                  textAlign = TextAlign.Center,
              )
          }
+diff --git a/app/src/main/java/eu/kanade/presentation/manga/components/MangaNotesSection.kt b/app/src/main/java/eu/kanade/presentation/manga/components/MangaNotesSection.kt
+index a117d49..6da19db 100644
+--- a/app/src/main/java/eu/kanade/presentation/manga/components/MangaNotesSection.kt
++++ b/app/src/main/java/eu/kanade/presentation/manga/components/MangaNotesSection.kt
+@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+@@ -15,6 +14,7 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.tooling.preview.PreviewLightDark
+ import androidx.compose.ui.unit.dp
+ import mihon.icons.materialsymbols.MaterialSymbols
+@@ -48,7 +48,7 @@ fun MangaNotesSection(
+                     containerColor = Color.Transparent,
+                     contentColor = MaterialTheme.colorScheme.primary,
+                 ),
+-                shape = RoundedCornerShape(8.dp),
++                shape = RectangleShape,
+                 modifier = Modifier
+                     .padding(horizontal = 16.dp, vertical = 4.dp),
+             ) {
 diff --git a/app/src/main/java/eu/kanade/presentation/manga/components/ScanlatorFilterDialog.kt b/app/src/main/java/eu/kanade/presentation/manga/components/ScanlatorFilterDialog.kt
 index 5a7e30b..915ae9f 100644
 --- a/app/src/main/java/eu/kanade/presentation/manga/components/ScanlatorFilterDialog.kt
@@ -1277,25 +2963,69 @@ index 8149898..2998d26 100644
      }
  }
 diff --git a/app/src/main/java/eu/kanade/presentation/more/NewUpdateScreen.kt b/app/src/main/java/eu/kanade/presentation/more/NewUpdateScreen.kt
-index f55b699..f0003b4 100644
+index f55b699..b914710 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/NewUpdateScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/more/NewUpdateScreen.kt
-@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Spacer
+@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Spacer
  import androidx.compose.foundation.layout.fillMaxWidth
  import androidx.compose.foundation.layout.padding
  import androidx.compose.foundation.layout.width
 -import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.Icon
  import androidx.compose.material3.MaterialTheme
- import androidx.compose.material3.OutlinedButton
-@@ -30,6 +29,7 @@ import tachiyomi.i18n.MR
+-import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
+ import androidx.compose.runtime.Composable
+@@ -29,6 +27,8 @@ import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+ import tachiyomi.i18n.MR
  import tachiyomi.presentation.core.components.material.padding
  import tachiyomi.presentation.core.i18n.stringResource
- import tachiyomi.presentation.core.screens.InfoScreen
 +import tachiyomi.presentation.core.ink.AlertDialog
++import tachiyomi.presentation.core.ink.OutlinedButton
+ import tachiyomi.presentation.core.screens.InfoScreen
  
  @Composable
- fun NewUpdateScreen(
+diff --git a/app/src/main/java/eu/kanade/presentation/more/onboarding/GuidesStep.kt b/app/src/main/java/eu/kanade/presentation/more/onboarding/GuidesStep.kt
+index 0af7792..c318614 100644
+--- a/app/src/main/java/eu/kanade/presentation/more/onboarding/GuidesStep.kt
++++ b/app/src/main/java/eu/kanade/presentation/more/onboarding/GuidesStep.kt
+@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.material3.Button
+ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+@@ -17,6 +16,7 @@ import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.Button
+ 
+ internal class GuidesStep(
+     private val onRestoreBackup: () -> Unit,
+diff --git a/app/src/main/java/eu/kanade/presentation/more/onboarding/PermissionStep.kt b/app/src/main/java/eu/kanade/presentation/more/onboarding/PermissionStep.kt
+index 092bd11..6d020c9 100644
+--- a/app/src/main/java/eu/kanade/presentation/more/onboarding/PermissionStep.kt
++++ b/app/src/main/java/eu/kanade/presentation/more/onboarding/PermissionStep.kt
+@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
+ import androidx.compose.material3.ListItem
+ import androidx.compose.material3.ListItemDefaults
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.Switch
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+@@ -42,6 +41,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
+ import mihon.icons.materialsymbols.rounded.Check
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.OutlinedButton
+ import tachiyomi.presentation.core.util.collectAsState
+ import tachiyomi.presentation.core.util.secondaryItemAlpha
+ 
 diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAdvancedScreen.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAdvancedScreen.kt
 index d0ac35c..e5d4344 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAdvancedScreen.kt
@@ -2161,22 +3891,30 @@ index 51f3208..49824d0 100644
  
  class SettingsSearchScreen : Screen() {
 diff --git a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt
-index 4f862c0..56bad1b 100644
+index 4f862c0..3684562 100644
 --- a/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt
 +++ b/app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt
-@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
+@@ -10,13 +10,10 @@ import androidx.compose.foundation.text.KeyboardOptions
  import androidx.compose.foundation.text.input.TextFieldLineLimits
  import androidx.compose.foundation.text.input.TextObfuscationMode
  import androidx.compose.foundation.text.input.rememberTextFieldState
 -import androidx.compose.material3.AlertDialog
- import androidx.compose.material3.Button
+-import androidx.compose.material3.Button
  import androidx.compose.material3.ButtonDefaults
  import androidx.compose.material3.Icon
-@@ -65,6 +64,7 @@ import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.OutlinedSecureTextField
+ import androidx.compose.material3.OutlinedTextField
+ import androidx.compose.material3.Text
+@@ -65,6 +62,9 @@ import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
  import tachiyomi.i18n.MR
  import tachiyomi.presentation.core.components.material.padding
  import tachiyomi.presentation.core.i18n.stringResource
 +import tachiyomi.presentation.core.ink.AlertDialog
++import tachiyomi.presentation.core.ink.Button
++import tachiyomi.presentation.core.ink.OutlinedButton
  
  object SettingsTrackingScreen : SearchableSettings {
  
@@ -2734,6 +4472,30 @@ index 0000000..47916c0
 +        }
 +    }
 +}
+diff --git a/app/src/main/java/eu/kanade/presentation/reader/components/ModeSelectionDialog.kt b/app/src/main/java/eu/kanade/presentation/reader/components/ModeSelectionDialog.kt
+index db83f26..f56772c 100644
+--- a/app/src/main/java/eu/kanade/presentation/reader/components/ModeSelectionDialog.kt
++++ b/app/src/main/java/eu/kanade/presentation/reader/components/ModeSelectionDialog.kt
+@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.material3.FilledTonalButton
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.Surface
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+@@ -24,6 +22,8 @@ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.components.SettingsItemsPaddings
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.FilledTonalButton
++import tachiyomi.presentation.core.ink.OutlinedButton
+ 
+ @Composable
+ fun ModeSelectionDialog(
 diff --git a/app/src/main/java/eu/kanade/presentation/reader/settings/ColorFilterPage.kt b/app/src/main/java/eu/kanade/presentation/reader/settings/ColorFilterPage.kt
 deleted file mode 100644
 index a431138..0000000
@@ -3503,6 +5265,138 @@ index f0961b7..20c0ea7 100644
 -    AppTheme.YOTSUBA to YotsubaColorScheme,
 -)
 +) = InkTheme(content)
+diff --git a/app/src/main/java/eu/kanade/presentation/track/TrackInfoDialogHome.kt b/app/src/main/java/eu/kanade/presentation/track/TrackInfoDialogHome.kt
+index c469290..bf0e10f 100644
+--- a/app/src/main/java/eu/kanade/presentation/track/TrackInfoDialogHome.kt
++++ b/app/src/main/java/eu/kanade/presentation/track/TrackInfoDialogHome.kt
+@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.systemBars
+ import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.layout.wrapContentSize
+ import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.Badge
+ import androidx.compose.material3.BadgedBox
+@@ -41,6 +40,7 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
+@@ -56,13 +56,13 @@ import eu.kanade.tachiyomi.ui.manga.track.TrackItem
+ import eu.kanade.tachiyomi.util.lang.toJavaLocalDate
+ import eu.kanade.tachiyomi.util.lang.toLocalDate
+ import eu.kanade.tachiyomi.util.system.copyToClipboard
++import java.time.format.DateTimeFormatter
+ import kotlinx.datetime.toJavaLocalDate
+ import mihon.icons.materialsymbols.MaterialSymbols
+ import mihon.icons.materialsymbols.rounded.MoreVert
+ import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.i18n.stringResource
+-import java.time.format.DateTimeFormatter
+ 
+ @Composable
+ fun TrackInfoDialogHome(
+@@ -226,7 +226,7 @@ private fun TrackInfoItem(
+                 .clip(MaterialTheme.shapes.medium)
+                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                 .padding(8.dp)
+-                .clip(RoundedCornerShape(6.dp)),
++                .clip(RectangleShape),
+         ) {
+             Column {
+                 Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+diff --git a/app/src/main/java/eu/kanade/presentation/track/TrackInfoDialogSelector.kt b/app/src/main/java/eu/kanade/presentation/track/TrackInfoDialogSelector.kt
+index 8fb3df1..1067c38 100644
+--- a/app/src/main/java/eu/kanade/presentation/track/TrackInfoDialogSelector.kt
++++ b/app/src/main/java/eu/kanade/presentation/track/TrackInfoDialogSelector.kt
+@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.systemBars
+ import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.foundation.selection.selectable
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.DatePicker
+ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.MaterialTheme
+@@ -29,6 +28,7 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.tooling.preview.PreviewLightDark
+ import androidx.compose.ui.unit.dp
+ import dev.icerock.moko.resources.StringResource
+@@ -60,7 +60,7 @@ fun TrackStatusSelector(
+                         Row(
+                             verticalAlignment = Alignment.CenterVertically,
+                             modifier = Modifier
+-                                .clip(RoundedCornerShape(8.dp))
++                                .clip(RectangleShape)
+                                 .selectable(
+                                     selected = isSelected,
+                                     onClick = { onSelectionChange(key) },
+diff --git a/app/src/main/java/eu/kanade/presentation/track/TrackerSearch.kt b/app/src/main/java/eu/kanade/presentation/track/TrackerSearch.kt
+index a4fb355..72f8995 100644
+--- a/app/src/main/java/eu/kanade/presentation/track/TrackerSearch.kt
++++ b/app/src/main/java/eu/kanade/presentation/track/TrackerSearch.kt
+@@ -24,14 +24,11 @@ import androidx.compose.foundation.layout.paddingFromBaseline
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.lazy.items
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.text.BasicTextField
+ import androidx.compose.foundation.text.KeyboardOptions
+ import androidx.compose.foundation.text.input.TextFieldLineLimits
+ import androidx.compose.foundation.text.input.TextFieldState
+ import androidx.compose.foundation.text.input.clearText
+-import androidx.compose.material3.Button
+-import androidx.compose.material3.ButtonDefaults
+ import androidx.compose.material3.DropdownMenuItem
+ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.Icon
+@@ -51,6 +48,7 @@ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.focus.FocusRequester
+ import androidx.compose.ui.focus.focusRequester
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.graphics.SolidColor
+ import androidx.compose.ui.platform.Clipboard
+ import androidx.compose.ui.platform.LocalClipboard
+@@ -81,6 +79,7 @@ import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+ import tachiyomi.presentation.core.components.material.Scaffold
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.Button
+ import tachiyomi.presentation.core.screens.EmptyScreen
+ import tachiyomi.presentation.core.screens.LoadingScreen
+ import tachiyomi.presentation.core.util.plus
+@@ -179,14 +178,12 @@ fun TrackerSearch(
+                     Button(
+                         onClick = { onConfirmSelection(false) },
+                         modifier = Modifier.weight(1f),
+-                        elevation = ButtonDefaults.elevatedButtonElevation(),
+                     ) {
+                         Text(text = stringResource(MR.strings.action_track))
+                     }
+                     if (supportsPrivateTracking) {
+                         Button(
+                             onClick = { onConfirmSelection(true) },
+-                            elevation = ButtonDefaults.elevatedButtonElevation(),
+                         ) {
+                             Icon(
+                                 imageVector = MaterialSymbols.RoundedFilled.VisibilityOff,
+@@ -249,7 +246,7 @@ private fun SearchResultItem(
+     val type = trackSearch.publishing_type.toLowerCase(locale).capitalize(locale)
+     val status = trackSearch.publishing_status.toLowerCase(locale).capitalize(locale)
+     val description = trackSearch.summary.trim()
+-    val shape = RoundedCornerShape(16.dp)
++    val shape = RectangleShape
+     val borderColor = if (selected) MaterialTheme.colorScheme.outline else Color.Transparent
+     var dropDownMenuExpanded by remember { mutableStateOf(false) }
+     val scope = rememberCoroutineScope()
 diff --git a/app/src/main/java/eu/kanade/presentation/updates/UpdatesDeleteConfirmationDialog.kt b/app/src/main/java/eu/kanade/presentation/updates/UpdatesDeleteConfirmationDialog.kt
 index cd597ac..1ea3160 100644
 --- a/app/src/main/java/eu/kanade/presentation/updates/UpdatesDeleteConfirmationDialog.kt
@@ -3578,16 +5472,281 @@ index 07a4281..69dbb7d 100644
  
  @Composable
  fun extensionsTab(
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/migration/search/MigrateSourceSearchScreen.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/migration/search/MigrateSourceSearchScreen.kt
+index fe0e37a..a77937e 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/migration/search/MigrateSourceSearchScreen.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/migration/search/MigrateSourceSearchScreen.kt
+@@ -106,6 +106,7 @@ data class MigrateSourceSearchScreen(
+                 source = source,
+                 mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems(),
+                 columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
++                listing = "${state.listing.query} ${state.listing.filters.hashCode()}",
+                 displayMode = viewModel.displayMode,
+                 snackbarHostState = snackbarHostState,
+                 contentPadding = paddingValues,
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesTab.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesTab.kt
+index 35e7c3d..177c0ad 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesTab.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesTab.kt
+@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.launch
+ import mihon.icons.materialsymbols.MaterialSymbols
+ import mihon.icons.materialsymbols.rounded.FilterList
+-import mihon.icons.materialsymbols.rounded.TravelExplore
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.i18n.stringResource
+ 
+@@ -31,11 +30,6 @@ fun Screen.sourcesTab(): TabContent {
+     return TabContent(
+         titleRes = MR.strings.label_sources,
+         actions = listOf(
+-            AppBar.Action(
+-                title = stringResource(MR.strings.action_global_search),
+-                icon = MaterialSymbols.Rounded.TravelExplore,
+-                onClick = { navigator.push(GlobalSearchScreen()) },
+-            ),
+             AppBar.Action(
+                 title = stringResource(MR.strings.action_filter),
+                 icon = MaterialSymbols.Rounded.FilterList,
+@@ -51,6 +45,7 @@ fun Screen.sourcesTab(): TabContent {
+                 },
+                 onClickPin = viewModel::togglePin,
+                 onLongClickItem = viewModel::showSourceDialog,
++                onSearch = { navigator.push(GlobalSearchScreen()) },
+             )
+ 
+             state.dialog?.let { dialog ->
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesViewModel.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesViewModel.kt
+index 39c9ba6..ba7d08f 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesViewModel.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/SourcesViewModel.kt
+@@ -12,6 +12,8 @@ import eu.kanade.domain.source.interactor.GetEnabledSources
+ import eu.kanade.domain.source.interactor.ToggleSource
+ import eu.kanade.domain.source.interactor.ToggleSourcePin
+ import eu.kanade.presentation.browse.SourceUiModel
++import java.util.TreeMap
++import kotlin.time.Duration.Companion.seconds
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.channels.Channel
+ import kotlinx.coroutines.flow.MutableStateFlow
+@@ -29,8 +31,6 @@ import logcat.LogPriority
+ import tachiyomi.core.common.util.system.logcat
+ import tachiyomi.domain.source.model.Pin
+ import tachiyomi.domain.source.model.Source
+-import java.util.TreeMap
+-import kotlin.time.Duration.Companion.seconds
+ 
+ @Inject
+ @ViewModelKey
+@@ -62,7 +62,9 @@ class SourcesViewModel(
+         .flowOn(Dispatchers.IO)
+         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State())
+ 
+-    private fun toSourceUiModels(sources: List<Source>): List<SourceUiModel> {
++    private fun toSourceUiModels(all: List<Source>): List<SourceUiModel> {
++        // The one used last is there twice. While all of them are in sight, once is enough
++        val sources = if (all.size <= FEW) all.filterNot { it.isUsedLast } else all
+         val map = TreeMap<String, MutableList<Source>> { d1, d2 ->
+             // Sources without a lang defined will be placed at the end
+             when {
+@@ -126,6 +128,7 @@ class SourcesViewModel(
+ 
+     companion object {
+         const val PINNED_KEY = "pinned"
++        private const val FEW = 14
+         const val LAST_USED_KEY = "last_used"
+     }
+ }
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceScreen.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceScreen.kt
+index abcdf16..90071d9 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceScreen.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceScreen.kt
+@@ -1,17 +1,8 @@
+ package eu.kanade.tachiyomi.ui.browse.source.browse
+ 
+ import androidx.compose.foundation.background
+-import androidx.compose.foundation.horizontalScroll
+-import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.material3.FilterChip
+-import androidx.compose.material3.FilterChipDefaults
+-import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.SnackbarHost
+ import androidx.compose.material3.SnackbarHostState
+@@ -51,17 +42,14 @@ import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.flow.receiveAsFlow
+ import kotlinx.coroutines.launch
+ import mihon.feature.migration.dialog.MigrateMangaDialog
+-import mihon.icons.materialsymbols.MaterialSymbols
+-import mihon.icons.materialsymbols.rounded.FilterList
+-import mihon.icons.materialsymbols.rounded.Verified
+-import mihon.icons.materialsymbols.roundedfilled.Favorite
+ import mihon.presentation.core.util.collectAsLazyPagingItems
+ import tachiyomi.core.common.Constants
+ import tachiyomi.domain.source.model.StubSource
+ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.components.material.Scaffold
+-import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.InkStrip
++import tachiyomi.presentation.core.ink.InkWord
+ import tachiyomi.presentation.core.screens.LoadingScreen
+ import tachiyomi.source.local.LocalSource
+ 
+@@ -145,70 +133,34 @@ data class BrowseSourceScreen(
+                         onSearch = viewModel::search,
+                     )
+ 
+-                    Row(
+-                        modifier = Modifier
+-                            .horizontalScroll(rememberScrollState())
+-                            .padding(horizontal = MaterialTheme.padding.small),
+-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+-                    ) {
+-                        FilterChip(
+-                            selected = state.listing == Listing.Popular,
+-                            onClick = {
+-                                viewModel.resetFilters()
+-                                viewModel.setListing(Listing.Popular)
+-                            },
+-                            leadingIcon = {
+-                                Icon(
+-                                    imageVector = MaterialSymbols.RoundedFilled.Favorite,
+-                                    contentDescription = null,
+-                                    modifier = Modifier
+-                                        .size(FilterChipDefaults.IconSize),
+-                                )
+-                            },
+-                            label = {
+-                                Text(text = stringResource(MR.strings.popular))
+-                            },
+-                        )
++                    InkStrip {
++                        InkWord(
++                            stringResource(MR.strings.popular),
++                            black = state.listing == Listing.Popular,
++                            size = 28,
++                        ) {
++                            viewModel.resetFilters()
++                            viewModel.setListing(Listing.Popular)
++                        }
+                         if (source.supportsLatest) {
+-                            FilterChip(
+-                                selected = state.listing == Listing.Latest,
+-                                onClick = {
+-                                    viewModel.resetFilters()
+-                                    viewModel.setListing(Listing.Latest)
+-                                },
+-                                leadingIcon = {
+-                                    Icon(
+-                                        imageVector = MaterialSymbols.Rounded.Verified,
+-                                        contentDescription = null,
+-                                        modifier = Modifier
+-                                            .size(FilterChipDefaults.IconSize),
+-                                    )
+-                                },
+-                                label = {
+-                                    Text(text = stringResource(MR.strings.latest))
+-                                },
+-                            )
++                            InkWord(
++                                stringResource(MR.strings.latest),
++                                black = state.listing == Listing.Latest,
++                                size = 28,
++                            ) {
++                                viewModel.resetFilters()
++                                viewModel.setListing(Listing.Latest)
++                            }
+                         }
+                         if (state.filters.isNotEmpty()) {
+-                            FilterChip(
+-                                selected = state.listing is Listing.Search,
++                            InkWord(
++                                stringResource(MR.strings.action_filter),
++                                black = state.listing is Listing.Search,
++                                size = 28,
+                                 onClick = viewModel::openFilterSheet,
+-                                leadingIcon = {
+-                                    Icon(
+-                                        imageVector = MaterialSymbols.Rounded.FilterList,
+-                                        contentDescription = null,
+-                                        modifier = Modifier
+-                                            .size(FilterChipDefaults.IconSize),
+-                                    )
+-                                },
+-                                label = {
+-                                    Text(text = stringResource(MR.strings.action_filter))
+-                                },
+                             )
+                         }
+                     }
+-
+-                    HorizontalDivider()
+                 }
+             },
+             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+@@ -217,6 +169,7 @@ data class BrowseSourceScreen(
+                 source = source,
+                 mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems(),
+                 columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
++                listing = "${state.listing.query} ${state.listing.filters.hashCode()}",
+                 displayMode = viewModel.displayMode,
+                 snackbarHostState = snackbarHostState,
+                 contentPadding = paddingValues,
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceViewModel.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceViewModel.kt
-index 74e59e1..3da0061 100644
+index 74e59e1..066c3d7 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceViewModel.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceViewModel.kt
-@@ -153,7 +153,7 @@ class BrowseSourceViewModel(
+@@ -1,11 +1,9 @@
+ package eu.kanade.tachiyomi.ui.browse.source.browse
+ 
+ import android.content.res.Configuration
+-import androidx.compose.foundation.lazy.grid.GridCells
+ import androidx.compose.runtime.Immutable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.setValue
+-import androidx.compose.ui.unit.dp
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import androidx.paging.Pager
+@@ -29,6 +27,8 @@ import eu.kanade.tachiyomi.data.cache.CoverCache
+ import eu.kanade.tachiyomi.source.Source
+ import eu.kanade.tachiyomi.source.model.FilterList
+ import eu.kanade.tachiyomi.util.removeCovers
++import kotlin.time.Clock
++import kotlin.time.Duration.Companion.seconds
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.flow.MutableStateFlow
+@@ -58,8 +58,6 @@ import tachiyomi.domain.manga.model.MangaUpdate
+ import tachiyomi.domain.manga.model.MangaWithChapterCount
+ import tachiyomi.domain.source.interactor.GetRemoteManga
+ import tachiyomi.domain.source.service.SourceManager
+-import kotlin.time.Clock
+-import kotlin.time.Duration.Companion.seconds
+ import eu.kanade.tachiyomi.source.model.Filter as SourceModelFilter
+ 
+ @AssistedInject
+@@ -146,14 +144,13 @@ class BrowseSourceViewModel(
+         }
+         .stateIn(viewModelScope, SharingStarted.Lazily, emptyFlow())
+ 
+-    fun getColumnsPreference(orientation: Int): GridCells {
++    fun getColumnsPreference(orientation: Int): Int {
+         val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+-        val columns = if (isLandscape) {
++        return if (isLandscape) {
+             libraryPreferences.landscapeColumns
          } else {
              libraryPreferences.portraitColumns
          }.get()
 -        return if (columns == 0) GridCells.Adaptive(128.dp) else GridCells.Fixed(columns)
-+        return if (columns == 0) GridCells.Adaptive(180.dp) else GridCells.Fixed(columns)
      }
  
      fun resetFilters() {
@@ -3611,6 +5770,31 @@ index 82e573d..941950a 100644
  
  @Composable
  fun SourceFilterDialog(
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/GlobalSearchViewModel.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/GlobalSearchViewModel.kt
+index 3b0de4e..2d18fb7 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/GlobalSearchViewModel.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/GlobalSearchViewModel.kt
+@@ -43,6 +43,8 @@ class GlobalSearchViewModel(
+ 
+     init {
+         extensionFilter = initialExtensionFilter
++        // With nothing pinned, the pinned ones alone would find nothing
++        if (pinnedSources.isEmpty()) updateState { it.copy(sourceFilter = SourceFilter.All, hasPinned = false) }
+         if (initialQuery.isNotBlank() || !initialExtensionFilter.isNullOrBlank()) {
+             if (extensionFilter != null) {
+                 // we're going to use custom extension filter instead
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/SearchViewModel.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/SearchViewModel.kt
+index 86c6474..d42ea31 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/SearchViewModel.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/SearchViewModel.kt
+@@ -220,6 +220,7 @@ abstract class SearchViewModel(
+         val searchQuery: String? = null,
+         val sourceFilter: SourceFilter = SourceFilter.PinnedOnly,
+         val onlyShowHasResults: Boolean = false,
++        val hasPinned: Boolean = true,
+         val items: Map<Source, SearchItemResult> = mapOf(),
+         val dialog: Dialog? = null,
+     ) {
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeScreen.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeScreen.kt
 index a2b5add..fa7064c 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeScreen.kt
@@ -4051,10 +6235,22 @@ index f0d30fe..eb2aa57 100644
          activeCategoryIndex.update { index }
          // Coerce here rather than reading it back off [state], which is derived asynchronously
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt
-index 3984efa..227b2f0 100644
+index 3984efa..82da858 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt
-@@ -89,6 +89,7 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
+@@ -33,11 +33,9 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
+ import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.verticalScroll
+-import androidx.compose.material3.Button
+ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+@@ -89,6 +87,7 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
  import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
  import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreen
  import eu.kanade.tachiyomi.ui.home.HomeScreen
@@ -4062,7 +6258,21 @@ index 3984efa..227b2f0 100644
  import eu.kanade.tachiyomi.ui.manga.MangaScreen
  import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
  import eu.kanade.tachiyomi.ui.more.OnboardingScreen
-@@ -107,6 +108,7 @@ import kotlinx.coroutines.flow.callbackFlow
+@@ -98,6 +97,13 @@ import eu.kanade.tachiyomi.util.system.isBenchmarkBuildType
+ import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
+ import eu.kanade.tachiyomi.util.system.updaterEnabled
+ import eu.kanade.tachiyomi.util.view.setComposeContent
++import kotlin.time.Clock
++import kotlin.time.Duration.Companion.days
++import kotlin.time.Duration.Companion.hours
++import kotlin.time.Duration.Companion.seconds
++import kotlin.time.Instant
++import kotlin.time.TimeSource
++import kotlin.time.times
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.channels.awaitClose
+@@ -107,6 +113,7 @@ import kotlinx.coroutines.flow.callbackFlow
  import kotlinx.coroutines.flow.collectLatest
  import kotlinx.coroutines.flow.drop
  import kotlinx.coroutines.flow.filter
@@ -4070,6 +6280,23 @@ index 3984efa..227b2f0 100644
  import kotlinx.coroutines.flow.launchIn
  import kotlinx.coroutines.flow.onEach
  import kotlinx.coroutines.launch
+@@ -128,14 +135,9 @@ import tachiyomi.i18n.MR
+ import tachiyomi.presentation.core.components.material.Scaffold
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.Button
++import tachiyomi.presentation.core.ink.OutlinedButton
+ import tachiyomi.presentation.core.util.collectAsState
+-import kotlin.time.Clock
+-import kotlin.time.Duration.Companion.days
+-import kotlin.time.Duration.Companion.hours
+-import kotlin.time.Duration.Companion.seconds
+-import kotlin.time.Instant
+-import kotlin.time.TimeSource
+-import kotlin.time.times
+ 
+ class MainActivity : BaseActivity() {
+ 
 @@ -183,6 +185,18 @@ class MainActivity : BaseActivity() {
          // while the crash screen tells what went wrong and lets the logs be shared
          lifecycleScope.launch { databaseRepository.awaitOpen() }
@@ -4104,6 +6331,62 @@ index 3984efa..227b2f0 100644
              Constants.SHORTCUT_MANGA -> {
                  val idToOpen = intent.extras?.getLong(Constants.MANGA_EXTRA) ?: return false
                  navigator.popUntilRoot()
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreen.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreen.kt
+index 368a67b..7e03e3f 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreen.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreen.kt
+@@ -147,6 +147,7 @@ class MangaScreen(
+             },
+             onTagSearch = { scope.launch { performGenreSearch(navigator, it, viewModel.source!!) } },
+             onFilterButtonClicked = viewModel::showSettingsDialog,
++            onFlipOrder = { viewModel.setSorting(successState.manga.sorting) },
+             onRefresh = viewModel::fetchAllFromSource,
+             onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
+             onSearch = { query, global -> scope.launch { performSearch(navigator, query, global) } },
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaViewModel.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaViewModel.kt
+index 64d32d0..e632e3e 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaViewModel.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaViewModel.kt
+@@ -1128,7 +1128,7 @@ class MangaViewModel(
+             }
+ 
+             val hasReadChapters by lazy {
+-                chapters.fastAny { it.chapter.read }
++                chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 }
+             }
+ 
+             val missingChapterCount by lazy {
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/manga/track/TrackInfoDialog.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/manga/track/TrackInfoDialog.kt
+index 4f1fca5..bc0c515 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/manga/track/TrackInfoDialog.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/manga/track/TrackInfoDialog.kt
+@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.systemBars
+ import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.text.input.rememberTextFieldState
+ import androidx.compose.material3.ButtonDefaults
+-import androidx.compose.material3.FilledTonalButton
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.SelectableDates
+@@ -60,6 +59,8 @@ import eu.kanade.tachiyomi.util.lang.convertEpochMillisZone
+ import eu.kanade.tachiyomi.util.system.copyToClipboard
+ import eu.kanade.tachiyomi.util.system.openInBrowser
+ import eu.kanade.tachiyomi.util.system.toast
++import kotlin.time.Clock
++import kotlin.time.Instant
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+@@ -92,8 +93,7 @@ import tachiyomi.presentation.core.components.LabeledCheckbox
+ import tachiyomi.presentation.core.components.material.AlertDialogContent
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
+-import kotlin.time.Clock
+-import kotlin.time.Instant
++import tachiyomi.presentation.core.ink.FilledTonalButton
+ 
+ data class TrackInfoDialogHomeScreen(
+     private val mangaId: Long,
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt
 index f2609d2..bfcc3bf 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt
@@ -4171,7 +6454,7 @@ index f2609d2..bfcc3bf 100644
      private var _downloadQueueState: MutableStateFlow<DownloadQueueState> = MutableStateFlow(DownloadQueueState.Stopped)
      val downloadQueueState: StateFlow<DownloadQueueState> = _downloadQueueState.asStateFlow()
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt
-index 8232cbd..ad07402 100644
+index 8232cbd..aa4181d 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt
 @@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.Arrangement
@@ -4183,7 +6466,7 @@ index 8232cbd..ad07402 100644
  import androidx.compose.material3.CircularProgressIndicator
  import androidx.compose.material3.Text
  import androidx.compose.runtime.Composable
-@@ -52,10 +50,7 @@ import eu.kanade.presentation.reader.DisplayRefreshHost
+@@ -52,10 +50,8 @@ import eu.kanade.presentation.reader.DisplayRefreshHost
  import eu.kanade.presentation.reader.OrientationSelectDialog
  import eu.kanade.presentation.reader.ReaderContentOverlay
  import eu.kanade.presentation.reader.ReaderPageActionsDialog
@@ -4191,10 +6474,11 @@ index 8232cbd..ad07402 100644
  import eu.kanade.presentation.reader.ReadingModeSelectDialog
 -import eu.kanade.presentation.reader.appbars.ReaderAppBars
 -import eu.kanade.presentation.reader.components.ChapterNavigatorType
++import eu.kanade.presentation.reader.appbars.ReaderInkBars
  import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
  import eu.kanade.tachiyomi.R
  import eu.kanade.tachiyomi.data.coil.ImageDecoder
-@@ -76,7 +71,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+@@ -76,13 +72,15 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
  import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
  import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
  import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -4202,16 +6486,52 @@ index 8232cbd..ad07402 100644
  import eu.kanade.tachiyomi.ui.webview.WebViewActivity
  import eu.kanade.tachiyomi.util.system.openInBrowser
  import eu.kanade.tachiyomi.util.system.readerBackgroundColor
-@@ -103,6 +97,8 @@ import tachiyomi.i18n.MR
- import tachiyomi.presentation.core.util.collectAsState
- import java.io.ByteArrayOutputStream
- import kotlin.time.Duration.Companion.seconds
+ import eu.kanade.tachiyomi.util.system.toShareIntent
+ import eu.kanade.tachiyomi.util.system.toast
+ import eu.kanade.tachiyomi.util.view.setComposeContent
++import java.io.ByteArrayOutputStream
++import java.io.File
++import kotlin.time.Duration.Companion.seconds
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.flow.distinctUntilChanged
+@@ -96,13 +94,13 @@ import kotlinx.coroutines.launch
+ import logcat.LogPriority
+ import mihon.app.di.AppGraph
+ import mihon.core.metro.metroGraph
++import org.json.JSONObject
+ import tachiyomi.core.common.Constants
+ import tachiyomi.core.common.i18n.stringResource
+ import tachiyomi.core.common.util.system.logcat
+ import tachiyomi.i18n.MR
 +import tachiyomi.presentation.core.ink.AlertDialog
-+import eu.kanade.presentation.reader.appbars.ReaderInkBars
+ import tachiyomi.presentation.core.util.collectAsState
+-import java.io.ByteArrayOutputStream
+-import kotlin.time.Duration.Companion.seconds
  
  class ReaderActivity : BaseActivity() {
  
-@@ -250,7 +246,6 @@ class ReaderActivity : BaseActivity() {
+@@ -146,7 +144,19 @@ class ReaderActivity : BaseActivity() {
+     /**
+      * Called when the activity is created. Initializes the presenter and configuration.
+      */
++    /**
++     * After an update of the application the system opens again what was in front, but without saying which chapter:
++     * the reader would close, and take with it the first touch on the home screen. The last one read is known.
++     */
++    private fun goOnFromLast() {
++        if (intent.hasExtra("chapter")) return
++        runCatching { JSONObject(File(getExternalFilesDir(null), "last.json").readText()) }.onSuccess {
++            intent.putExtra("manga", it.getLong("manga")).putExtra("chapter", it.getLong("id"))
++        }
++    }
++
+     override fun onCreate(savedInstanceState: Bundle?) {
++        goOnFromLast()
+         graph.inject(this)
+         registerSecureActivity(this)
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+@@ -250,7 +260,6 @@ class ReaderActivity : BaseActivity() {
  
      private fun ReaderActivityBinding.setComposeOverlay(): Unit = composeOverlay.setComposeContent {
          val state by viewModel.state.collectAsState()
@@ -4219,7 +6539,7 @@ index 8232cbd..ad07402 100644
          val settingsviewModel = remember {
              ReaderSettingsViewModel(
                  readerState = viewModel.state,
-@@ -261,16 +256,6 @@ class ReaderActivity : BaseActivity() {
+@@ -261,16 +270,6 @@ class ReaderActivity : BaseActivity() {
          }
  
          Box(modifier = Modifier.fillMaxSize()) {
@@ -4236,7 +6556,7 @@ index 8232cbd..ad07402 100644
              ContentOverlay(state = state)
  
              AppBars(state = state)
-@@ -296,8 +281,6 @@ class ReaderActivity : BaseActivity() {
+@@ -296,8 +295,6 @@ class ReaderActivity : BaseActivity() {
              is ReaderViewModel.Dialog.Settings -> {
                  ReaderSettingsDialog(
                      onDismissRequest = onDismissRequest,
@@ -4245,7 +6565,16 @@ index 8232cbd..ad07402 100644
                      viewModel = settingsviewModel,
                  )
              }
-@@ -449,75 +432,35 @@ class ReaderActivity : BaseActivity() {
+@@ -383,6 +380,8 @@ class ReaderActivity : BaseActivity() {
+      */
+     override fun finish() {
+         viewModel.onActivityFinish()
++        // Opened by the home screen, with nothing below: the page of the manga is where one would come from
++        if (isTaskRoot) openMangaScreen()
+         super.finish()
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+             overrideActivityTransition(
+@@ -449,75 +448,35 @@ class ReaderActivity : BaseActivity() {
      @Composable
      fun AppBars(state: ReaderViewModel.State) {
          val isHttpSource = state.source is HttpSource
@@ -4342,10 +6671,41 @@ index 8232cbd..ad07402 100644
      }
  
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt
-index c896926..63d8511 100644
+index c896926..13dcaee 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt
-@@ -78,6 +78,7 @@ import kotlinx.coroutines.sync.withLock
+@@ -1,6 +1,7 @@
+ package eu.kanade.tachiyomi.ui.reader
+ 
+ import android.content.Context
++import android.graphics.Bitmap
+ import android.net.Uri
+ import androidx.annotation.IntRange
+ import androidx.compose.runtime.Immutable
+@@ -9,6 +10,10 @@ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.createSavedStateHandle
+ import androidx.lifecycle.viewModelScope
+ import androidx.lifecycle.viewmodel.CreationExtras
++import coil3.imageLoader
++import coil3.request.ImageRequest
++import coil3.request.allowHardware
++import coil3.toBitmap
+ import dev.zacsweers.metro.AppScope
+ import dev.zacsweers.metro.Assisted
+ import dev.zacsweers.metro.AssistedFactory
+@@ -55,6 +60,11 @@ import eu.kanade.tachiyomi.util.lang.byteSize
+ import eu.kanade.tachiyomi.util.storage.DiskUtil
+ import eu.kanade.tachiyomi.util.storage.cacheImageDir
+ import eu.kanade.tachiyomi.util.system.activeNetworkState
++import java.io.File
++import java.io.IOException
++import kotlin.time.Clock
++import kotlin.time.Duration.Companion.seconds
++import kotlin.time.Instant
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+@@ -78,6 +88,7 @@ import kotlinx.coroutines.sync.withLock
  import kotlinx.coroutines.withContext
  import logcat.LogPriority
  import mihon.core.metro.AppCoroutineScope
@@ -4353,16 +6713,17 @@ index c896926..63d8511 100644
  import tachiyomi.core.common.preference.toggle
  import tachiyomi.core.common.util.system.logcat
  import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
-@@ -95,6 +96,8 @@ import tachiyomi.domain.manga.model.Manga
+@@ -95,9 +106,6 @@ import tachiyomi.domain.manga.model.Manga
  import tachiyomi.domain.source.service.SourceManager
  import tachiyomi.source.local.image.LocalCoverManager
  import tachiyomi.source.local.isLocal
-+import java.io.File
-+import java.io.IOException
- import kotlin.time.Clock
- import kotlin.time.Duration.Companion.seconds
- import kotlin.time.Instant
-@@ -755,6 +758,34 @@ class ReaderViewModel(
+-import kotlin.time.Clock
+-import kotlin.time.Duration.Companion.seconds
+-import kotlin.time.Instant
+ 
+ /**
+  * Presenter used by the activity to perform background operations.
+@@ -755,6 +763,46 @@ class ReaderViewModel(
              chapterReadStartTime = null
  
              upsertHistory.await(HistoryUpdate(chapterId, endTime, sessionReadDuration))
@@ -4373,7 +6734,7 @@ index c896926..63d8511 100644
 +    /**
 +     * Leaves what is being read where the home screen of the tablet can see it, to go on from there.
 +     */
-+    private fun writeLastRead(readerChapter: ReaderChapter) {
++    private suspend fun writeLastRead(readerChapter: ReaderChapter) {
 +        val manga = manga ?: return
 +        val dir = context.getExternalFilesDir(null) ?: return
 +        val chapter = readerChapter.chapter
@@ -4381,7 +6742,19 @@ index c896926..63d8511 100644
 +            ?: coverCache.getCoverFile(manga.thumbnailUrl)?.takeIf { it.exists() }
 +        try {
 +            val picture = File(dir, "last.cover")
-+            if (cover != null) cover.copyTo(picture, overwrite = true) else picture.delete()
++            if (cover != null) {
++                cover.copyTo(picture, overwrite = true)
++            } else {
++                // Only the covers of the library are kept in a file
++                val seen = context.imageLoader.execute(
++                    ImageRequest.Builder(context).data(manga).size(720, 1080).allowHardware(false).build(),
++                ).image?.toBitmap()
++                if (seen == null) {
++                    picture.delete()
++                } else {
++                    picture.outputStream().use { seen.compress(Bitmap.CompressFormat.JPEG, 90, it) }
++                }
++            }
 +            val next = File(dir, "last.json.new")
 +            next.writeText(
 +                JSONObject()
@@ -4602,10 +6975,10 @@ index 0000000..3388640
 +}
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetView.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetView.kt
 new file mode 100644
-index 0000000..94c7580
+index 0000000..576ced9
 --- /dev/null
 +++ b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetView.kt
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,215 @@
 +package eu.kanade.tachiyomi.ui.reader.viewer.sheet
 +
 +import android.annotation.SuppressLint
@@ -4772,6 +7145,9 @@ index 0000000..94c7580
 +                val dx = b.x - a.x
 +                val dy = b.y - a.y
 +                if (maxOf(abs(dx), abs(dy)) < 40 * density) return false
++                // From the lower or the upper edge one wants the dock or the shade, not another page
++                val edge = EDGE * density
++                if (abs(dy) > abs(dx) && (if (dy < 0) a.y > height - edge else a.y < edge)) return true
 +                if (abs(dx) > abs(dy)) hands.swipe(if (dx > 0) 1 else -1, 0) else hands.swipe(0, if (dy > 0) 1 else -1)
 +                return true
 +            }
@@ -4814,6 +7190,8 @@ index 0000000..94c7580
 +
 +    private companion object {
 +        const val SIDE = .32f
++        /** How far from the lower and upper edge a swipe still belongs to the system, in dp. */
++        const val EDGE = 64
 +    }
 +}
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetViewer.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/SheetViewer.kt
@@ -6057,10 +8435,10 @@ index 6eb81ae..f9cd294 100644
              }
 diff --git a/app/src/main/res/values-it/sheet.xml b/app/src/main/res/values-it/sheet.xml
 new file mode 100644
-index 0000000..04b7465
+index 0000000..5f9b02a
 --- /dev/null
 +++ b/app/src/main/res/values-it/sheet.xml
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,63 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="sheet_loading">Carico…</string>
@@ -6108,6 +8486,21 @@ index 0000000..04b7465
 +    <string name="shelf_delete_detail">Il file sparisce dal tablet. Nella chat resta, da riscaricare.</string>
 +    <string name="shelf_not_renamed">Non riesco a rinominarlo. Se succede ancora, scegli di nuovo la cartella nelle impostazioni</string>
 +    <string name="shelf_not_deleted">Non riesco a eliminarlo. Se succede ancora, scegli di nuovo la cartella nelle impostazioni</string>
++    <string name="chapters_from_last">Dall\'ultimo</string>
++    <string name="chapters_from_first">Dal primo</string>
++    <string name="find_title">Cerca un titolo in tutte le fonti</string>
++    <string name="catalog_page">Pagina %d</string>
++    <string name="catalog_all">Tutti ›</string>
++    <plurals name="chapters_count">
++        <item quantity="one">%d capitolo</item>
++        <item quantity="many">%d capitoli</item>
++        <item quantity="other">%d capitoli</item>
++    </plurals>
++    <plurals name="chapters_read">
++        <item quantity="one">%d letto</item>
++        <item quantity="many">%d letti</item>
++        <item quantity="other">%d letti</item>
++    </plurals>
 +</resources>
 diff --git a/app/src/main/res/values/ink.xml b/app/src/main/res/values/ink.xml
 new file mode 100644
@@ -6133,10 +8526,10 @@ index 0000000..03d8f43
 +</resources>
 diff --git a/app/src/main/res/values/sheet.xml b/app/src/main/res/values/sheet.xml
 new file mode 100644
-index 0000000..2b99224
+index 0000000..5097099
 --- /dev/null
 +++ b/app/src/main/res/values/sheet.xml
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,61 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="sheet_loading">Loading…</string>
@@ -6184,6 +8577,19 @@ index 0000000..2b99224
 +    <string name="shelf_delete_detail">The file goes from the tablet. In the chat it stays, to be downloaded again.</string>
 +    <string name="shelf_not_renamed">I cannot rename it. Choose the folder again in the settings if this goes on</string>
 +    <string name="shelf_not_deleted">I cannot delete it. Choose the folder again in the settings if this goes on</string>
++    <string name="chapters_from_last">Newest first</string>
++    <string name="chapters_from_first">Oldest first</string>
++    <string name="find_title">Find a title in every source</string>
++    <string name="catalog_page">Page %d</string>
++    <string name="catalog_all">All ›</string>
++    <plurals name="chapters_count">
++        <item quantity="one">%d chapter</item>
++        <item quantity="other">%d chapters</item>
++    </plurals>
++    <plurals name="chapters_read">
++        <item quantity="one">%d read</item>
++        <item quantity="other">%d read</item>
++    </plurals>
 +</resources>
 diff --git a/app/src/test/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/StripCutterTest.kt b/app/src/test/java/eu/kanade/tachiyomi/ui/reader/viewer/sheet/StripCutterTest.kt
 new file mode 100644
@@ -6368,22 +8774,44 @@ index ee2a05d..bf0e09e 100644
          color = iconColor,
          fontWeight = FontWeight.Medium,
          maxLines = 1,
+diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/components/CircularProgressIndicator.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/components/CircularProgressIndicator.kt
+index b123e26..2603e5d 100644
+--- a/presentation-core/src/main/java/tachiyomi/presentation/core/components/CircularProgressIndicator.kt
++++ b/presentation-core/src/main/java/tachiyomi/presentation/core/components/CircularProgressIndicator.kt
+@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.material3.Button
+ import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.ProgressIndicatorDefaults
+@@ -30,6 +29,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.rotate
+ import androidx.compose.ui.tooling.preview.Preview
++import tachiyomi.presentation.core.ink.Button
+ 
+ /**
+  * A combined [CircularProgressIndicator] that always rotates.
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/components/LazyColumnWithAction.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/components/LazyColumnWithAction.kt
-index de2f763..627694a 100644
+index de2f763..4b9e1b7 100644
 --- a/presentation-core/src/main/java/tachiyomi/presentation/core/components/LazyColumnWithAction.kt
 +++ b/presentation-core/src/main/java/tachiyomi/presentation/core/components/LazyColumnWithAction.kt
-@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
+@@ -5,15 +5,15 @@ import androidx.compose.foundation.layout.PaddingValues
  import androidx.compose.foundation.layout.fillMaxSize
  import androidx.compose.foundation.layout.fillMaxWidth
  import androidx.compose.foundation.layout.padding
 -import androidx.compose.foundation.lazy.LazyColumn
  import androidx.compose.foundation.lazy.LazyListScope
- import androidx.compose.material3.Button
+-import androidx.compose.material3.Button
  import androidx.compose.material3.HorizontalDivider
-@@ -14,6 +13,7 @@ import androidx.compose.material3.Text
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
  import androidx.compose.runtime.Composable
  import androidx.compose.ui.Modifier
  import androidx.compose.ui.unit.dp
++import tachiyomi.presentation.core.ink.Button
 +import tachiyomi.presentation.core.ink.LazyColumn
  
  @Composable
@@ -6429,18 +8857,22 @@ index e5d27e0..9e30d0c 100644
  /**
   * LazyColumn with scrollbar.
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/components/SettingsItems.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/components/SettingsItems.kt
-index ca367ad..f6cd6f8 100644
+index ca367ad..3013f7f 100644
 --- a/presentation-core/src/main/java/tachiyomi/presentation/core/components/SettingsItems.kt
 +++ b/presentation-core/src/main/java/tachiyomi/presentation/core/components/SettingsItems.kt
-@@ -61,6 +61,7 @@ import tachiyomi.presentation.core.i18n.stringResource
+@@ -58,6 +58,7 @@ import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
+ import tachiyomi.presentation.core.components.material.Slider
+ import tachiyomi.presentation.core.components.material.padding
+ import tachiyomi.presentation.core.i18n.stringResource
++import tachiyomi.presentation.core.ink.InkBorder
  import tachiyomi.presentation.core.theme.header
  import tachiyomi.presentation.core.util.collectAsState
  import tachiyomi.presentation.core.util.secondaryItemAlpha
-+import tachiyomi.presentation.core.ink.InkBorder
- 
- object SettingsItemsPaddings {
-     val Horizontal = 24.dp
-@@ -313,6 +314,10 @@ fun SelectItem(
+@@ -309,10 +310,13 @@ fun SelectItem(
+                     expanded = expanded,
+                 )
+             },
+-            colors = ExposedDropdownMenuDefaults.textFieldColors(),
          )
  
          ExposedDropdownMenu(
@@ -6576,6 +9008,36 @@ index 601cd8e..5db8f67 100644
  private val ThumbShape = RoundedCornerShape(ThumbThickness / 2)
  private val ScrollBarVisibilityDuration = 2.seconds
  private val ImmediateFadeOutAnimationSpec = tween<Float>(
+diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/components/material/Button.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/components/material/Button.kt
+index 435c6f2..2546b04 100644
+--- a/presentation-core/src/main/java/tachiyomi/presentation/core/components/material/Button.kt
++++ b/presentation-core/src/main/java/tachiyomi/presentation/core/components/material/Button.kt
+@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+@@ -54,7 +55,7 @@ fun TextButton(
+     enabled: Boolean = true,
+     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+     elevation: ButtonElevation? = null,
+-    shape: Shape = M3ButtonDefaults.textShape,
++    shape: Shape = RectangleShape,
+     border: BorderStroke? = null,
+     colors: ButtonColors = ButtonColors(
+         containerColor = Color.Transparent,
+@@ -91,7 +92,7 @@ fun Button(
+     enabled: Boolean = true,
+     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+     elevation: ButtonElevation? = ButtonDefaults.buttonElevation(),
+-    shape: Shape = M3ButtonDefaults.textShape,
++    shape: Shape = RectangleShape,
+     border: BorderStroke? = null,
+     colors: ButtonColors = ButtonDefaults.buttonColors(),
+     contentPadding: PaddingValues = M3ButtonDefaults.ContentPadding,
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/components/material/Constants.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/components/material/Constants.kt
 index 3f3a843..2a87979 100644
 --- a/presentation-core/src/main/java/tachiyomi/presentation/core/components/material/Constants.kt
@@ -6604,6 +9066,86 @@ index 84e33f7..1789180 100644
                  )
              }
          },
+diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkButtons.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkButtons.kt
+new file mode 100644
+index 0000000..c36257d
+--- /dev/null
++++ b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkButtons.kt
+@@ -0,0 +1,74 @@
++package tachiyomi.presentation.core.ink
++
++import androidx.compose.foundation.BorderStroke
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.RowScope
++import androidx.compose.material3.ButtonColors
++import androidx.compose.material3.ButtonDefaults
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.RectangleShape
++import androidx.compose.ui.graphics.Shape
++
++/*
++ * The buttons of Material with straight corners. Theirs come from a token that the shapes of the theme do not reach.
++ */
++
++@Composable
++fun Button(
++    onClick: () -> Unit,
++    modifier: Modifier = Modifier,
++    enabled: Boolean = true,
++    shape: Shape = RectangleShape,
++    colors: ButtonColors = ButtonDefaults.buttonColors(),
++    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
++    content: @Composable RowScope.() -> Unit,
++) = androidx.compose.material3.Button(
++    onClick = onClick,
++    modifier = modifier,
++    enabled = enabled,
++    shape = shape,
++    colors = colors,
++    contentPadding = contentPadding,
++    content = content,
++)
++
++@Composable
++fun OutlinedButton(
++    onClick: () -> Unit,
++    modifier: Modifier = Modifier,
++    enabled: Boolean = true,
++    shape: Shape = RectangleShape,
++    colors: ButtonColors = ButtonDefaults.outlinedButtonColors(),
++    border: BorderStroke? = InkBorder,
++    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
++    content: @Composable RowScope.() -> Unit,
++) = androidx.compose.material3.OutlinedButton(
++    onClick = onClick,
++    modifier = modifier,
++    enabled = enabled,
++    shape = shape,
++    colors = colors,
++    border = border,
++    contentPadding = contentPadding,
++    content = content,
++)
++
++@Composable
++fun FilledTonalButton(
++    onClick: () -> Unit,
++    modifier: Modifier = Modifier,
++    enabled: Boolean = true,
++    shape: Shape = RectangleShape,
++    colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
++    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
++    content: @Composable RowScope.() -> Unit,
++) = androidx.compose.material3.FilledTonalButton(
++    onClick = onClick,
++    modifier = modifier,
++    enabled = enabled,
++    shape = shape,
++    colors = colors,
++    contentPadding = contentPadding,
++    content = content,
++)
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkDialogs.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkDialogs.kt
 new file mode 100644
 index 0000000..b98f2e9
@@ -6680,13 +9222,14 @@ index 0000000..b98f2e9
 +)
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkPages.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkPages.kt
 new file mode 100644
-index 0000000..7c905d5
+index 0000000..d961367
 --- /dev/null
 +++ b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkPages.kt
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,150 @@
 +package tachiyomi.presentation.core.ink
 +
 +import androidx.compose.foundation.OverscrollEffect
++import androidx.compose.foundation.ScrollState
 +import androidx.compose.foundation.gestures.FlingBehavior
 +import androidx.compose.foundation.gestures.ScrollableDefaults
 +import androidx.compose.foundation.gestures.ScrollableState
@@ -6701,7 +9244,9 @@ index 0000000..7c905d5
 +import androidx.compose.foundation.lazy.rememberLazyListState
 +import androidx.compose.foundation.rememberOverscrollEffect
 +import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.composed
@@ -6709,8 +9254,8 @@ index 0000000..7c905d5
 +import androidx.compose.ui.input.pointer.changedToUp
 +import androidx.compose.ui.input.pointer.pointerInput
 +import androidx.compose.ui.unit.dp
-+import kotlinx.coroutines.launch
 +import kotlin.math.abs
++import kotlinx.coroutines.launch
 +import androidx.compose.foundation.lazy.LazyColumn as ScrollingLazyColumn
 +
 +/** A list that does not scroll: one stroke of the finger, one page, one redraw. */
@@ -6745,6 +9290,35 @@ index 0000000..7c905d5
 +        val top = state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y + it.size.height > 0 }
 +        if (top != null && top.offset.y < -1 && state.canScrollBackward && top.size.height < page) {
 +            state.scrollBy((top.offset.y + top.size.height).toFloat())
++        }
++    }
++}
++
++/** A column that is longer than its place. It wants `verticalScroll(state, enabled = false)` after it. */
++fun Modifier.inkPages(state: ScrollState): Modifier = inkPages(state) { forward ->
++    val page = state.viewportSize * .9f
++    state.scrollBy(if (forward) page else -page)
++}
++
++/** What is already laid in pages: a stroke up or to the left is the next one. */
++fun Modifier.inkStroke(turn: (forward: Boolean) -> Unit): Modifier = composed {
++    val act by rememberUpdatedState(turn)
++    pointerInput(Unit) {
++        awaitEachGesture {
++            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
++            var mine = false
++            while (true) {
++                val e = awaitPointerEvent(PointerEventPass.Initial)
++                val c = e.changes.firstOrNull { it.id == down.id } ?: break
++                val d = c.position - down.position
++                val far = if (abs(d.x) > abs(d.y)) d.x else d.y
++                if (abs(far) > viewConfiguration.touchSlop) mine = true
++                if (mine) {
++                    if (c.changedToUp() && abs(far) > 24.dp.toPx()) act(far < 0)
++                    e.changes.forEach { it.consume() }
++                }
++                if (!c.pressed) break
++            }
 +        }
 +    }
 +}
@@ -6804,10 +9378,10 @@ index 0000000..7c905d5
 +)
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkParts.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkParts.kt
 new file mode 100644
-index 0000000..470cc34
+index 0000000..286bf53
 --- /dev/null
 +++ b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkParts.kt
-@@ -0,0 +1,236 @@
+@@ -0,0 +1,279 @@
 +package tachiyomi.presentation.core.ink
 +
 +import androidx.compose.foundation.background
@@ -6816,6 +9390,7 @@ index 0000000..470cc34
 +import androidx.compose.foundation.gestures.awaitEachGesture
 +import androidx.compose.foundation.gestures.awaitFirstDown
 +import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Arrangement
 +import androidx.compose.foundation.layout.Box
 +import androidx.compose.foundation.layout.BoxScope
 +import androidx.compose.foundation.layout.Column
@@ -6828,7 +9403,6 @@ index 0000000..470cc34
 +import androidx.compose.foundation.layout.size
 +import androidx.compose.foundation.layout.width
 +import androidx.compose.foundation.rememberScrollState
-+import androidx.compose.foundation.shape.RoundedCornerShape
 +import androidx.compose.foundation.verticalScroll
 +import androidx.compose.material3.Icon
 +import androidx.compose.material3.Text
@@ -6841,7 +9415,6 @@ index 0000000..470cc34
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.composed
-+import androidx.compose.ui.draw.clip
 +import androidx.compose.ui.draw.drawBehind
 +import androidx.compose.ui.geometry.CornerRadius
 +import androidx.compose.ui.geometry.Offset
@@ -6851,6 +9424,7 @@ index 0000000..470cc34
 +import androidx.compose.ui.graphics.drawscope.Stroke
 +import androidx.compose.ui.graphics.vector.ImageVector
 +import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.text.style.TextAlign
 +import androidx.compose.ui.text.style.TextOverflow
 +import androidx.compose.ui.unit.Dp
 +import androidx.compose.ui.unit.dp
@@ -6860,7 +9434,7 @@ index 0000000..470cc34
 +
 +val InkFootHeight = 96.dp
 +
-+private val Frame = RoundedCornerShape(28.dp)
++val InkStripHeight = 62.dp
 +
 +/** Touches without waves and shades: the panel would show them after the finger has gone. */
 +fun Modifier.inkTouch(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
@@ -6927,11 +9501,14 @@ index 0000000..470cc34
 +    black: Boolean = false,
 +    size: Int = 34,
 +    pad: Dp = 24.dp,
++    count: Int? = null,
++    center: Boolean = false,
 +    onClick: () -> Unit,
 +) {
 +    Row(
 +        modifier.fillMaxHeight().background(if (black) Color.Black else Color.Transparent).inkTouch(onClick = onClick)
 +            .padding(horizontal = pad),
++        horizontalArrangement = if (center) Arrangement.Center else Arrangement.Start,
 +        verticalAlignment = Alignment.CenterVertically,
 +    ) {
 +        Text(
@@ -6941,10 +9518,42 @@ index 0000000..470cc34
 +            maxLines = 1,
 +            overflow = TextOverflow.Ellipsis,
 +        )
++        if (count != null) {
++            Text(
++                count.toString(),
++                Modifier.padding(start = 6.dp, bottom = 14.dp),
++                color = if (black) Color.White else Color.Black,
++                style = InkType.display(20),
++            )
++        }
 +    }
 +}
 +
-+/** A list of entries in a rounded frame. It opens where it is called, on the side that has room. */
++/** The row of words under the title. The one that is on is a black block, as in the row along the bottom edge. */
++@Composable
++fun InkStrip(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
++    Column(modifier.fillMaxWidth().background(Color.White)) {
++        Row(Modifier.fillMaxWidth().height(InkStripHeight), verticalAlignment = Alignment.CenterVertically, content = content)
++        InkLine()
++    }
++}
++
++/** Page before, page after, and where one is. */
++@Composable
++fun InkTurn(where: String, back: Boolean, forward: Boolean, onTurn: (Boolean) -> Unit) {
++    InkFoot {
++        @Composable
++        fun arrow(s: String, on: Boolean, ahead: Boolean) = Box(
++            Modifier.width(220.dp).fillMaxHeight().inkTouch(on) { onTurn(ahead) },
++            Alignment.Center,
++        ) { if (on) Text(s, color = Color.Black, style = InkType.display(52)) }
++        arrow("‹", back, false)
++        Text(where, Modifier.weight(1f), color = Color.Black, style = InkType.display(30), textAlign = TextAlign.Center)
++        arrow("›", forward, true)
++    }
++}
++
++/** A list of entries in a frame. It opens where it is called, on the side that has room. */
 +@Composable
 +fun InkMenu(
 +    open: Boolean,
@@ -6955,7 +9564,7 @@ index 0000000..470cc34
 +    if (!open) return
 +    Popup(alignment, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
 +        Column(
-+            Modifier.padding(8.dp).width(440.dp).clip(Frame).background(Color.White).border(2.3.dp, Color.Black, Frame)
++            Modifier.padding(8.dp).width(440.dp).background(Color.White).border(2.3.dp, Color.Black)
 +                .padding(vertical = 14.dp).verticalScroll(rememberScrollState()),
 +        ) { content() }
 +    }
@@ -6986,22 +9595,30 @@ index 0000000..470cc34
 + * A line of steps, to jump far in a chapter. The number follows the finger, the page changes when it is lifted.
 + *
 + * @param reversed from right to left, as the pages of a manga.
++ * @param label what to write at the left in place of the two numbers.
 + */
 +@Composable
-+fun InkSlider(at: Int, count: Int, modifier: Modifier = Modifier, reversed: Boolean = false, onChange: (Int) -> Unit) {
++fun InkSlider(
++    at: Int,
++    count: Int,
++    modifier: Modifier = Modifier,
++    reversed: Boolean = false,
++    label: ((Int) -> String)? = null,
++    onChange: (Int) -> Unit,
++) {
 +    var held by remember { mutableStateOf<Int?>(null) }
 +    val change by rememberUpdatedState(onChange)
 +    val shown = held ?: at
 +    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
 +        @Composable
 +        fun BoxScope.number(n: Int) = Text(
-+            n.toString(),
++            label?.invoke(shown) ?: n.toString(),
 +            Modifier.align(Alignment.Center),
 +            color = Color.Black,
 +            style = InkType.display(30, 700),
 +        )
 +
-+        Box(Modifier.width(72.dp)) { number(if (reversed) count else shown + 1) }
++        Box(Modifier.width(if (label == null) 72.dp else 190.dp)) { number(if (reversed) count else shown + 1) }
 +        Box(
 +            Modifier.weight(1f).height(64.dp).pointerInput(count, reversed) {
 +                fun step(x: Float): Int {
@@ -7041,15 +9658,15 @@ index 0000000..470cc34
 +                drawRoundRect(Color.Black, Offset(x - r / 1.6f, y - r), Size(r * 1.25f, r * 2), CornerRadius(8.dp.toPx()))
 +            },
 +        )
-+        Box(Modifier.width(72.dp)) { number(if (reversed) shown + 1 else count) }
++        if (label == null) Box(Modifier.width(72.dp)) { number(if (reversed) shown + 1 else count) }
 +    }
 +}
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkTheme.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkTheme.kt
 new file mode 100644
-index 0000000..7b24117
+index 0000000..77435f0
 --- /dev/null
 +++ b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkTheme.kt
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,92 @@
 +package tachiyomi.presentation.core.ink
 +
 +import android.view.View
@@ -7111,12 +9728,15 @@ index 0000000..7b24117
 +    surfaceContainerHighest = Pale,
 +)
 +
++private val Straight = RoundedCornerShape(0.dp)
++
++/** Sheets, frames and covers have straight corners, as paper. Only what turns or slides is round. */
 +private val InkShapes = Shapes(
-+    extraSmall = RoundedCornerShape(10.dp),
-+    small = RoundedCornerShape(12.dp),
-+    medium = RoundedCornerShape(16.dp),
-+    large = RoundedCornerShape(22.dp),
-+    extraLarge = RoundedCornerShape(28.dp),
++    extraSmall = Straight,
++    small = Straight,
++    medium = Straight,
++    large = Straight,
++    extraLarge = Straight,
 +)
 +
 +@Composable
@@ -7141,16 +9761,19 @@ index 0000000..7b24117
 +}
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkType.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkType.kt
 new file mode 100644
-index 0000000..bd028b8
+index 0000000..f7e6513
 --- /dev/null
 +++ b/presentation-core/src/main/java/tachiyomi/presentation/core/ink/InkType.kt
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,78 @@
 +package tachiyomi.presentation.core.ink
 +
++import android.graphics.Paint
++import android.graphics.Typeface
 +import androidx.compose.material3.Typography
 +import androidx.compose.ui.text.ExperimentalTextApi
 +import androidx.compose.ui.text.PlatformTextStyle
 +import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.DeviceFontFamilyName
 +import androidx.compose.ui.text.font.Font
 +import androidx.compose.ui.text.font.FontFamily
 +import androidx.compose.ui.text.font.FontVariation
@@ -7159,21 +9782,40 @@ index 0000000..bd028b8
 +import androidx.compose.ui.unit.sp
 +import tachiyomi.presentation.core.R
 +
-+/** One family, Sofia Sans: extra condensed for what one looks for, regular for what one reads. */
++/**
++ * One family, Sofia Sans: extra condensed for what one looks for, regular for what one reads. If a font is chosen in
++ * the Settings of our system, that one, smaller as far as it is wider.
++ */
 +object InkType {
++    private const val CHOSEN = "ink-chosen"
++
++    /** How wide a line of the chosen font is, in ems, or null. */
++    private val chosen: Float? = Typeface.create(CHOSEN, Typeface.NORMAL).takeIf { it != Typeface.DEFAULT }?.let {
++        val paint = Paint()
++        paint.typeface = it
++        paint.textSize = 100f
++        paint.measureText("Ultima nota in libreria") / 100
++    }
++
++    private val displayScale = chosen?.let { maxOf(.6f, 6.4f / it) } ?: 1f
++    private val bodyScale = chosen?.let { maxOf(.8f, 9.2f / it) } ?: 1f
++
 +    @OptIn(ExperimentalTextApi::class)
 +    private fun family(font: Int) = FontFamily(
-+        listOf(400, 500, 600, 700, 800).map {
-+            Font(font, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
++        listOf(400, 500, 600, 700, 800).flatMap {
++            listOfNotNull(
++                if (chosen != null) Font(DeviceFontFamilyName(CHOSEN), FontWeight(it)) else null,
++                Font(font, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))),
++            )
 +        },
 +    )
 +
 +    private val condensed = family(R.font.sofia_xcond)
 +    private val regular = family(R.font.sofia)
 +
-+    fun display(size: Int, weight: Int = 700) = style(condensed, size.sp, weight, 1.06f)
++    fun display(size: Int, weight: Int = 700) = style(condensed, (size * displayScale).sp, weight, 1.06f)
 +
-+    fun body(size: Int, weight: Int = 400) = style(regular, size.sp, weight, 1.28f)
++    fun body(size: Int, weight: Int = 400) = style(regular, (size * bodyScale).sp, weight, 1.28f)
 +
 +    private fun style(family: FontFamily, size: TextUnit, weight: Int, line: Float) = TextStyle(
 +        fontFamily = family,
@@ -7201,6 +9843,31 @@ index 0000000..bd028b8
 +        labelSmall = body(14, 500),
 +    )
 +}
+diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/screens/InfoScreen.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/screens/InfoScreen.kt
+index 9c495bd..636c716 100644
+--- a/presentation-core/src/main/java/tachiyomi/presentation/core/screens/InfoScreen.kt
++++ b/presentation-core/src/main/java/tachiyomi/presentation/core/screens/InfoScreen.kt
+@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.verticalScroll
+-import androidx.compose.material3.Button
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.NavigationBarDefaults
+-import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Modifier
+@@ -33,6 +31,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
+ import mihon.icons.materialsymbols.rounded.Newspaper
+ import tachiyomi.presentation.core.components.material.Scaffold
+ import tachiyomi.presentation.core.components.material.padding
++import tachiyomi.presentation.core.ink.Button
++import tachiyomi.presentation.core.ink.OutlinedButton
+ import tachiyomi.presentation.core.util.secondaryItemAlpha
+ 
+ @Composable
 diff --git a/presentation-core/src/main/java/tachiyomi/presentation/core/util/Scrollbar.kt b/presentation-core/src/main/java/tachiyomi/presentation/core/util/Scrollbar.kt
 index be61d24..75d453b 100644
 --- a/presentation-core/src/main/java/tachiyomi/presentation/core/util/Scrollbar.kt
@@ -7221,6 +9888,14 @@ index be61d24..75d453b 100644
  import kotlin.time.Duration.Companion.milliseconds
  import kotlin.time.Duration.Companion.seconds
  
+diff --git a/presentation-core/src/main/res/font/sofia.ttf b/presentation-core/src/main/res/font/sofia.ttf
+new file mode 100644
+index 0000000..a7d5426
+Binary files /dev/null and b/presentation-core/src/main/res/font/sofia.ttf differ
+diff --git a/presentation-core/src/main/res/font/sofia_xcond.ttf b/presentation-core/src/main/res/font/sofia_xcond.ttf
+new file mode 100644
+index 0000000..441286a
+Binary files /dev/null and b/presentation-core/src/main/res/font/sofia_xcond.ttf differ
 diff --git a/source-local/build.gradle.kts b/source-local/build.gradle.kts
 index a5075b4..2811910 100644
 --- a/source-local/build.gradle.kts

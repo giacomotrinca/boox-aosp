@@ -69,11 +69,16 @@ PRODUCT_COPY_FILES += \
 # Google Sans Flex (OFL), the typeface Android 17 is drawn with.
 PRODUCT_COPY_FILES += \
     $(MAXLUMI2)/fonts/GoogleSansFlex.ttf:$(TARGET_COPY_OUT_PRODUCT)/fonts/GoogleSansFlex.ttf \
+    $(call find-copy-subdir-files,*.ttf,$(MAXLUMI2)/fonts/choice,$(TARGET_COPY_OUT_PRODUCT)/fonts) \
     $(MAXLUMI2)/fonts/fonts_customization.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/fonts_customization.xml
 
 # E-ink defaults (white wallpaper, no animations, gestures) and no telephony.
 # PRODUCT (not DEVICE): with enforced RRO, DEVICE overlays land in /vendor, which we do not build.
 PRODUCT_PACKAGE_OVERLAYS := $(MAXLUMI2)/overlay $(PRODUCT_PACKAGE_OVERLAYS)
+
+# A tablet, not a phone: the texts that say so, and Settings in two columns (at each touch only one is redrawn).
+PRODUCT_CHARACTERISTICS := tablet
+PRODUCT_PRODUCT_PROPERTIES += persist.settings.large_screen_opt.enabled=true
 
 # E-ink home and lock screen, with front light, warmth and rotation controls.
 PRODUCT_PACKAGES += BooxHome
@@ -101,6 +106,9 @@ PRODUCT_ART_TARGET_INCLUDE_DEBUG_BUILD := false
 PRODUCT_PRODUCT_PROPERTIES += \
     debug.hwui.renderer=skiagl \
     debug.renderengine.backend=skiaglthreaded
+
+# Reports of slow disk use, one file each: for who writes Android, not for who uses it.
+PRODUCT_PRODUCT_PROPERTIES += persist.sys.strictmode.disable=true
 
 # No blur: on e-ink it is only a gray smudge.
 PRODUCT_PRODUCT_PROPERTIES += \

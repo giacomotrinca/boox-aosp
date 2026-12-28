@@ -56,6 +56,29 @@ index 301710f33..9f4388a03 100644
      }
      return nullptr;
  }
+diff --git a/core/java/android/app/Dialog.java b/core/java/android/app/Dialog.java
+index 55b4ac601..a137583ec 100644
+--- a/core/java/android/app/Dialog.java
++++ b/core/java/android/app/Dialog.java
+@@ -69,6 +69,7 @@ import android.window.WindowOnBackInvokedDispatcher;
+ 
+ import com.android.internal.R;
+ import com.android.internal.app.WindowDecorActionBar;
++import com.android.internal.policy.DecorView;
+ import com.android.internal.policy.PhoneWindow;
+ 
+ import java.lang.ref.WeakReference;
+@@ -353,6 +354,10 @@ public class Dialog implements DialogInterface, Window.Callback,
+             restoreSoftInputMode = true;
+         }
+ 
++        if ((l.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0
++                && mDecor instanceof DecorView && ((DecorView) mDecor).setPaperFrame()) {
++            l.dimAmount = 0; // e-ink: an edge instead
++        }
+         mWindowManager.addView(mDecor, l);
+         if (restoreSoftInputMode) {
+             l.softInputMode &=
 diff --git a/core/java/android/app/Notification.java b/core/java/android/app/Notification.java
 index a1054469f..3753a7f43 100644
 --- a/core/java/android/app/Notification.java
@@ -886,10 +909,59 @@ index 517220f9a..10c8f2243 100644
  
          NotificationChannel foregroundChannel = new NotificationChannel(
 diff --git a/core/java/com/android/internal/policy/DecorView.java b/core/java/com/android/internal/policy/DecorView.java
-index b68ca7cb7..510e47743 100644
+index b68ca7cb7..7fafc5037 100644
 --- a/core/java/com/android/internal/policy/DecorView.java
 +++ b/core/java/com/android/internal/policy/DecorView.java
-@@ -1319,6 +1319,18 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+@@ -183,6 +183,7 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+ 
+     private boolean mChanging;
+ 
++    private Paint mPaperFrame; // see setPaperFrame()
+     private Drawable mMenuBackground;
+     private boolean mWatchingForMenu;
+     private int mDownY;
+@@ -784,6 +785,40 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+         if (mMenuBackground != null) {
+             mMenuBackground.draw(canvas);
+         }
++        if (mPaperFrame != null) {
++            drawPaperFrame(canvas);
++        }
++    }
++
++    /**
++     * E-ink: a dialog stands out for its black edge, not for a page turned gray behind it, which
++     * takes a redraw of the whole panel and leaves a ghost. Returns whether this window can have
++     * one: it needs a background of its own, whose shape is followed.
++     */
++    public boolean setPaperFrame() {
++        final Drawable background = getBackground();
++        if (!mWindow.isFloating() || background == null
++                || background.getOpacity() == PixelFormat.TRANSPARENT) {
++            return false;
++        }
++        mPaperFrame = new Paint(Paint.ANTI_ALIAS_FLAG);
++        mPaperFrame.setStyle(Paint.Style.STROKE);
++        mPaperFrame.setColor(Color.BLACK);
++        mPaperFrame.setStrokeWidth(Math.round(2 * getResources().getDisplayMetrics().density));
++        return true;
++    }
++
++    private void drawPaperFrame(Canvas canvas) {
++        final Drawable background = getBackground();
++        final Outline outline = new Outline();
++        final Rect edge = new Rect();
++        if (background == null) return;
++        background.getOutline(outline);
++        if (!outline.getRect(edge)) return;
++        final float half = mPaperFrame.getStrokeWidth() / 2;
++        final float radius = Math.max(0, outline.getRadius() - half);
++        canvas.drawRoundRect(edge.left + half, edge.top + half, edge.right - half,
++                edge.bottom - half, radius, radius, mPaperFrame);
+     }
+ 
+     @Override
+@@ -1319,6 +1354,18 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
      }
  
      private int calculateStatusBarColor(@Appearance int appearance) {
@@ -908,6 +980,87 @@ index b68ca7cb7..510e47743 100644
          return calculateBarColor(mWindow.getAttributes().flags, FLAG_TRANSLUCENT_STATUS,
                  mSemiTransparentBarColor, mWindow.mStatusBarColor,
                  appearance, APPEARANCE_LIGHT_STATUS_BARS,
+diff --git a/graphics/java/android/graphics/Typeface.java b/graphics/java/android/graphics/Typeface.java
+index 98b8efbf8..77499800e 100644
+--- a/graphics/java/android/graphics/Typeface.java
++++ b/graphics/java/android/graphics/Typeface.java
+@@ -1466,6 +1466,52 @@ public class Typeface {
+         }
+     }
+ 
++    /**
++     * Puts the typeface chosen by the user in place of the ones of the interface, each with its weight. Those that an
++     * application asks for by their nature (serif, cursive, and mostly monospace) stay.
++     * Our applications have a type of their own, Sofia Sans: "ink-ui" is what they write their dialogs with, and
++     * "ink-chosen" is there only when they too must change.
++     */
++    @Hide
++    public static void replaceInterfaceFont(@NonNull Map<String, Typeface> fontMap, @NonNull String family) {
++        final Typeface own = fontMap.get("ink-sofia");
++        if (own != null) fontMap.put("ink-ui", own);
++        final Typeface chosen = fontMap.get(family);
++        if (chosen == null) return;
++        if (chosen != own) {
++            fontMap.put("ink-ui", chosen);
++            fontMap.put("ink-chosen", chosen);
++        }
++        // One that is monospaced is also for the terminals
++        if (family.equals("ink-jetbrains")) fontMap.put("monospace", chosen);
++        for (Map.Entry<String, Typeface> entry : fontMap.entrySet()) {
++            final String name = entry.getKey();
++            if (!(name.startsWith("sans-serif") || name.startsWith("google-sans") || name.startsWith("variable-")
++                    || name.startsWith("roboto") || name.equals("arial") || name.equals("helvetica")
++                    || name.equals("tahoma") || name.equals("verdana"))
++                    || name.equals("sans-serif-monospace") || name.equals("sans-serif-smallcaps")) {
++                continue;
++            }
++            int weight = 400;
++            if (name.startsWith("variable-")) {
++                if (name.contains("-title-") || name.contains("-label-")) weight = 500;
++                if (name.endsWith("-emphasized")) weight += 200;
++            } else if (name.endsWith("-thin")) {
++                weight = 100;
++            } else if (name.endsWith("-light")) {
++                weight = 300;
++            } else if (name.endsWith("-medium")) {
++                weight = 500;
++            } else if (name.endsWith("-bold")) {
++                weight = 700;
++            } else if (name.endsWith("-black")) {
++                weight = 900;
++            }
++            entry.setValue(weight == 400 ? chosen
++                    : new Typeface(nativeCreateWeightAlias(chosen.getNativeInstance(), weight), name));
++        }
++    }
++
+     private static void registerGenericFamilyNative(@NonNull String familyName,
+             @Nullable Typeface typeface) {
+         if (typeface != null) {
+diff --git a/packages/SettingsLib/BannerMessagePreference/res/drawable-v31/settingslib_card_background.xml b/packages/SettingsLib/BannerMessagePreference/res/drawable-v31/settingslib_card_background.xml
+index 3f806e157..b0db06de5 100644
+--- a/packages/SettingsLib/BannerMessagePreference/res/drawable-v31/settingslib_card_background.xml
++++ b/packages/SettingsLib/BannerMessagePreference/res/drawable-v31/settingslib_card_background.xml
+@@ -17,5 +17,5 @@
+ 
+ <shape xmlns:android="http://schemas.android.com/apk/res/android">
+     <solid android:color="@android:color/white" />
+-    <corners android:radius="28dp"/>
++    <corners android:radius="0dp"/>
+ </shape>
+\ No newline at end of file
+diff --git a/packages/SettingsLib/BannerMessagePreference/res/drawable-v36/settingslib_expressive_card_background.xml b/packages/SettingsLib/BannerMessagePreference/res/drawable-v36/settingslib_expressive_card_background.xml
+index a677a66f8..10daab87f 100644
+--- a/packages/SettingsLib/BannerMessagePreference/res/drawable-v36/settingslib_expressive_card_background.xml
++++ b/packages/SettingsLib/BannerMessagePreference/res/drawable-v36/settingslib_expressive_card_background.xml
+@@ -17,5 +17,5 @@
+ 
+ <shape xmlns:android="http://schemas.android.com/apk/res/android">
+     <solid android:color="@color/settingslib_materialColorSurfaceBright" />
+-    <corners android:radius="28dp"/>
++    <corners android:radius="0dp"/>
+ </shape>
+\ No newline at end of file
 diff --git a/packages/SettingsLib/DisplayUtils/src/com/android/settingslib/display/BrightnessUtils.java b/packages/SettingsLib/DisplayUtils/src/com/android/settingslib/display/BrightnessUtils.java
 index 66ed10433..b3fcda4f2 100644
 --- a/packages/SettingsLib/DisplayUtils/src/com/android/settingslib/display/BrightnessUtils.java
@@ -1040,6 +1193,419 @@ index 66ed10433..b3fcda4f2 100644
 -        return Math.round(MathUtils.lerp(GAMMA_SPACE_MIN, GAMMA_SPACE_MAX, ret));
 +        return Math.round(MathUtils.lerp(GAMMA_SPACE_MIN, GAMMA_SPACE_MAX, MathUtils.norm(min, max, val)));
      }
+ }
+diff --git a/packages/SettingsLib/MainSwitchPreference/res/values-v31/dimens.xml b/packages/SettingsLib/MainSwitchPreference/res/values-v31/dimens.xml
+index e55302f5d..9f27954dd 100644
+--- a/packages/SettingsLib/MainSwitchPreference/res/values-v31/dimens.xml
++++ b/packages/SettingsLib/MainSwitchPreference/res/values-v31/dimens.xml
+@@ -33,7 +33,7 @@
+     <dimen name="settingslib_min_switch_bar_height">72dp</dimen>
+ 
+     <!-- Radius of switch bar -->
+-    <dimen name="settingslib_switch_bar_radius">28dp</dimen>
++    <dimen name="settingslib_switch_bar_radius">0dp</dimen>
+ 
+     <!-- Radius of entry background -->
+     <dimen name="settingslib_entry_bg_radius">20dp</dimen>
+diff --git a/packages/SettingsLib/SettingsTheme/res/color-v36/settingslib_expressive_color_slider_track_inactive.xml b/packages/SettingsLib/SettingsTheme/res/color-v36/settingslib_expressive_color_slider_track_inactive.xml
+index 9f2eb8eaf..1bced769a 100644
+--- a/packages/SettingsLib/SettingsTheme/res/color-v36/settingslib_expressive_color_slider_track_inactive.xml
++++ b/packages/SettingsLib/SettingsTheme/res/color-v36/settingslib_expressive_color_slider_track_inactive.xml
+@@ -22,5 +22,6 @@
+         android:color="@color/settingslib_materialColorOnSurface"
+         android:state_enabled="false"/>
+ 
+-    <item android:color="@color/settingslib_materialColorSecondaryContainer" />
++    <!-- E-ink: the empty part must be seen -->
++    <item android:color="#ffb0b0b0" />
+ </selector>
+\ No newline at end of file
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v33/settingslib_spinner_background.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v33/settingslib_spinner_background.xml
+index fbda83272..2b03bb435 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v33/settingslib_spinner_background.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v33/settingslib_spinner_background.xml
+@@ -29,7 +29,7 @@
+                 android:bottom="8dp">
+ 
+                 <shape>
+-                    <corners android:radius="28dp"/>
++                    <corners android:radius="0dp"/>
+                     <solid android:color="@android:color/system_accent1_100"/>
+                     <size android:height="@dimen/settingslib_spinner_height"/>
+                 </shape>
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_bottom.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_bottom.xml
+index 3ad93337a..5feeaf03a 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_bottom.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_bottom.xml
+@@ -28,9 +28,9 @@
+                 <solid
+                     android:color="@color/settingslib_materialColorSurfaceBright" />
+                 <corners
+-                    android:topLeftRadius="4dp"
++                    android:topLeftRadius="0dp"
+                     android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius"
+-                    android:topRightRadius="4dp"
++                    android:topRightRadius="0dp"
+                     android:bottomRightRadius="@dimen/settingslib_preference_corner_radius" />
+             </shape>
+         </com.google.android.material.focus.FocusRingDrawable>
+@@ -43,9 +43,9 @@
+             <solid
+                 android:color="@color/settingslib_materialColorSurfaceBright" />
+             <corners
+-                android:topLeftRadius="4dp"
++                android:topLeftRadius="0dp"
+                 android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius"
+-                android:topRightRadius="4dp"
++                android:topRightRadius="0dp"
+                 android:bottomRightRadius="@dimen/settingslib_preference_corner_radius" />
+         </shape>
+     </item>
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_bottom_highlighted.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_bottom_highlighted.xml
+index 21044533d..ca23efa28 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_bottom_highlighted.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_bottom_highlighted.xml
+@@ -29,8 +29,8 @@
+                 <corners
+                     android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius"
+                     android:bottomRightRadius="@dimen/settingslib_preference_corner_radius"
+-                    android:topLeftRadius="4dp"
+-                    android:topRightRadius="4dp" />
++                    android:topLeftRadius="0dp"
++                    android:topRightRadius="0dp" />
+                 <solid android:color="#42000000" />
+             </shape>
+         </com.google.android.material.focus.FocusRingDrawable>
+@@ -45,8 +45,8 @@
+             <corners
+                 android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius"
+                 android:bottomRightRadius="@dimen/settingslib_preference_corner_radius"
+-                android:topLeftRadius="4dp"
+-                android:topRightRadius="4dp" />
++                android:topLeftRadius="0dp"
++                android:topRightRadius="0dp" />
+             <solid android:color="#42000000" />
+         </shape>
+     </item>
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_center.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_center.xml
+index 23437a211..6c1102778 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_center.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_center.xml
+@@ -28,7 +28,7 @@
+                 <solid
+                     android:color="@color/settingslib_materialColorSurfaceBright" />
+                 <corners
+-                    android:radius="4dp" />
++                    android:radius="0dp" />
+             </shape>
+         </com.google.android.material.focus.FocusRingDrawable>
+     </item>
+@@ -40,7 +40,7 @@
+             <solid
+                 android:color="@color/settingslib_materialColorSurfaceBright" />
+             <corners
+-                android:radius="4dp" />
++                android:radius="0dp" />
+         </shape>
+     </item>
+ </ripple>
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_center_highlighted.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_center_highlighted.xml
+index 3d4d91c4d..a25293256 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_center_highlighted.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_center_highlighted.xml
+@@ -26,7 +26,7 @@
+             <shape
+                 android:shape="rectangle"
+                 android:tint="?android:attr/colorAccent">
+-                <corners android:radius="4dp" />
++                <corners android:radius="0dp" />
+                 <solid android:color="#42000000" />
+             </shape>
+         </com.google.android.material.focus.FocusRingDrawable>
+@@ -38,7 +38,7 @@
+         <shape
+             android:shape="rectangle"
+             android:tint="?android:attr/colorAccent">
+-            <corners android:radius="4dp" />
++            <corners android:radius="0dp" />
+             <solid android:color="#42000000" />
+         </shape>
+     </item>
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_top.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_top.xml
+index 1e682c9c7..1e3bdc5c4 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_top.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_top.xml
+@@ -29,9 +29,9 @@
+                     android:color="@color/settingslib_materialColorSurfaceBright" />
+                 <corners
+                     android:topLeftRadius="@dimen/settingslib_preference_corner_radius"
+-                    android:bottomLeftRadius="4dp"
++                    android:bottomLeftRadius="0dp"
+                     android:topRightRadius="@dimen/settingslib_preference_corner_radius"
+-                    android:bottomRightRadius="4dp" />
++                    android:bottomRightRadius="0dp" />
+             </shape>
+         </com.google.android.material.focus.FocusRingDrawable>
+     </item>
+@@ -44,9 +44,9 @@
+                 android:color="@color/settingslib_materialColorSurfaceBright" />
+             <corners
+                 android:topLeftRadius="@dimen/settingslib_preference_corner_radius"
+-                android:bottomLeftRadius="4dp"
++                android:bottomLeftRadius="0dp"
+                 android:topRightRadius="@dimen/settingslib_preference_corner_radius"
+-                android:bottomRightRadius="4dp" />
++                android:bottomRightRadius="0dp" />
+         </shape>
+     </item>
+ </ripple>
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_top_highlighted.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_top_highlighted.xml
+index 359430ebf..2764bb454 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_top_highlighted.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_round_background_top_highlighted.xml
+@@ -28,8 +28,8 @@
+                 android:shape="rectangle"
+                 android:tint="?android:attr/colorAccent">
+                 <corners
+-                    android:bottomLeftRadius="4dp"
+-                    android:bottomRightRadius="4dp"
++                    android:bottomLeftRadius="0dp"
++                    android:bottomRightRadius="0dp"
+                     android:topLeftRadius="@dimen/settingslib_preference_corner_radius"
+                     android:topRightRadius="@dimen/settingslib_preference_corner_radius" />
+                 <solid android:color="#42000000" />
+@@ -45,8 +45,8 @@
+             android:shape="rectangle"
+             android:tint="?android:attr/colorAccent">
+             <corners
+-                android:bottomLeftRadius="4dp"
+-                android:bottomRightRadius="4dp"
++                android:bottomLeftRadius="0dp"
++                android:bottomRightRadius="0dp"
+                 android:topLeftRadius="@dimen/settingslib_preference_corner_radius"
+                 android:topRightRadius="@dimen/settingslib_preference_corner_radius" />
+             <solid android:color="#42000000" />
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_spinner_background.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_spinner_background.xml
+index 20ee38190..afb33eb1c 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_spinner_background.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_spinner_background.xml
+@@ -29,7 +29,7 @@
+                 android:bottom="8dp">
+ 
+                 <shape>
+-                    <corners android:radius="28dp"/>
++                    <corners android:radius="0dp"/>
+                     <solid android:color="@color/settingslib_materialColorPrimaryContainer"/>
+                     <size android:height="@dimen/settingslib_spinner_height"/>
+                 </shape>
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_spinner_dropdown_background.xml b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_spinner_dropdown_background.xml
+index b287c3bb5..3bf4a40cd 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_spinner_dropdown_background.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable-v36/settingslib_spinner_dropdown_background.xml
+@@ -27,7 +27,7 @@
+ 
+             <item>
+                 <shape>
+-                    <corners android:radius="10dp"/>
++                    <corners android:radius="0dp"/>
+                     <solid android:color="@color/settingslib_materialColorSecondaryContainer"/>
+                 </shape>
+             </item>
+diff --git a/packages/SettingsLib/SettingsTheme/res/drawable/settingslib_spinner_dropdown_background.xml b/packages/SettingsLib/SettingsTheme/res/drawable/settingslib_spinner_dropdown_background.xml
+index 85d27f47d..8163ed7c8 100644
+--- a/packages/SettingsLib/SettingsTheme/res/drawable/settingslib_spinner_dropdown_background.xml
++++ b/packages/SettingsLib/SettingsTheme/res/drawable/settingslib_spinner_dropdown_background.xml
+@@ -27,7 +27,7 @@
+ 
+             <item>
+                 <shape>
+-                    <corners android:radius="10dp"/>
++                    <corners android:radius="0dp"/>
+                     <solid android:color="@color/settingslib_materialColorSecondaryContainer"/>
+                 </shape>
+             </item>
+diff --git a/packages/SettingsLib/SettingsTheme/res/values-v31/dimens.xml b/packages/SettingsLib/SettingsTheme/res/values-v31/dimens.xml
+index 11546c8ed..570ac7874 100644
+--- a/packages/SettingsLib/SettingsTheme/res/values-v31/dimens.xml
++++ b/packages/SettingsLib/SettingsTheme/res/values-v31/dimens.xml
+@@ -19,7 +19,7 @@
+     <dimen name="app_preference_padding_start">20dp</dimen>
+     <dimen name="app_icon_min_width">52dp</dimen>
+     <dimen name="settingslib_preferred_minimum_touch_target">48dp</dimen>
+-    <dimen name="settingslib_dialogCornerRadius">28dp</dimen>
++    <dimen name="settingslib_dialogCornerRadius">0dp</dimen>
+ 
+     <!-- Left padding of the preference -->
+     <dimen name="settingslib_listPreferredItemPaddingStart">24dp</dimen>
+diff --git a/packages/SettingsLib/SettingsTheme/res/values-v36/dimens.xml b/packages/SettingsLib/SettingsTheme/res/values-v36/dimens.xml
+index d783956ee..49c3c3d1e 100644
+--- a/packages/SettingsLib/SettingsTheme/res/values-v36/dimens.xml
++++ b/packages/SettingsLib/SettingsTheme/res/values-v36/dimens.xml
+@@ -16,5 +16,5 @@
+   -->
+ 
+ <resources>
+-    <dimen name="settingslib_preference_corner_radius">20dp</dimen>
++    <dimen name="settingslib_preference_corner_radius">0dp</dimen>
+ </resources>
+\ No newline at end of file
+diff --git a/packages/SettingsLib/SettingsTheme/res/values-v36/styles_expressive.xml b/packages/SettingsLib/SettingsTheme/res/values-v36/styles_expressive.xml
+index d33993926..8dc98ccf6 100644
+--- a/packages/SettingsLib/SettingsTheme/res/values-v36/styles_expressive.xml
++++ b/packages/SettingsLib/SettingsTheme/res/values-v36/styles_expressive.xml
+@@ -91,7 +91,7 @@
+     <style name="TextAppearance.SettingsLib.TitleMedium"
+         parent="@android:style/TextAppearance.DeviceDefault.Medium">
+         <item name="android:fontFamily">variable-title-medium</item>
+-        <item name="android:textSize">16sp</item>
++        <item name="android:textSize">19sp</item>
+         <item name="android:letterSpacing">0</item>
+         <item name="android:lineHeight">24sp</item>
+         <item name="android:hyphenationFrequency">normalFast</item>
+@@ -101,7 +101,7 @@
+     <style name="TextAppearance.SettingsLib.TitleSmall"
+         parent="@android:style/TextAppearance.DeviceDefault.Medium">
+         <item name="android:fontFamily">variable-title-small</item>
+-        <item name="android:textSize">14sp</item>
++        <item name="android:textSize">17sp</item>
+         <item name="android:letterSpacing">0</item>
+         <item name="android:lineHeight">20sp</item>
+         <item name="android:hyphenationFrequency">normalFast</item>
+@@ -112,7 +112,7 @@
+     <style name="TextAppearance.SettingsLib.LabelLarge"
+         parent="@android:style/TextAppearance.DeviceDefault.Medium">
+         <item name="android:fontFamily">variable-label-large</item>
+-        <item name="android:textSize">14sp</item>
++        <item name="android:textSize">17sp</item>
+         <item name="android:letterSpacing">0</item>
+         <item name="android:lineHeight">20sp</item>
+         <item name="android:hyphenationFrequency">normalFast</item>
+@@ -153,7 +153,7 @@
+     <style name="TextAppearance.SettingsLib.BodyMedium"
+         parent="@android:style/TextAppearance.DeviceDefault">
+         <item name="android:fontFamily">variable-body-medium</item>
+-        <item name="android:textSize">14sp</item>
++        <item name="android:textSize">16sp</item>
+         <item name="android:letterSpacing">0</item>
+         <item name="android:lineHeight">20sp</item>
+         <item name="android:hyphenationFrequency">normalFast</item>
+@@ -246,7 +246,7 @@
+     <style name="TextAppearance.SettingsLib.TitleMedium.Emphasized"
+         parent="@android:style/TextAppearance.DeviceDefault">
+         <item name="android:fontFamily">variable-title-medium-emphasized</item>
+-        <item name="android:textSize">16sp</item>
++        <item name="android:textSize">19sp</item>
+         <item name="android:letterSpacing">0</item>
+         <item name="android:lineHeight">24sp</item>
+         <item name="android:hyphenationFrequency">normalFast</item>
+@@ -256,7 +256,7 @@
+     <style name="TextAppearance.SettingsLib.TitleSmall.Emphasized"
+         parent="@android:style/TextAppearance.DeviceDefault">
+         <item name="android:fontFamily">variable-title-small-emphasized</item>
+-        <item name="android:textSize">14sp</item>
++        <item name="android:textSize">17sp</item>
+         <item name="android:letterSpacing">0</item>
+         <item name="android:lineHeight">20sp</item>
+         <item name="android:hyphenationFrequency">normalFast</item>
+diff --git a/packages/SettingsLib/SettingsTheme/res/values-v36/styles_preference_expressive.xml b/packages/SettingsLib/SettingsTheme/res/values-v36/styles_preference_expressive.xml
+index d22a5970e..59581670a 100644
+--- a/packages/SettingsLib/SettingsTheme/res/values-v36/styles_preference_expressive.xml
++++ b/packages/SettingsLib/SettingsTheme/res/values-v36/styles_preference_expressive.xml
+@@ -182,7 +182,7 @@
+         <item name="android:paddingStart">?android:attr/listPreferredItemPaddingStart</item>
+         <item name="android:paddingRight">?android:attr/listPreferredItemPaddingRight</item>
+         <item name="android:paddingEnd">?android:attr/listPreferredItemPaddingEnd</item>
+-        <item name="android:paddingTop">@dimen/settingslib_expressive_space_small1</item>
++        <item name="android:paddingTop">@dimen/settingslib_expressive_space_small4</item>
+         <item name="android:background">?android:attr/selectableItemBackground</item>
+         <item name="android:baselineAligned">false</item>
+         <item name="android:gravity">center_vertical</item>
+@@ -192,7 +192,7 @@
+         <item name="android:layout_width">0dp</item>
+         <item name="android:layout_height">wrap_content</item>
+         <item name="android:layout_weight">1</item>
+-        <item name="android:paddingStart">@dimen/settingslib_expressive_space_extrasmall4</item>
++        <item name="android:paddingStart">@dimen/settingslib_expressive_space_small1</item>
+         <item name="android:paddingTop">@dimen/settingslib_expressive_space_extrasmall4</item>
+         <item name="android:paddingBottom">@dimen/settingslib_expressive_space_extrasmall4</item>
+     </style>
+@@ -200,6 +200,8 @@
+     <style
+         name="ExpressivePreferenceCategoryTitleStyle"
+         parent="@style/PreferenceCategoryTitleTextStyle">
++        <item name="android:textAppearance">@style/TextAppearance.SettingsLib.TitleLarge.Emphasized</item>
++        <item name="android:textColor">@color/settingslib_text_color_primary</item>
+         <item name="android:layout_width">match_parent</item>
+         <item name="android:layout_height">wrap_content</item>
+         <item name="android:layout_gravity">start</item>
+diff --git a/packages/SettingsLib/SettingsTheme/res/values-v36/themes_expressive.xml b/packages/SettingsLib/SettingsTheme/res/values-v36/themes_expressive.xml
+index b5902dffa..1fef84d2f 100644
+--- a/packages/SettingsLib/SettingsTheme/res/values-v36/themes_expressive.xml
++++ b/packages/SettingsLib/SettingsTheme/res/values-v36/themes_expressive.xml
+@@ -96,6 +96,7 @@
+         <item name="colorAccent">@color/settingslib_materialColorPrimary</item>
+         <item name="android:colorBackground">@color/settingslib_materialColorSurfaceContainerHigh</item>
+         <item name="android:windowTitleStyle">@style/Widget.SettingsLib.DialogWindowTitle</item>
++        <item name="android:textAppearanceMedium">@style/TextAppearance.SettingsLib.TitleMedium</item>
+         <item name="dialogPreferredPadding">@dimen/settingslib_expressive_space_small4</item>
+         <item name="buttonBarStyle">@style/Widget.SettingsLib.ButtonBar</item>
+         <item name="buttonBarPositiveButtonStyle">@style/Widget.SettingsLib.DialogButton.Filled</item>
+diff --git a/packages/SettingsLib/SettingsTheme/res/values/dimens_expressive.xml b/packages/SettingsLib/SettingsTheme/res/values/dimens_expressive.xml
+index 04521bcf9..56a401faa 100644
+--- a/packages/SettingsLib/SettingsTheme/res/values/dimens_expressive.xml
++++ b/packages/SettingsLib/SettingsTheme/res/values/dimens_expressive.xml
+@@ -17,19 +17,19 @@
+ 
+ <resources>
+     <!-- Expressive design start -->
+-    <!-- corner radius token -->
++    <!-- corner radius token: straight, like a sheet. Round is only what is round: switches and knobs. -->
+     <dimen name="settingslib_expressive_radius_none">0dp</dimen>
+-    <dimen name="settingslib_expressive_radius_full">360dp</dimen>
+-    <dimen name="settingslib_expressive_radius_extrasmall1">2dp</dimen>
+-    <dimen name="settingslib_expressive_radius_extrasmall2">4dp</dimen>
+-    <dimen name="settingslib_expressive_radius_small">8dp</dimen>
+-    <dimen name="settingslib_expressive_radius_medium">12dp</dimen>
+-    <dimen name="settingslib_expressive_radius_large1">16dp</dimen>
+-    <dimen name="settingslib_expressive_radius_large2">20dp</dimen>
+-    <dimen name="settingslib_expressive_radius_large3">24dp</dimen>
+-    <dimen name="settingslib_expressive_radius_extralarge1">28dp</dimen>
+-    <dimen name="settingslib_expressive_radius_extralarge2">32dp</dimen>
+-    <dimen name="settingslib_expressive_radius_extralarge3">42dp</dimen>
++    <dimen name="settingslib_expressive_radius_full">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_extrasmall1">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_extrasmall2">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_small">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_medium">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_large1">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_large2">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_large3">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_extralarge1">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_extralarge2">0dp</dimen>
++    <dimen name="settingslib_expressive_radius_extralarge3">0dp</dimen>
+ 
+     <!-- space token -->
+     <dimen name="settingslib_expressive_space_none">0dp</dimen>
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsRadius.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsRadius.kt
+index 853f06399..4223ee580 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsRadius.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsRadius.kt
+@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.dp
+ 
+ object SettingsRadius {
+     val none = 0.dp
+-    val extraSmall2 = 4.dp
+-    val medium = 12.dp
+-    val large1 = 16.dp
+-    val large2 = 20.dp
+-    val large3 = 24.dp
+-    val extraLarge1 = 28.dp
++    val extraSmall2 = 0.dp
++    val medium = 0.dp
++    val large1 = 0.dp
++    val large2 = 0.dp
++    val large3 = 0.dp
++    val extraLarge1 = 0.dp
  }
 diff --git a/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt b/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt
 index 3445d4837..8a93d9fe4 100644
@@ -2604,6 +3170,45 @@ index b1aa894e0..dc73cf6c3 100644
  
              if (!mUseSurfaceControlBrightness && isFirstDisplay) {
                  LightsManager lights = LocalServices.getService(LightsManager.class);
+diff --git a/services/core/java/com/android/server/graphics/fonts/FontManagerService.java b/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
+index 9085d4edd..7b0f6d99d 100644
+--- a/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
++++ b/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
+@@ -30,6 +30,7 @@ import android.os.Build;
+ import android.os.ParcelFileDescriptor;
+ import android.os.ResultReceiver;
+ import android.os.SharedMemory;
++import android.os.SystemProperties;
+ import android.os.ShellCallback;
+ import android.system.ErrnoException;
+ import android.text.FontConfig;
+@@ -367,6 +368,9 @@ public final class FontManagerService extends IFontManager.Stub {
+         mDebugCertFilePath = debugCertPath;
+     }
+ 
++    /** Written by Settings, Display, Font. It is read once: the choice is seen after a restart. */
++    private static final String CHOSEN_FONT = "persist.boox.font";
++
+     private void initialize() {
+         synchronized (mUpdatableFontDirLock) {
+             mUpdatableFontDir = createUpdatableFontDir();
+@@ -374,7 +378,7 @@ public final class FontManagerService extends IFontManager.Stub {
+                 // If fs-verity is not supported, load preinstalled system font map and use it
+                 // for all apps.
+                 Typeface.loadPreinstalledSystemFontMap();
+-                setSerializedFontMap(serializeSystemServerFontMap());
++                updateSerializedFontMap(); // with the font chosen in Settings
+                 return;
+             }
+             mUpdatableFontDir.loadFontFileMap();
+@@ -513,6 +517,7 @@ public final class FontManagerService extends IFontManager.Stub {
+                     SystemFonts.buildSystemFallback(fontConfig, bufferCache);
+             final Map<String, Typeface> typefaceMap =
+                     SystemFonts.buildSystemTypefaces(fontConfig, fallback);
++            Typeface.replaceInterfaceFont(typefaceMap, "ink-" + SystemProperties.get(CHOSEN_FONT));
+             return Typeface.serializeFontMap(typefaceMap, genericFamilyMap);
+         } catch (IOException | ErrnoException e) {
+             Slog.w(TAG, "Failed to serialize updatable font map. "
 diff --git a/services/core/java/com/android/server/lights/EinkFrontLight.java b/services/core/java/com/android/server/lights/EinkFrontLight.java
 new file mode 100644
 index 000000000..382159017

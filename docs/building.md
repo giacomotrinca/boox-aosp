@@ -6,7 +6,49 @@
 - `adb`, `git`, `rsync`, `zip`, `debugfs` and `e2fsck` (e2fsprogs), and Google's [`repo`](https://source.android.com/docs/setup/download).
 - A dump of the `super` partition of your tablet. See [safety.md](safety.md).
 
-## Sources
+## Android 17
+
+The current version. The sources take about 300 GB with the output, and reading them takes about 60 GB of memory (RAM and swap together).
+
+```bash
+mkdir aosp17 && cd aosp17
+repo init -u https://android.googlesource.com/platform/manifest -b android17-qpr2-release --depth=1
+repo sync -c -j8 --no-tags
+export AOSP_ROOT=$PWD
+```
+
+From this repository:
+
+```bash
+android17/tools/webview.sh       # only the arm64 WebView: the whole project weighs 34 GB
+android17/tools/apply.sh         # one patch per project, on branches called lumi2
+android17/tools/fonts.sh         # the fonts to choose from in Settings
+```
+
+Put the waveform of your own panel in `device/onyx/maxlumi2/private/eink_waveform.wbf` of the tree. It comes out of your own dump, as explained [below](#waveform): `tools/extract-waveform.sh` writes it there when `AOSP_ROOT` is this tree.
+
+```bash
+android17/tools/build.sh                     # the image; hours the first time
+android17/tools/check-image.sh               # what the boot needs is there
+android17/tools/check-policy.sh VENDOR       # the SELinux policy joins with that of your vendor partition
+```
+
+`VENDOR` is a folder with the content of `vendor_a.img`, from the same dump.
+
+The image goes to the tablet without touching the installed system. With the tablet on the stock system and USB debugging on:
+
+```bash
+android17/tools/prepare.sh                                    # checks, copies, prints SIZE
+USERDATA_SIZE=34359738368 tools/dsu-install.sh SIZE           # replaces a previous trial AND ITS DATA
+tools/dsu-boot.sh logs/first                                  # one boot, with logs
+tools/dsu-keep.sh on                                          # once it has started well: at every boot
+```
+
+The home, the dock and Settings can be updated alone, without a new image: `android17/tools/build.sh Settings`, then `adb install -r` of the APK in `out`.
+
+The Android 11 version, below, is no longer developed.
+
+## Android 11: sources
 
 ```bash
 mkdir aosp11 && cd aosp11

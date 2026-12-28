@@ -1,5 +1,7 @@
 # Roadmap
 
+Since 28 December 2026 the project is on Android 17. What was made for Android 11 has been brought over, except the taskbar, now that of Android 17, and the Gasometer, whose place has been taken by the Ising model.
+
 Each step is one system image, tried on the tablet before the next one starts. Things that live in an app can be updated without a new image.
 
 ## 1. Solid base
@@ -14,7 +16,7 @@ Each step is one system image, tried on the tablet before the next one starts. T
 ## Next image
 
 - [x] The last book read and its page on the home and lock screens, wherever it was opened
-- [ ] The same for manga: `booxsud` passes the home the last chapter and its cover from Mihon, and nothing else, so the home needs no root
+- [x] The same for manga: our Mihon leaves the last chapter and its cover where the home can read them, so the home needs no root
 - [x] Comics: while a page of Mihon scrolls the panel waits, then draws it once; a full refresh every five times (`persist.boox.epdc.still`)
 - [ ] Screenshots come out sideways and squeezed
 - [x] A library with covers, the last book as a strip above them, and a section for the PDFs of Telegram, changes included
@@ -23,30 +25,30 @@ Each step is one system image, tried on the tablet before the next one starts. T
 - [ ] A blinking cursor sends the whole page to the panel twice a second
 - [x] Waking up and unlocking draw the page once each, with no flashes in between
 - [x] Light and warmth are the same after a lock and after a restart of the system
-- [x] A black dock on the home: light, warmth, apps, rotation, Wi-Fi, settings, panel cleaning
+- [x] The dock of Android 17, always on the home: apps, panel cleaning, rotation; light and warmth above it
 - [x] The screen reacts to touch again after sleep (tried with the charger in, to be confirmed on battery)
 
 ## 2. E-ink Center
 
-One page of our own for everything that concerns the screen, in the style of the home screen. Reached from the home, from quick settings, and by holding an app's name for the settings of that app.
+One page for everything that concerns the screen. It is in Settings, under Ink.
 
 **For the whole tablet**
 
-- [ ] Light and warmth, with warmth that follows the sunset
-- [ ] Ghost cleaning: every N pages, on waking up, or now
-- [ ] Pen: delay before the page is redrawn
-- [ ] Sleeping page: book cover, last note, or the day's appointments
+- [x] Light and warmth
+- [ ] Warmth that follows the sunset
+- [x] Ghost cleaning: every N pages, on waking up, or now, also from the dock
+- [x] Pen: delay before the page is redrawn
+- [x] The font of the whole system, chosen in Settings
 - [ ] Physical button: what a long press does, for example a blank sheet
 - [ ] Root: which apps have it
 
 **For each app**
 
-- [ ] Screen mode: quality, balanced, fast
+- [x] Only still pages, for apps that smear while they scroll
+- [ ] Screen mode: quality, balanced, fast (now one for the whole tablet)
 - [ ] Contrast: light grays made black, thicker text
 - [ ] Pages instead of scrolling (step 3)
 - [ ] Allowed to run in the background or not
-
-It needs a small service in the system that knows which app is in front and tells SurfaceFlinger what to do. The page itself is part of `BooxHome`.
 
 ## 3. Pages, not scrolling
 
@@ -92,30 +94,29 @@ A recorder for lessons, meetings and conversations that writes what it hears, in
 
 ## Test round
 
-Repeated on every image before it is called good. Last one: 27 December 2026, on a new image, connected by USB.
+Repeated on every image before it is called good, most of it by a script. Last one: 28 December 2026, Android 17, connected by USB.
 
 | What | Result |
 |---|---|
-| Lock and unlock six times in a row, light and warmth read from the kernel each time | pass |
-| Panel updates counted from wake to home: one on waking, one on unlocking | pass |
-| Light and warmth restored after a restart of the Android side, starting from wrong values | pass |
-| Every app with an icon opens; no crash, no "not responding" | pass, 12 of 12 |
-| Keyboard: letters, capitals, numbers, held accents, suggestions, emoji | pass |
-| Full image with all of the above | installed; first start in 54 s, then two ordinary reboots |
-| Light and warmth after a cold start, touch, home | pass |
-| Apps, files, permissions and Wi-Fi brought over from the previous trial | pass |
-| Rotation, shade, quick settings | pass |
-| Each command of the shade | pass |
-| A PDF of Telegram: opened, underlined, closed | pass, its file is up to date 3 s later |
-| The same file changed on both sides | pass, both are kept |
-| Files that arrive, are renamed or deleted, in both libraries | pass, seen within 5 s |
-| Wi-Fi and Bluetooth off and on, also while locking | pass, network back in 5 s |
-| Kernel logs of the previous boots | no panics |
-| Microphone | works as speech recognition source; still to be tried from an ordinary app |
-| Boot animation | crashes only when libraries are tried with `hot-lib.sh`, not on a real boot |
+| Start after a restart, SELinux enforcing, services, Wi-Fi | pass, about a minute |
+| Sleep, lock screen, unlock, a new drawing each time | pass |
+| Light and warmth dragged from the shade, read from the lamp | pass, the shade stays open |
+| Shade opened with a finger from both sides | pass |
+| Swipes of six lengths and speeds from the lower edge | pass |
+| The same swipes inside a comic that fills the screen | pass, the page does not turn |
+| Every icon of the dock, just after a restart, with the recent apps never opened | pass |
+| Cleaning from the dock, on the home and in an app | pass, one flash |
+| Turning the screen from the dock | pass |
+| Last note, book and comic from the home | pass |
+| Live ink against the panel updates | pass, 0 lost of 371, 5 ms typical, 10 ms at worst |
+| Keyboard in a search field | pass |
+| Speaker | pass, by ear |
+| Ink settings kept after a restart | pass |
+| Apps, files, permissions and settings brought over from the previous trial | pass, except the list of the dock, which had to be made again |
 
-Still to do, they need the tablet in hand or a new image:
+Still to do:
 
-- [ ] Sleep on battery for an hour, then touch, light and battery level
-- [ ] Speaker, headset and recording from an app
-- [ ] Pen: pressure, eraser, palm
+- [ ] A night on battery: touch, light and level in the morning
+- [ ] Bluetooth and wired headset, recording from an app
+- [ ] The whole system in each of the fonts to choose from
+- [ ] The three kinds of image, compared by eye

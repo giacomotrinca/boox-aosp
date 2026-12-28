@@ -10,6 +10,48 @@ index 359db45..e4d1b62 100644
                  <category android:name="android.intent.category.DEFAULT" />
                  <category android:name="android.intent.category.MONKEY"/>
                  <category android:name="android.intent.category.LAUNCHER_APP" />
+diff --git a/quickstep/res/drawable/ic_ink_refresh.xml b/quickstep/res/drawable/ic_ink_refresh.xml
+new file mode 100644
+index 0000000..bb694cc
+--- /dev/null
++++ b/quickstep/res/drawable/ic_ink_refresh.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- A drop of ink inside a turning arrow: clean the panel. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeColor="#ff000000" android:strokeWidth="1.9" android:strokeLineCap="round"
++        android:pathData="M20.6,13.2A8.7,8.7 0 1 1 17.7,5.5" />
++    <path android:fillColor="#ff000000" android:pathData="M20.9,2.6V8.6H14.9Z" />
++    <path android:fillColor="#ff000000"
++        android:pathData="M12,7.6C12,7.6 8.7,11.2 8.7,13.4A3.3,3.3 0 0 0 15.3,13.4C15.3,11.2 12,7.6 12,7.6Z" />
++</vector>
+diff --git a/quickstep/res/drawable/ic_ink_rotate.xml b/quickstep/res/drawable/ic_ink_rotate.xml
+new file mode 100644
+index 0000000..7791f52
+--- /dev/null
++++ b/quickstep/res/drawable/ic_ink_rotate.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- An upright sheet that lies down: turn the screen. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeColor="#ff000000" android:strokeWidth="1.9" android:pathData="M7.4,17.9H3.4V3.4H12.6V9.6" />
++    <path android:fillColor="#ff000000" android:pathData="M9.4,11.6H22V21.4H9.4Z" />
++    <path android:strokeColor="#ff000000" android:strokeWidth="1.9" android:pathData="M15.2,3.4A4.4,4.4 0 0 1 18.9,6.6" />
++    <path android:fillColor="#ff000000" android:pathData="M15.9,6H22L18.95,10Z" />
++</vector>
+diff --git a/quickstep/res/values-it/ink_strings.xml b/quickstep/res/values-it/ink_strings.xml
+new file mode 100644
+index 0000000..2e5d90e
+--- /dev/null
++++ b/quickstep/res/values-it/ink_strings.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="ink_refresh">Rinfresca lo schermo</string>
++    <string name="ink_rotate">Ruota lo schermo</string>
++</resources>
 diff --git a/quickstep/res/values/dimens.xml b/quickstep/res/values/dimens.xml
 index 98d6c0f..dc1b074 100644
 --- a/quickstep/res/values/dimens.xml
@@ -23,6 +65,17 @@ index 98d6c0f..dc1b074 100644
      <dimen name="transient_taskbar_key_shadow_distance">10dp</dimen>
      <dimen name="transient_taskbar_stashed_height">32dp</dimen>
      <dimen name="transient_taskbar_all_apps_button_translation_x_offset">8dp</dimen>
+diff --git a/quickstep/res/values/ink_strings.xml b/quickstep/res/values/ink_strings.xml
+new file mode 100644
+index 0000000..613a675
+--- /dev/null
++++ b/quickstep/res/values/ink_strings.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="ink_refresh">Refresh the screen</string>
++    <string name="ink_rotate">Rotate the screen</string>
++</resources>
 diff --git a/quickstep/res/values/styles.xml b/quickstep/res/values/styles.xml
 index 7e1c141..e93dedf 100644
 --- a/quickstep/res/values/styles.xml
@@ -36,6 +89,30 @@ index 7e1c141..e93dedf 100644
          <item name="groupHighlight">@color/customColorSurfaceEffect1</item>
          <item name="focusHighlight">@color/materialColorSurface</item>
          <item name="allAppsSurfaceLow">@color/customColorSurfaceEffect0</item>
+diff --git a/quickstep/src/com/android/launcher3/icons/LauncherIconProviderImpl.kt b/quickstep/src/com/android/launcher3/icons/LauncherIconProviderImpl.kt
+index fcd2c52..2d06696 100644
+--- a/quickstep/src/com/android/launcher3/icons/LauncherIconProviderImpl.kt
++++ b/quickstep/src/com/android/launcher3/icons/LauncherIconProviderImpl.kt
+@@ -67,12 +67,19 @@ constructor(
+         mSystemState.withAdditionalValues(
+             (appInfo.sourceDir?.hashCode() ?: 0).toString(),
+             appInfo.longVersionCode.toString(),
++            INK,
+         )
+ 
+     override fun loadPackageIcon(
+         info: PackageItemInfo,
+         appInfo: ApplicationInfo,
+         density: Int,
++    ): Drawable? = ink(appInfo, loadOriginalIcon(info, appInfo, density))
++
++    private fun loadOriginalIcon(
++        info: PackageItemInfo,
++        appInfo: ApplicationInfo,
++        density: Int,
+     ): Drawable? {
+         fun Drawable.preprocess(resId: Int) =
+             processor?.preprocessDrawable(this, resId, appInfo) ?: this
 diff --git a/quickstep/src/com/android/launcher3/taskbar/FallbackTaskbarUIController.java b/quickstep/src/com/android/launcher3/taskbar/FallbackTaskbarUIController.java
 index a1327c9..0ddf246 100644
 --- a/quickstep/src/com/android/launcher3/taskbar/FallbackTaskbarUIController.java
@@ -68,6 +145,21 @@ index a1327c9..0ddf246 100644
 +        stashController.updateStateForFlag(FLAG_IN_APP, !home);
          stashController.updateStateForFlag(FLAG_IN_OVERVIEW, isInOverviewUi());
      }
+ 
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+index a63270a..7b74fc5 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+@@ -2419,7 +2419,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+         boolean launchedFromExternalDisplay =
+                 DesktopExperienceFlags.ENABLE_TASKBAR_CONNECTED_DISPLAYS.isTrue()
+                         && !isPrimaryDisplay();
+-        if (recents == null && !launchedFromExternalDisplay) {
++        if (recents == null && !launchedFromExternalDisplay && itemInfos.size() == 2) {
++            // Only a pair of apps needs the recents. With a home that is not Launcher3 they do not
++            // exist until they are opened once, and until then no icon did anything.
+             return;
+         }
  
 diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt b/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
 index d914a92..c09873b 100644
@@ -164,7 +256,7 @@ index d914a92..c09873b 100644
      }
  }
 diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarEduTooltipController.kt b/quickstep/src/com/android/launcher3/taskbar/TaskbarEduTooltipController.kt
-index 6f5be2a..68d7f8f 100644
+index 6f5be2a..e038504 100644
 --- a/quickstep/src/com/android/launcher3/taskbar/TaskbarEduTooltipController.kt
 +++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarEduTooltipController.kt
 @@ -105,7 +105,8 @@ constructor(
@@ -177,6 +269,29 @@ index 6f5be2a..68d7f8f 100644
                  !activityContext.isPhoneMode &&
                  !activityContext.isTinyTaskbar &&
                  !activityContext.isDesktopFormFactor &&
+@@ -400,6 +401,7 @@ constructor(
+         tooltipPage: TooltipsEduPage? = null,
+         onActionButtonClick: ((TaskbarEduTooltip) -> Unit)? = null,
+     ) {
++        if (!isTooltipEnabled) return // the combinator has a check of its own, which knows nothing of e-ink
+         val tooltipInfos = tooltipPage?.tooltips ?: return
+         val tooltipsCount = tooltipInfos.size
+         if (tooltipsCount !in 1..MAX_TOOLTIPS_PER_PAGE) {
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarInsetsController.kt b/quickstep/src/com/android/launcher3/taskbar/TaskbarInsetsController.kt
+index c6abe34..465e41b 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarInsetsController.kt
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarInsetsController.kt
+@@ -228,7 +228,9 @@ class TaskbarInsetsController(val context: TaskbarActivityContext) : LoggableTas
+         if (
+             taskbarStashController.isInApp ||
+                 controllers.uiController.isInOverviewUi ||
+-                context.showDesktopTaskbarForFreeformDisplay()
++                context.showDesktopTaskbarForFreeformDisplay() ||
++                // Our home has no hotseat of its own under the taskbar: the taskbar is its dock
++                controllers.uiController !is LauncherTaskbarUIController
+         ) {
+             // only add the taskbar touch region if not on home, and when taskbar is not shown
+             // on home
 diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImpl.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImpl.java
 index 003f161..1e0e5c2 100644
 --- a/quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImpl.java
@@ -206,7 +321,7 @@ index 4d259d0..c8b1e23 100644
                  return mAnimator;
              }
 diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarUIController.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarUIController.java
-index dfa26f7..8805b98 100644
+index dfa26f7..c7dfcc7 100644
 --- a/quickstep/src/com/android/launcher3/taskbar/TaskbarUIController.java
 +++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarUIController.java
 @@ -15,6 +15,8 @@
@@ -235,7 +350,7 @@ index dfa26f7..8805b98 100644
  import com.android.wm.shell.shared.bubbles.BubbleBarLocation;
  
  import java.io.PrintWriter;
-@@ -79,14 +84,54 @@ public class TaskbarUIController implements BubbleBarController.BubbleBarLocatio
+@@ -79,14 +84,63 @@ public class TaskbarUIController implements BubbleBarController.BubbleBarLocatio
      protected boolean mSkipLauncherVisibilityChange;
      private boolean mAllowInitialSplitSelection;
  
@@ -259,9 +374,18 @@ index dfa26f7..8805b98 100644
 +        getTaskbarUiThread().execute(() -> {
 +            if (mControllers != null && !mControllers.taskbarActivityContext.isDestroyed()) {
 +                updateHomeDock();
++                // Over an application just opened the dock would stay for seconds, and a swipe meant to call it would
++                // find it open and go back home
++                boolean inApp = mControllers.taskbarStashController.isInApp();
++                if (inApp && !mWasInApp) {
++                    mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(/* stash= */ true);
++                }
++                mWasInApp = inApp;
 +            }
 +        });
 +    }
++
++    private boolean mWasInApp = true;
 +
 +    protected void updateHomeDock() {
 +        boolean home = mControllers.taskbarActivityContext.isPrimaryDisplay()
@@ -290,8 +414,298 @@ index dfa26f7..8805b98 100644
          RecentsViewInteractor recentsView = getRecentsViewInteractor();
          if (recentsView != null) {
              recentsView.setTaskLaunchListener(null);
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
+index 85960f3..a43c2ba 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
+@@ -26,7 +26,7 @@ import static com.android.launcher3.Flags.enableCursorDrivenWorkflows;
+ import static com.android.launcher3.Flags.enableFocusRings;
+ import static com.android.launcher3.Flags.enableLauncherIconShapes;
+ import static com.android.launcher3.Flags.enableTaskbarIconContainer;
+-import static com.android.launcher3.Flags.enableTaskbarRemoteApps;
++import static com.android.launcher3.taskbar.remoteapps.TaskbarRemoteAppsButtonContainer.enableTaskbarRemoteApps;
+ import static com.android.launcher3.LauncherAnimUtils.getScaleProperty;
+ import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP;
+ import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER;
+@@ -145,7 +145,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+ 
+     private final TaskbarActivityContext mActivityContext;
+     @Nullable private BubbleBarLocation mBubbleBarLocation = null;
+-    private boolean mShowRemoteAppsButton = false;
++    private boolean mShowRemoteAppsButton = true; // our refresh button, always shown
+ 
+     // Initialized in init.
+     private TaskbarViewCallbacks mControllerCallbacks;
+@@ -160,6 +160,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+ 
+     // Only non-null when device supports having a Remote Apps button.
+     @Nullable private TaskbarRemoteAppsButtonContainer mRemoteAppsButtonContainer;
++    @Nullable private TaskbarRemoteAppsButtonContainer mRotateButtonContainer;
+ 
+     // Divider line between all apps and other containers after it.
+     private final TaskbarDividerContainer mTaskbarDividerContainer;
+@@ -305,6 +306,10 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+         if (enableTaskbarRemoteApps()) {
+             mRemoteAppsButtonContainer = (TaskbarRemoteAppsButtonContainer) inflate(
+                     R.layout.taskbar_remote_apps_button_container);
++            mRotateButtonContainer = (TaskbarRemoteAppsButtonContainer) inflate(
++                    R.layout.taskbar_remote_apps_button_container);
++            mRotateButtonContainer.setId(View.generateViewId());
++            mRotateButtonContainer.setRotates();
+         }
+ 
+         mItemViewFactory = new TaskbarPinnedAppsIconsViewFactory(mActivityContext, this);
+@@ -430,6 +435,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+         if (enableTaskbarRemoteApps() && mShowRemoteAppsButton) {
+             addView(mRemoteAppsButtonContainer, mIsRtl ? 0 : numStaticViews);
+             numStaticViews++;
++            addView(mRotateButtonContainer, mIsRtl ? 0 : numStaticViews);
++            numStaticViews++;
+         }
+ 
+         if (mActivityContext.getDeviceProfile().getHotseatProfile().isQsbInline()) {
+@@ -500,6 +507,9 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+             mRemoteAppsButtonContainer.setUpCallbacks(callbacks);
+             setHoverListenerForIcon(mRemoteAppsButtonContainer);
+             setFocusListenerForIcon(mRemoteAppsButtonContainer);
++            mRotateButtonContainer.setUpCallbacks(callbacks);
++            setHoverListenerForIcon(mRotateButtonContainer);
++            setFocusListenerForIcon(mRotateButtonContainer);
+         }
+         setHoverListenerForIcon(mTaskbarDividerContainer);
+         setHoverListenerForIcon(mTaskbarRecentsDividerContainer);
+@@ -566,6 +576,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+                         : (sTmpRect.left + mPinnedHitRectBuffer);
+                 if (mHotseatIconsContainer == null) {
+                     iconAreaStartX += mAllAppsButtonContainer.getSpaceNeeded() * direction;
++                    if (mShowRemoteAppsButton) iconAreaStartX += 2 * slotWidth * direction;
+                 }
+                 int clampedX = Math.max(sTmpRect.left, Math.min(sTmpRect.right, onScreenLocationX));
+                 int relativeX = (clampedX - iconAreaStartX) * direction;
+@@ -587,6 +598,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+                 int dropSpotOffset =
+                         mActivityContext.getDeviceProfile().getHotseatProfile().isQsbInline()
+                                 ? 2 : 1;
++                if (mShowRemoteAppsButton) dropSpotOffset += 2;
+                 int dividerIndex = indexOfChild(mTaskbarDividerContainer);
+ 
+                 int maxIndex = indexOfChild(mTaskbarPinnedOverflowView);
+@@ -798,6 +810,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+     private void addRemoteAppsButtonContainer() {
+         if (mRemoteAppsButtonContainer != null && mRemoteAppsButtonContainer.getParent() == null) {
+             addView(mRemoteAppsButtonContainer);
++            addView(mRotateButtonContainer);
+         }
+ 
+         if (mRemoteAppsButtonContainer == null || !enableTaskbarRemoteApps()) {
+@@ -805,6 +818,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+         }
+ 
+         mRemoteAppsButtonContainer.setVisibility(mShowRemoteAppsButton ? VISIBLE : GONE);
++        mRotateButtonContainer.setVisibility(mShowRemoteAppsButton ? VISIBLE : GONE);
+     }
+ 
+     private void addHandoffSuggestionsContainer(List<HandoffSuggestion> handoffSuggestions) {
+@@ -895,7 +909,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+                 + recentTasks.size()
+                 + handoffSuggestions.size()
+                 + NUM_ALWAYS_VISIBLE_TASKBAR_ICONS
+-                + (mShowRemoteAppsButton ? 1 : 0)
++                + (mShowRemoteAppsButton ? 2 : 0)
+                 - mMaxNumIcons);
+ 
+         mIgnoreTaskbarIconCount = getIgnoreCountForTaskbarIcons(
+@@ -962,7 +976,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+     }
+ 
+     public boolean isTaskbarInMinimalState() {
+-        return getIconViews().length <= 1;
++        return getIconViews().length <= (mShowRemoteAppsButton ? 3 : 1);
+     }
+ 
+     private void updateRecentsDivider(boolean hasRecents) {
+@@ -987,7 +1001,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+         final int expectedAllAppsDividerIndex = getExpectedAllAppsDividerIndex();
+         if (getChildAt(expectedAllAppsDividerIndex) == mTaskbarDividerContainer) {
+             // Already has divider.
+-            boolean isOnlyAllAppsAndDividerVisible = getTotalNumberOfIcons() == 2;
++            boolean isOnlyAllAppsAndDividerVisible = getTotalNumberOfIcons() == mNumStaticViews + 1;
+             if (isOnlyAllAppsAndDividerVisible) removeView(mTaskbarDividerContainer);
+             return;
+         }
+@@ -1026,7 +1040,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+         int icons = 2;
+ 
+         if (mShowRemoteAppsButton) {
+-            icons += 1;
++            icons += 2;
+         }
+ 
+         int effectiveRecentIconsCount =
+@@ -1473,11 +1487,13 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+             if (index != -1) {
+                 int indexToAdd = mIsRtl ? index : index + 1;
+                 addView(mRemoteAppsButtonContainer, indexToAdd);
+-                mNumStaticViews++;
++                addView(mRotateButtonContainer, mIsRtl ? indexToAdd : indexToAdd + 1);
++                mNumStaticViews += 2;
+             }
+         } else {
+             removeView(mRemoteAppsButtonContainer);
+-            mNumStaticViews--;
++            removeView(mRotateButtonContainer);
++            mNumStaticViews -= 2;
+         }
+     }
+ 
+@@ -1851,7 +1867,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+                 int iconStart = iconEnd - mAllAppsButtonContainer.getSpaceNeeded();
+                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
+                 iconEnd = iconStart - mItemMarginLeftRight;
+-            } else if (child == mRemoteAppsButtonContainer) {
++            } else if (child == mRemoteAppsButtonContainer || child == mRotateButtonContainer) {
+                 iconEnd -= mItemMarginLeftRight;
+                 int iconStart = iconEnd - mRemoteAppsButtonContainer.getSpaceNeeded();
+                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
+@@ -2148,6 +2164,11 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+         return mRemoteAppsButtonContainer;
+     }
+ 
++    @Nullable
++    public TaskbarRemoteAppsButtonContainer getRotateButtonContainer() {
++        return mRotateButtonContainer;
++    }
++
+     /**
+      * Returns the taskbar divider in the taskbar.
+      */
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarViewController.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarViewController.java
+index fdbe8d5..6c2f99c 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarViewController.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarViewController.java
+@@ -24,7 +24,7 @@ import static com.android.app.animation.Interpolators.FINAL_FRAME;
+ import static com.android.app.animation.Interpolators.LINEAR;
+ import static com.android.launcher3.Flags.enableTaskbarDragAndDrop;
+ import static com.android.launcher3.Flags.enableTaskbarIconContainer;
+-import static com.android.launcher3.Flags.enableTaskbarRemoteApps;
++import static com.android.launcher3.taskbar.remoteapps.TaskbarRemoteAppsButtonContainer.enableTaskbarRemoteApps;
+ import static com.android.launcher3.Flags.enableTaskbarTransitionManager;
+ import static com.android.launcher3.LauncherAnimUtils.VIEW_ALPHA;
+ import static com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X;
+@@ -1341,7 +1341,8 @@ public class TaskbarViewController implements TaskbarControllers.LoggableTaskbar
+             View child = parent.getChildAt(i);
+             boolean isAllAppsButton = child == mTaskbarView.getAllAppsButtonContainer();
+             boolean isRemoteAppsButton = enableTaskbarRemoteApps()
+-                    && child == mTaskbarView.getRemoteAppsButtonContainer();
++                    && (child == mTaskbarView.getRemoteAppsButtonContainer()
++                            || child == mTaskbarView.getRotateButtonContainer());
+             boolean isTaskbarDividerView = child == mTaskbarView.getTaskbarDividerViewContainer();
+             boolean isTaskbarOverflowView = child == mTaskbarView.getTaskbarRecentsOverflowView();
+             boolean isRecentTask = child.getTag() instanceof GroupTask;
+diff --git a/quickstep/src/com/android/launcher3/taskbar/overlay/TaskbarOverlayController.java b/quickstep/src/com/android/launcher3/taskbar/overlay/TaskbarOverlayController.java
+index f5c1998..8015c0b 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/overlay/TaskbarOverlayController.java
++++ b/quickstep/src/com/android/launcher3/taskbar/overlay/TaskbarOverlayController.java
+@@ -141,6 +141,16 @@ public final class TaskbarOverlayController
+             });
+         }
+ 
++        @Override
++        public void onActivityRestartAttempt(android.app.ActivityManager.RunningTaskInfo task,
++                boolean homeTaskVisible, boolean clearedTask, boolean wasVisible) {
++            // Going home from our home, which is already in front, changes no task: the home
++            // gesture and the home key must close All Apps all the same.
++            if (task.getActivityType() == android.app.WindowConfiguration.ACTIVITY_TYPE_HOME) {
++                getTaskbarUiThread().execute(TaskbarOverlayController.this::hideWindow);
++            }
++        }
++
+         private void hideWindowOnTaskStackChange() {
+             getTaskbarUiThread().execute(() -> {
+                 // A task was launched while overlay window was open, so stash Taskbar.
+diff --git a/quickstep/src/com/android/launcher3/taskbar/remoteapps/TaskbarRemoteAppsButtonContainer.kt b/quickstep/src/com/android/launcher3/taskbar/remoteapps/TaskbarRemoteAppsButtonContainer.kt
+index 49bb9c1..dee8596 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/remoteapps/TaskbarRemoteAppsButtonContainer.kt
++++ b/quickstep/src/com/android/launcher3/taskbar/remoteapps/TaskbarRemoteAppsButtonContainer.kt
+@@ -17,6 +17,9 @@
+ package com.android.launcher3.taskbar.remoteapps
+ 
+ import android.content.Context
++import android.content.Intent
++import android.content.res.ColorStateList
++import android.graphics.Color
+ import android.graphics.Insets
+ import android.graphics.Rect
+ import android.util.AttributeSet
+@@ -27,10 +30,16 @@ import com.android.launcher3.Utilities.dpToPx
+ import com.android.launcher3.taskbar.TaskbarActivityContext
+ import com.android.launcher3.taskbar.TaskbarViewCallbacks
+ import com.android.launcher3.taskbar.customization.TaskbarContainer
++import com.android.launcher3.util.Executors.getTaskbarUiThread
+ import com.android.launcher3.views.ActivityContext
+ import com.android.launcher3.views.IconButtonView
+ 
+-/** Taskbar remote apps button container for customizable taskbar. */
++/**
++ * Taskbar remote apps button container for customizable taskbar.
++ *
++ * Boox Max Lumi 2: there are no other devices to show the apps of. The bar has two of these, always
++ * there: one cleans the e-ink panel, the other turns the screen, as the tablet has no motion sensor.
++ */
+ class TaskbarRemoteAppsButtonContainer
+ @JvmOverloads
+ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0) :
+@@ -71,10 +80,35 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+         updatePadding()
+         width = spaceNeeded
+         height = spaceNeeded
++        backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
++        setIconDrawable(context.getDrawable(R.drawable.ic_ink_refresh)!!)
++        contentDescription = context.getString(R.string.ink_refresh)
+     }
+ 
+     fun setUpCallbacks(callbacks: TaskbarViewCallbacks) {
+-        setOnClickListener { callbacks.triggerRemoteAppsButtonClick(this) }
++        setOnClickListener { askHome() }
++    }
++
++    private var action = "org.booxaosp.home.action.REFRESH"
++
++    fun setRotates() {
++        action = "org.booxaosp.home.action.ROTATE"
++        setIconDrawable(context.getDrawable(R.drawable.ic_ink_rotate)!!)
++        contentDescription = context.getString(R.string.ink_rotate)
++    }
++
++    /** Over an application the bar goes away first, or it would be refreshed together with it. */
++    private fun askHome() {
++        val stash = taskbarActivityContext.controllers.taskbarStashController
++        val overApp = stash.isInApp
++        if (overApp) stash.updateAndAnimateTransientTaskbar(/* stash= */ true)
++        val ask =
++            Intent(action)
++                .setPackage("org.booxaosp.home")
++                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
++        getTaskbarUiThread()
++            .handler
++            .postDelayed({ context.sendBroadcast(ask) }, if (overApp) STASH_MS else 0L)
+     }
+ 
+     fun update(packageInfo: RemoteAppsPackageInfo) {
+@@ -161,4 +195,11 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+                 )
+         }
+     }
++
++    companion object {
++        private const val STASH_MS = 250L
++
++        /** In place of the flag of the same name, which also starts what looks for other devices. */
++        @JvmStatic fun enableTaskbarRemoteApps() = true
++    }
+ }
 diff --git a/quickstep/src/com/android/quickstep/InputConsumerUtils.kt b/quickstep/src/com/android/quickstep/InputConsumerUtils.kt
-index 233d68c..c0f55c2 100644
+index 233d68c..1e7cb91 100644
 --- a/quickstep/src/com/android/quickstep/InputConsumerUtils.kt
 +++ b/quickstep/src/com/android/quickstep/InputConsumerUtils.kt
 @@ -33,6 +33,7 @@ import com.android.quickstep.inputconsumers.AccessibilityInputConsumer
@@ -318,7 +732,7 @@ index 233d68c..c0f55c2 100644
      ): InputConsumer where T : RecentsViewContainer, T : StatefulContainer<S> {
          if (deviceState.isKeyguardShowingOccluded) {
              // This handles apps showing over the lockscreen (e.g. camera)
-@@ -604,6 +607,21 @@ object InputConsumerUtils {
+@@ -604,6 +607,22 @@ object InputConsumerUtils {
                  taskbarManager,
                  reasonString.append("%srunning task == null", SUBSTRING_PREFIX),
              )
@@ -331,6 +745,7 @@ index 233d68c..c0f55c2 100644
 +                gestureState.displayId,
 +                inputMonitorCompat,
 +                overviewComponentObserver.getHomeIntent(gestureState.displayId),
++                gestureState.isTaskbarAlreadyOpen,
 +            ) {
 +                overviewCommandHelper.addCommand(
 +                    OverviewCommandHelper.CommandType.TOGGLE,
@@ -364,12 +779,46 @@ index ee440ce..ad42f65 100644
          mSetupWizardPkg = context.getString(R.string.setup_wizard_pkg);
  
          ComponentName fallbackComponent = new ComponentName(context, RecentsActivity.class);
+diff --git a/quickstep/src/com/android/quickstep/RecentsAnimationDeviceState.java b/quickstep/src/com/android/quickstep/RecentsAnimationDeviceState.java
+index b36f6d5..3f12723 100644
+--- a/quickstep/src/com/android/quickstep/RecentsAnimationDeviceState.java
++++ b/quickstep/src/com/android/quickstep/RecentsAnimationDeviceState.java
+@@ -31,7 +31,6 @@ import static com.android.launcher3.util.SettingsCache.ONE_HANDED_ENABLED;
+ import static com.android.launcher3.util.SettingsCache.ONE_HANDED_SWIPE_BOTTOM_TO_NOTIFICATION_ENABLED;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_A11Y_BUTTON_CLICKABLE;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_A11Y_BUTTON_LONG_CLICKABLE;
+-import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_ALLOW_GESTURE_IGNORING_BAR_VISIBILITY;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_ASSIST_GESTURE_CONSTRAINED;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_BUBBLES_EXPANDED;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DEVICE_DREAMING;
+@@ -41,7 +40,6 @@ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_D
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_HOME_DISABLED;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_IME_VISIBLE;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_MAGNIFICATION_OVERLAP;
+-import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NAV_BAR_HIDDEN;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE;
+ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_ONE_HANDED_ACTIVE;
+@@ -431,10 +429,9 @@ public class RecentsAnimationDeviceState implements ExclusionListener {
+      * @return whether SystemUI is in a state where we can start a system gesture.
+      */
+     public boolean canStartSystemGesture() {
+-        boolean canStartWithNavHidden = (getSysuiStateFlags() & SYSUI_STATE_NAV_BAR_HIDDEN) == 0
+-                || (getSysuiStateFlags() & SYSUI_STATE_ALLOW_GESTURE_IGNORING_BAR_VISIBILITY) != 0
+-                || mRotationTouchHelper.isTaskListFrozen();
+-        return canStartWithNavHidden && canStartAnyGesture();
++        // Also where the application hides the bars. Android would leave it the first swipe, only to
++        // show them, and a comic took it for a turn of the page.
++        return canStartAnyGesture();
+     }
+ 
+     /**
 diff --git a/quickstep/src/com/android/quickstep/inputconsumers/EinkInputConsumer.java b/quickstep/src/com/android/quickstep/inputconsumers/EinkInputConsumer.java
 new file mode 100644
-index 0000000..c5da45d
+index 0000000..bf17bb6
 --- /dev/null
 +++ b/quickstep/src/com/android/quickstep/inputconsumers/EinkInputConsumer.java
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,142 @@
 +package com.android.quickstep.inputconsumers;
 +
 +import static android.view.MotionEvent.ACTION_CANCEL;
@@ -382,6 +831,8 @@ index 0000000..c5da45d
 +import android.content.Intent;
 +import android.os.Handler;
 +import android.os.Looper;
++import android.os.SystemClock;
++import android.util.DisplayMetrics;
 +import android.view.MotionEvent;
 +import android.view.ViewConfiguration;
 +
@@ -389,12 +840,18 @@ index 0000000..c5da45d
 +import com.android.systemui.shared.system.InputMonitorCompat;
 +
 +/**
-+ * Bottom edge gestures for e-ink: no window follows the finger. Releasing it goes home;
-+ * holding it still opens the recent apps. One redraw per gesture. The taskbar has its own, shorter
-+ * swipe (see TaskbarUnstashInputConsumer).
++ * Bottom edge gestures for e-ink: no window follows the finger, one redraw per gesture.
++ * The first swipe shows the taskbar (see TaskbarUnstashInputConsumer) and nothing else; one more,
++ * from the taskbar, goes home. A swipe over a third of the screen goes home at once. Holding still
++ * in place of releasing opens the recent apps. What counts is how far one goes, not how fast: the
++ * panel answers late, and nothing guides the finger.
 + */
 +public class EinkInputConsumer implements InputConsumer {
 +    private static final long HOLD_MS = 350;
++    /** The taskbar takes a moment to appear on the panel: who swipes again meanwhile wants it. */
++    private static final long SEEN_MS = 1000;
++
++    private static long sTaskbarAskedAt;
 +
 +    private final Context mContext;
 +    private final int mDisplayId;
@@ -414,14 +871,16 @@ index 0000000..c5da45d
 +    private boolean mDone;
 +
 +    public EinkInputConsumer(Context context, int displayId, InputMonitorCompat monitor,
-+            Intent homeIntent, Runnable showRecents) {
++            Intent homeIntent, boolean taskbarOpen, Runnable showRecents) {
 +        mContext = context;
 +        mDisplayId = displayId;
 +        mInputMonitor = monitor;
 +        mHomeIntent = homeIntent;
 +        mShowRecents = showRecents;
 +        mSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-+        mMinDistance = 40 * context.getResources().getDisplayMetrics().density;
++        DisplayMetrics screen = context.getResources().getDisplayMetrics();
++        boolean seen = taskbarOpen && SystemClock.uptimeMillis() - sTaskbarAskedAt > SEEN_MS;
++        mMinDistance = seen ? 80 * screen.density : screen.heightPixels * 0.36f;
 +    }
 +
 +    @Override
@@ -475,7 +934,10 @@ index 0000000..c5da45d
 +                break;
 +            }
 +            case ACTION_UP:
-+                if (mPilfered && mDownY - ev.getY() >= mMinDistance) start(mHomeIntent);
++                if (mPilfered) {
++                    if (mDownY - ev.getY() >= mMinDistance) start(mHomeIntent);
++                    else sTaskbarAskedAt = SystemClock.uptimeMillis();
++                }
 +                cancel();
 +                break;
 +            case ACTION_CANCEL:
@@ -524,6 +986,36 @@ index 3c321e4..44e8c41 100644
 +    <stroke android:color="@color/materialColorOutline" android:width="2dp" />
  </shape>
 \ No newline at end of file
+diff --git a/res/drawable/ink_book.xml b/res/drawable/ink_book.xml
+new file mode 100644
+index 0000000..9ec07c0
+--- /dev/null
++++ b/res/drawable/ink_book.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#000" android:pathData="M11.1,7.6C9.1,6.1 6.3,5.4 2.2,5.4V18.4C6.3,18.4 9.1,19 11.1,20.6ZM12.9,7.6C14.9,6.1 17.7,5.4 21.8,5.4V18.4C17.7,18.4 14.9,19 12.9,20.6Z" />
++</vector>
+diff --git a/res/drawable/ink_comics.xml b/res/drawable/ink_comics.xml
+new file mode 100644
+index 0000000..9014844
+--- /dev/null
++++ b/res/drawable/ink_comics.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#000" android:pathData="M3,3H10.2V11H3ZM12.2,3H21V11H12.2ZM3,13H13.8V21H3ZM15.8,13H21V21H15.8Z" />
++</vector>
+diff --git a/res/drawable/ink_note.xml b/res/drawable/ink_note.xml
+new file mode 100644
+index 0000000..469e9ca
+--- /dev/null
++++ b/res/drawable/ink_note.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#000" android:pathData="M2.8,21L4.1,15.6L14.3,5.4L18.4,9.5L8.2,19.7ZM15.6,4.1L16.9,2.8A1.9,1.9 0,0 1,19.6 2.8L21,4.2A1.9,1.9 0,0 1,21 6.9L19.7,8.2ZM13,18.8H21.6V21H13Z" />
++</vector>
 diff --git a/res/values/colors.xml b/res/values/colors.xml
 index 90b52bf..b1e0480 100644
 --- a/res/values/colors.xml
@@ -563,3 +1055,69 @@ index 3f8f102..5761ea9 100644
  
          @VisibleForTesting
          fun parsePrefValue(value: String): ThemeValue? {
+diff --git a/src/com/android/launcher3/icons/LauncherIconProvider.java b/src/com/android/launcher3/icons/LauncherIconProvider.java
+index 10cd5cb..bbeecf7 100644
+--- a/src/com/android/launcher3/icons/LauncherIconProvider.java
++++ b/src/com/android/launcher3/icons/LauncherIconProvider.java
+@@ -16,8 +16,15 @@
+ package com.android.launcher3.icons;
+ 
+ import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageItemInfo;
+ import android.content.res.Resources;
+ import android.content.res.XmlResourceParser;
++import android.graphics.Color;
++import android.graphics.drawable.AdaptiveIconDrawable;
++import android.graphics.drawable.ColorDrawable;
++import android.graphics.drawable.Drawable;
++import android.graphics.drawable.InsetDrawable;
+ import android.text.TextUtils;
+ import android.util.ArrayMap;
+ import android.util.Log;
+@@ -74,6 +81,45 @@ public class LauncherIconProvider extends IconProvider {
+                 mThemeManager.getIconState().isCircle());
+     }
+ 
++    @Override
++    protected PersistedItemState getApplicationInfoHash(ApplicationInfo appInfo) {
++        return super.getApplicationInfoHash(appInfo).withAdditionalValues(INK);
++    }
++
++    /** Changes when the drawings below do: the icons already in the cache are made again. */
++    protected static final String INK = "ink2";
++
++    @Override
++    protected Drawable loadPackageIcon(PackageItemInfo info, ApplicationInfo appInfo, int density) {
++        return ink(appInfo, super.loadPackageIcon(info, appInfo, density));
++    }
++
++    /**
++     * Icons for a black and white panel: our drawings for the apps of this tablet, and for the others the layer in one
++     * ink, if they have it, on white.
++     */
++    protected final Drawable ink(ApplicationInfo appInfo, Drawable icon) {
++        Drawable ink = null;
++        switch (appInfo.packageName) {
++            case "com.onyx.kreader" -> ink = drawing(R.drawable.ink_book);
++            case "com.onyx.android.note" -> ink = drawing(R.drawable.ink_note);
++            case "app.mihon.boox" -> ink = drawing(R.drawable.ink_comics);
++        }
++        if (ink == null && icon instanceof AdaptiveIconDrawable aid) ink = aid.getMonochrome();
++        if (ink == null) return icon;
++        // Said to be in one ink also to who themes the icons, or a guess would be made, black where it was white
++        Drawable.ConstantState state = ink.getConstantState();
++        Drawable mono = state != null ? state.newDrawable().mutate() : ink;
++        ink = ink.mutate();
++        ink.setTint(Color.BLACK);
++        return new AdaptiveIconDrawable(new ColorDrawable(Color.WHITE), ink, mono);
++    }
++
++    private Drawable drawing(int id) {
++        // A sixth of each side of an icon is outside its frame
++        return new InsetDrawable(mContext.getDrawable(id), .29f);
++    }
++
+     private Map<String, ThemeData> getThemedIconMap() {
+         if (mThemedIconMap != null) {
+             return mThemedIconMap;

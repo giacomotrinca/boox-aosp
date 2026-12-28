@@ -1,0 +1,1375 @@
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 887f812..88e15db 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -1749,6 +1749,23 @@
+             <meta-data android:name="com.android.settings.icon_tintable" android:value="true" />
+         </activity>
+ 
++        <activity
++            android:name="Settings$InkSettingsActivity"
++            android:label="@string/ink_title"
++            android:exported="true"
++            android:icon="@drawable/ic_homepage_ink">
++            <intent-filter>
++                <action android:name="org.booxaosp.settings.INK" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++            <meta-data android:name="com.android.settings.FRAGMENT_CLASS"
++                android:value="com.android.settings.display.ink.InkSettings" />
++            <meta-data android:name="com.android.settings.HIGHLIGHT_MENU_KEY"
++                android:value="@string/menu_key_ink"/>
++            <meta-data android:name="com.android.settings.PRIMARY_PROFILE_CONTROLLED"
++                android:value="true" />
++        </activity>
++
+         <activity
+             android:name="Settings$DisplaySettingsActivity"
+             android:label="@string/display_settings"
+diff --git a/res-product/values-it/strings.xml b/res-product/values-it/strings.xml
+index 1b95ba3..5b3569f 100644
+--- a/res-product/values-it/strings.xml
++++ b/res-product/values-it/strings.xml
+@@ -661,7 +661,7 @@
+     <string name="dream_setup_description" product="default" msgid="8438386366154615008">"Scegli cosa visualizzare sullo schermo quando il tablet è agganciato alla base. Il dispositivo potrebbe consumare più energia quando viene usato un salvaschermo."</string>
+     <string name="dream_setup_description" product="desktop" msgid="5397812906934631491">"Scegli cosa visualizzare sullo schermo quando il dispositivo è agganciato alla base. Il dispositivo potrebbe consumare più energia quando viene usato un salvaschermo."</string>
+     <string name="display_settings" product="default" msgid="3387606354749476666">"Display"</string>
+-    <string name="sound_settings" product="default" msgid="1962377912191328861">"Suoni e vibrazione"</string>
++    <string name="sound_settings" product="default" msgid="1962377912191328861">"Suoni"</string>
+     <string name="sound_settings" product="desktop" msgid="9077346630096747379">"Suono"</string>
+     <string name="security_settings_face_enroll_consent_introduction_title" product="default" msgid="4756935885820420260">"Consenti Sblocco con il Volto"</string>
+     <string name="security_settings_face_enroll_consent_introduction_title" product="desktop" msgid="7194334858085778245">"Consenti lo sblocco con il volto"</string>
+diff --git a/res-product/values/strings.xml b/res-product/values/strings.xml
+index 532a82f..f8688cd 100644
+--- a/res-product/values/strings.xml
++++ b/res-product/values/strings.xml
+@@ -1405,7 +1405,7 @@
+     <string name="display_settings" product="default">Display</string>
+ 
+     <!-- Sound and vibration settings screen heading. [CHAR LIMIT=30] -->
+-    <string name="sound_settings" product="default">Sound &amp; vibration</string>
++    <string name="sound_settings" product="default">Sound</string>
+     <string name="sound_settings" product="desktop">Sound</string>
+ 
+     <!-- Introduction title shown in face enrollment when when asking for parental consent for the face unlock feature [CHAR LIMIT=40] -->
+diff --git a/res/color/ink_entry.xml b/res/color/ink_entry.xml
+new file mode 100644
+index 0000000..589764e
+--- /dev/null
++++ b/res/color/ink_entry.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Text and icon of an entry of the left column: the colour of the paper on the chosen one. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_selected="true" android:color="@color/settingslib_materialColorSurface" />
++    <item android:color="@color/settingslib_text_color_primary" />
++</selector>
+diff --git a/res/drawable/ic_homepage_ink.xml b/res/drawable/ic_homepage_ink.xml
+new file mode 100644
+index 0000000..05b8f88
+--- /dev/null
++++ b/res/drawable/ic_homepage_ink.xml
+@@ -0,0 +1,33 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  Copyright (C) 2018 The Android Open Source Project
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++       http://www.apache.org/licenses/LICENSE-2.0
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++  -->
++
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++
++    <item>
++        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
++            android:width="@dimen/dashboard_tile_image_size"
++            android:height="@dimen/dashboard_tile_image_size"
++            android:color="@color/homepage_display_background" />
++    </item>
++
++    <item
++        android:width="@dimen/dashboard_tile_foreground_image_size"
++        android:height="@dimen/dashboard_tile_foreground_image_size"
++        android:start="@dimen/dashboard_tile_foreground_image_inset"
++        android:top="@dimen/dashboard_tile_foreground_image_inset"
++        android:drawable="@drawable/ic_settings_ink" />
++</layer-list>
+diff --git a/res/drawable/ic_settings_ink.xml b/res/drawable/ic_settings_ink.xml
+new file mode 100644
+index 0000000..fa37614
+--- /dev/null
++++ b/res/drawable/ic_settings_ink.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- A drop of ink. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
++    android:tint="@color/homepage_display_foreground">
++    <path android:fillColor="#ff000000"
++        android:pathData="M12,2.5C12,2.5 5,10.2 5,14.7C5,18.7 8.1,21.5 12,21.5C15.9,21.5 19,18.7 19,14.7C19,10.2 12,2.5 12,2.5ZM11.6,19C9.3,18.8 7.6,17.2 7.5,15.1H9.1C9.2,16.4 10.2,17.3 11.6,17.5Z" />
++</vector>
+diff --git a/res/drawable/ink_selected.xml b/res/drawable/ink_selected.xml
+new file mode 100644
+index 0000000..ad1d0d7
+--- /dev/null
++++ b/res/drawable/ink_selected.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- The chosen entry of the left column: a block of ink, as wide as the column. Its text and icon turn white. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?android:attr/colorControlHighlight">
++    <item>
++        <shape android:shape="rectangle">
++            <solid android:color="@color/settingslib_text_color_primary" />
++        </shape>
++    </item>
++</ripple>
+diff --git a/res/drawable/search_bar_selected_background.xml b/res/drawable/search_bar_selected_background.xml
+index 4186a7e..56008f4 100644
+--- a/res/drawable/search_bar_selected_background.xml
++++ b/res/drawable/search_bar_selected_background.xml
+@@ -14,19 +14,13 @@
+      limitations under the License.
+ -->
+ 
++<!-- A line to write on. -->
+ <ripple xmlns:android="http://schemas.android.com/apk/res/android"
+-        xmlns:app="http://schemas.android.com/apk/res-auto"
+         android:color="@color/settingslib_preference_ripple_color">
+-    <item android:featureFlag="com.android.settingslib.flags.enable_focus_rings_read_only">
+-        <com.google.android.material.focus.FocusRingDrawable
+-            app:focusRingsInnerStrokeColor="@color/settingslib_materialColorOnSecondary"
+-            app:focusRingsOuterStrokeColor="@color/settingslib_materialColorSecondary">
+-            <shape android:shape="rectangle">
+-                <solid android:color="@color/settingslib_materialColorSurfaceContainerLowest"/>
+-                <corners android:radius="40dp"/>
+-            </shape>
+-        </com.google.android.material.focus.FocusRingDrawable>
++    <item android:drawable="@color/settingslib_materialColorSurfaceContainerLowest"/>
++    <item android:height="2dp" android:gravity="bottom">
++        <shape android:shape="rectangle">
++            <solid android:color="@color/settingslib_text_color_primary"/>
++        </shape>
+     </item>
+-    <item android:featureFlag="!com.android.settingslib.flags.enable_focus_rings_read_only"
+-          android:drawable="@color/settingslib_materialColorSurfaceContainerLowest"/>
+ </ripple>
+diff --git a/res/layout/homepage_preference_expressive.xml b/res/layout/homepage_preference_expressive.xml
+index d0798bf..6d773e2 100644
+--- a/res/layout/homepage_preference_expressive.xml
++++ b/res/layout/homepage_preference_expressive.xml
+@@ -21,7 +21,7 @@
+     android:layout_height="wrap_content"
+     android:paddingStart="?android:attr/listPreferredItemPaddingStart"
+     android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
+-    android:minHeight="72dp"
++    android:minHeight="68dp"
+     android:gravity="center_vertical"
+     android:background="?android:attr/selectableItemBackground"
+     android:clipToPadding="false"
+@@ -41,6 +41,7 @@
+             android:id="@android:id/icon"
+             android:layout_width="40dp"
+             android:layout_height="40dp"
++            android:tint="@color/ink_entry"
+             android:scaleType="centerInside"/>
+ 
+     </LinearLayout>
+@@ -50,8 +51,8 @@
+         android:layout_width="0dp"
+         android:layout_height="wrap_content"
+         android:layout_weight="1"
+-        android:paddingTop="16dp"
+-        android:paddingBottom="16dp"
++        android:paddingTop="12dp"
++        android:paddingBottom="12dp"
+         android:paddingStart="@dimen/homepage_preference_text_padding_start_expressive"
+         android:paddingEnd="16dp">
+ 
+@@ -63,7 +64,7 @@
+             android:textAlignment="viewStart"
+             android:singleLine="true"
+             android:textAppearance="?android:attr/textAppearanceListItem"
+-            android:textColor="@color/settingslib_text_color_primary"
++            android:textColor="@color/ink_entry"
+             android:ellipsize="marquee"/>
+ 
+         <TextView
+@@ -75,7 +76,7 @@
+             android:layout_gravity="start"
+             android:textAlignment="viewStart"
+             android:textAppearance="?android:attr/textAppearanceSmall"
+-            android:textColor="@color/settingslib_text_color_secondary"
++            android:textColor="@color/ink_entry"
+             android:maxLines="4"
+             style="@style/PreferenceSummaryTextStyle"/>
+     </RelativeLayout>
+diff --git a/res/layout/search_bar.xml b/res/layout/search_bar.xml
+index b54e1c3..fef7ffa 100644
+--- a/res/layout/search_bar.xml
++++ b/res/layout/search_bar.xml
+@@ -28,8 +28,8 @@
+         android:minHeight="@dimen/search_bar_min_height"
+         android:gravity="center_vertical"
+         android:orientation="horizontal"
+-        android:paddingStart="24dp"
+-        android:paddingEnd="24dp"
++        android:paddingStart="8dp"
++        android:paddingEnd="8dp"
+         android:focusedByDefault="true"
+         android:background="@drawable/search_bar_selected_background">
+ 
+diff --git a/res/values-it/ink_strings.xml b/res/values-it/ink_strings.xml
+new file mode 100644
+index 0000000..df785aa
+--- /dev/null
++++ b/res/values-it/ink_strings.xml
+@@ -0,0 +1,54 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="ink_title">Inchiostro</string>
++    <string name="ink_summary">Luce, pagina, penna</string>
++    <string name="ink_light_category">Luce</string>
++    <string name="ink_light">Luminosità</string>
++    <string name="ink_warmth">Calore</string>
++    <string name="ink_page_category">Pagina</string>
++    <string name="ink_mode">Immagine</string>
++    <string name="ink_clean">Togli le ombre</string>
++    <string name="ink_clean_wake">Pulisci al risveglio</string>
++    <string name="ink_clean_wake_summary">Un lampo con la prima pagina dopo il sonno</string>
++    <string name="ink_clean_now">Pulisci adesso</string>
++    <string name="ink_clean_now_summary">Un lampo di tutto lo schermo</string>
++    <string name="ink_pen_category">Penna</string>
++    <string name="ink_pen_ms">Ridisegna la pagina dopo aver scritto</string>
++    <string name="ink_apps_category">App</string>
++    <string name="ink_apps">Mostra solo pagine ferme</string>
++    <string name="ink_apps_summary">Per le app che si impastano mentre scorrono</string>
++    <string name="ink_apps_intro">La pagina di queste app arriva sullo schermo solo quando si ferma. Va bene per fumetti e immagini, non per gli elenchi da leggere mentre scorrono.</string>
++    <string-array name="ink_mode_entries">
++        <item>Automatica</item>
++        <item>Meno ombre, più lenta</item>
++        <item>Veloce, solo bianco e nero</item>
++    </string-array>
++    <string-array name="ink_clean_entries">
++        <item>Solo con le pagine ferme, ogni 5</item>
++        <item>Ogni 5 pagine</item>
++        <item>Ogni 10 pagine</item>
++        <item>Ogni 20 pagine</item>
++        <item>Ogni 40 pagine</item>
++        <item>Mai</item>
++    </string-array>
++    <string-array name="ink_pen_entries">
++        <item>Subito (0,3 secondi)</item>
++        <item>Normale (0,6 secondi)</item>
++        <item>Con calma (1 secondo)</item>
++        <item>Lenta (2 secondi)</item>
++    </string-array>
++    <string name="ink_font">Carattere</string>
++    <string name="ink_font_intro">Per tutto il sistema: menu, notifiche, home e le app che non ne portano uno proprio.</string>
++    <string name="ink_font_sample">Quel vituperabile xenofobo zelante. àèìòù  0O 1lI  {} =&gt; 42</string>
++    <string name="ink_font_restart_title">%s</string>
++    <string name="ink_font_restart">Il carattere cambia in tutte le app dopo un riavvio.</string>
++    <string name="ink_font_restart_now">Riavvia ora</string>
++    <string name="ink_font_restart_later">Più tardi</string>
++    <string-array name="ink_font_about">
++        <item>Quello di Android 17</item>
++        <item>Fatto per leggere bene: nessuna lettera somiglia a un\'altra</item>
++        <item>Stretto e chiaro, quello delle nostre app</item>
++        <item>Per le letture lunghe, con le grazie</item>
++        <item>Lettere tutte larghe uguali, con i simboli del terminale</item>
++    </string-array>
++</resources>
+diff --git a/res/values-it/strings.xml b/res/values-it/strings.xml
+index 4e20b27..0d60e78 100644
+--- a/res/values-it/strings.xml
++++ b/res/values-it/strings.xml
+@@ -3979,7 +3979,7 @@
+     <string name="keywords_keyboard_vibration" msgid="4593346054959518208">"tastiera, feedback aptico, vibrazione, digitazione, feedback"</string>
+     <string name="keywords_external_display_settings" msgid="4717990369488386495">"display esterno, display connesso, display esteso, secondo display, display integrato, disposizione display, mirroring, dimensioni display, rotazione, risoluzione, frequenza di aggiornamento"</string>
+     <string name="keywords_text_cursor_blink_rate" msgid="7682963763334011148">"puntatore, puntatore del testo, cursore del testo, cursore, intermittente, intervallo di intermittenza, velocità di intermittenza, animazione, riduci animazione, rimuovi animazione"</string>
+-    <string name="sound_dashboard_summary" msgid="8254699132423665654">"Volume e vibrazione"</string>
++    <string name="sound_dashboard_summary" msgid="8254699132423665654">"Volume, suonerie"</string>
+     <string name="media_volume_option_title" msgid="5966569685119475630">"Volume contenuti multimediali"</string>
+     <string name="remote_media_volume_option_title" msgid="7907330631195715350">"Volume di Google Cast"</string>
+     <string name="call_volume_option_title" msgid="1461105986437268924">"Volume chiamate"</string>
+diff --git a/res/values-night/colors.xml b/res/values-night/colors.xml
+index a8e9646..990b6dd 100644
+--- a/res/values-night/colors.xml
++++ b/res/values-night/colors.xml
+@@ -18,16 +18,6 @@
+     xmlns:androidprv="http://schemas.android.com/apk/prv/res/android">
+ 
+     <!-- Dashboard/homepage icon colors -->
+-    <color name="homepage_blue_variant_bg">@color/m3_ref_palette_blue_variant80</color>
+-    <color name="homepage_blue_bg">@color/m3_ref_palette_blue80</color>
+-    <color name="homepage_pink_bg">@color/m3_ref_palette_pink80</color>
+-    <color name="homepage_orange_bg">@color/m3_ref_palette_orange80</color>
+-    <color name="homepage_yellow_bg">@color/m3_ref_palette_yellow80</color>
+-    <color name="homepage_green_bg">@color/m3_ref_palette_green80</color>
+-    <color name="homepage_grey_bg">@color/m3_ref_palette_grey80</color>
+-    <color name="homepage_cyan_bg">@color/m3_ref_palette_cyan80</color>
+-    <color name="homepage_red_bg">@color/m3_ref_palette_red80</color>
+-    <color name="homepage_purple_bg">@color/m3_ref_palette_purple80</color>
+ 
+     <color name="contextual_card_background">@*android:color/material_grey_900</color>
+     <color name="notification_importance_button_unselected">#5F6368</color>
+diff --git a/res/values/colors.xml b/res/values/colors.xml
+index 11e23c2..c71ac9b 100644
+--- a/res/values/colors.xml
++++ b/res/values/colors.xml
+@@ -100,26 +100,26 @@
+     <color name="homepage_support_background">@color/homepage_purple_bg</color>
+     <color name="homepage_generic_icon_background">#1A73E8</color>
+ 
+-    <color name="homepage_blue_variant_fg">@color/m3_ref_palette_blue_variant30</color>
+-    <color name="homepage_blue_variant_bg">@color/m3_ref_palette_blue_variant90</color>
+-    <color name="homepage_blue_fg">@color/m3_ref_palette_blue30</color>
+-    <color name="homepage_blue_bg">@color/m3_ref_palette_blue90</color>
+-    <color name="homepage_pink_fg">@color/m3_ref_palette_pink30</color>
+-    <color name="homepage_pink_bg">@color/m3_ref_palette_pink90</color>
+-    <color name="homepage_orange_fg">@color/m3_ref_palette_orange30</color>
+-    <color name="homepage_orange_bg">@color/m3_ref_palette_orange90</color>
+-    <color name="homepage_yellow_fg">@color/m3_ref_palette_yellow30</color>
+-    <color name="homepage_yellow_bg">@color/m3_ref_palette_yellow90</color>
+-    <color name="homepage_green_fg">@color/m3_ref_palette_green30</color>
+-    <color name="homepage_green_bg">@color/m3_ref_palette_green90</color>
+-    <color name="homepage_grey_fg">@color/m3_ref_palette_grey30</color>
+-    <color name="homepage_grey_bg">@color/m3_ref_palette_grey90</color>
+-    <color name="homepage_cyan_fg">@color/m3_ref_palette_cyan30</color>
+-    <color name="homepage_cyan_bg">@color/m3_ref_palette_cyan90</color>
+-    <color name="homepage_red_fg">@color/m3_ref_palette_red30</color>
+-    <color name="homepage_red_bg">@color/m3_ref_palette_red90</color>
+-    <color name="homepage_purple_fg">@color/m3_ref_palette_purple30</color>
+-    <color name="homepage_purple_bg">@color/m3_ref_palette_purple90</color>
++    <color name="homepage_blue_variant_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_blue_variant_bg">@android:color/transparent</color>
++    <color name="homepage_blue_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_blue_bg">@android:color/transparent</color>
++    <color name="homepage_pink_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_pink_bg">@android:color/transparent</color>
++    <color name="homepage_orange_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_orange_bg">@android:color/transparent</color>
++    <color name="homepage_yellow_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_yellow_bg">@android:color/transparent</color>
++    <color name="homepage_green_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_green_bg">@android:color/transparent</color>
++    <color name="homepage_grey_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_grey_bg">@android:color/transparent</color>
++    <color name="homepage_cyan_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_cyan_bg">@android:color/transparent</color>
++    <color name="homepage_red_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_red_bg">@android:color/transparent</color>
++    <color name="homepage_purple_fg">@color/settingslib_text_color_primary</color>
++    <color name="homepage_purple_bg">@android:color/transparent</color>
+ 
+     <color name="contextual_card_dismissal_background">@*android:color/material_grey_100</color>
+     <color name="contextual_card_background">@*android:color/background_device_default_light</color>
+diff --git a/res/values/dimens.xml b/res/values/dimens.xml
+index 06ff2b9..8d88541 100644
+--- a/res/values/dimens.xml
++++ b/res/values/dimens.xml
+@@ -73,10 +73,10 @@
+     <dimen name="dashboard_padding_bottom">16dp</dimen>
+ 
+     <!-- Dashboard foreground image size -->
+-    <dimen name="dashboard_tile_foreground_image_size">24dp</dimen>
++    <dimen name="dashboard_tile_foreground_image_size">28dp</dimen>
+ 
+     <!-- Dashboard foreground image inset (from background edge to foreground edge) -->
+-    <dimen name="dashboard_tile_foreground_image_inset">8dp</dimen>
++    <dimen name="dashboard_tile_foreground_image_inset">6dp</dimen>
+ 
+     <!-- Preference icon foreground image inset (from background edge to foreground edge) -->
+     <dimen name="preference_icon_foreground_image_inset">12dp</dimen>
+diff --git a/res/values/ink_strings.xml b/res/values/ink_strings.xml
+new file mode 100644
+index 0000000..f479014
+--- /dev/null
++++ b/res/values/ink_strings.xml
+@@ -0,0 +1,75 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Boox Max Lumi 2: settings of the e-ink panel. -->
++<resources>
++    <string name="menu_key_ink" translatable="false">top_level_ink</string>
++    <string name="ink_title">E-ink</string>
++    <string name="ink_summary">Light, page, pen</string>
++    <string name="ink_light_category">Light</string>
++    <string name="ink_light">Brightness</string>
++    <string name="ink_warmth">Warmth</string>
++    <string name="ink_page_category">Page</string>
++    <string name="ink_mode">Image</string>
++    <string name="ink_clean">Clean the ghosts</string>
++    <string name="ink_clean_wake">Clean on waking up</string>
++    <string name="ink_clean_wake_summary">One flash with the first page after sleep</string>
++    <string name="ink_clean_now">Clean now</string>
++    <string name="ink_clean_now_summary">One flash of the whole screen</string>
++    <string name="ink_pen_category">Pen</string>
++    <string name="ink_pen_ms">Redraw the page after writing</string>
++    <string name="ink_apps_category">Apps</string>
++    <string name="ink_apps">Show only still pages</string>
++    <string name="ink_apps_summary">For apps that smear when they scroll</string>
++    <string name="ink_apps_intro">The page of these apps reaches the panel only when it stops moving. Good for comics and pictures, not for lists to read while they scroll.</string>
++    <string-array name="ink_mode_entries">
++        <item>Automatic</item>
++        <item>Fewer ghosts, slower</item>
++        <item>Fast, black and white only</item>
++    </string-array>
++    <string-array name="ink_mode_values" translatable="false">
++        <item>5</item>
++        <item>6</item>
++        <item>1</item>
++    </string-array>
++    <string-array name="ink_clean_entries">
++        <item>Only for still pages, every 5</item>
++        <item>Every 5 pages</item>
++        <item>Every 10 pages</item>
++        <item>Every 20 pages</item>
++        <item>Every 40 pages</item>
++        <item>Never</item>
++    </string-array>
++    <string-array name="ink_clean_values" translatable="false">
++        <item>0</item>
++        <item>5</item>
++        <item>10</item>
++        <item>20</item>
++        <item>40</item>
++        <item>-1</item>
++    </string-array>
++    <string-array name="ink_pen_entries">
++        <item>At once (0.3 seconds)</item>
++        <item>Normal (0.6 seconds)</item>
++        <item>Calm (1 second)</item>
++        <item>Slow (2 seconds)</item>
++    </string-array>
++    <string-array name="ink_pen_values" translatable="false">
++        <item>300</item>
++        <item>600</item>
++        <item>1000</item>
++        <item>2000</item>
++    </string-array>
++    <string name="ink_font">Font</string>
++    <string name="ink_font_intro">For the whole system: menus, notifications, home, and the apps that do not bring their own.</string>
++    <string name="ink_font_sample">Sphinx of black quartz, judge my vow. 0O 1lI  {} =&gt; 42</string>
++    <string name="ink_font_restart_title">%s</string>
++    <string name="ink_font_restart">The font changes in every app after a restart.</string>
++    <string name="ink_font_restart_now">Restart now</string>
++    <string name="ink_font_restart_later">Later</string>
++    <string-array name="ink_font_about">
++        <item>The one of Android 17</item>
++        <item>Made for easy reading, no letter looks like another</item>
++        <item>Narrow and clear, the one of our apps</item>
++        <item>For long reading, with serifs</item>
++        <item>Every letter as wide as the others, with the symbols of the terminal</item>
++    </string-array>
++</resources>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 3eb8dbd..c7da604 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -9408,7 +9408,7 @@
+     <string name="keywords_text_cursor_blink_rate">caret, text caret, text cursor, cursor, blinking, blink interval, blink rate, animation, reduce animation, remove animation</string>
+ 
+     <!-- Summary for sound settings, explaining a few important settings under it [CHAR LIMIT=NONE]-->
+-    <string name="sound_dashboard_summary">Volume and vibration</string>
++    <string name="sound_dashboard_summary">Volume, ringtones</string>
+ 
+     <!-- Sound: Title for the option managing media volume. [CHAR LIMIT=30] -->
+     <string name="media_volume_option_title">Media volume</string>
+diff --git a/res/values/styles.xml b/res/values/styles.xml
+index 3d0f498..2f898b2 100644
+--- a/res/values/styles.xml
++++ b/res/values/styles.xml
+@@ -604,9 +604,9 @@
+ 
+     <style name="SearchBarStyle_v2">
+         <item name="android:theme">@style/Theme.MaterialComponents.DayNight</item>
+-        <item name="cardCornerRadius">40dp</item>
++        <item name="cardCornerRadius">0dp</item>
+         <item name="cardElevation">0dp</item>
+-        <item name="strokeWidth">1dp</item>
++        <item name="strokeWidth">0dp</item>
+         <item name="strokeColor">@color/settingslib_materialColorOutlineVariant</item>
+     </style>
+ 
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 0029ab1..edbb852 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -108,33 +108,12 @@
+             android:persistent="false"
+             android:title="@string/accessibility_text_reading_options_title"
+             settings:controller="com.android.settings.accessibility.TextReadingFragmentForDisplaySettingsController"/>
+-    </PreferenceCategory>
+-
+-    <PreferenceCategory
+-        android:title="@string/category_name_color"
+-        android:order="-170">
+-
+-        <com.android.settingslib.PrimarySwitchPreference
+-            android:key="night_display"
+-            android:title="@string/night_display_title"
+-            android:fragment="com.android.settings.display.NightDisplaySettings"
+-            settings:controller="com.android.settings.display.NightDisplayPreferenceController"
+-            settings:keywords="@string/keywords_display_night_display"/>
+-
+-        <Preference
+-            android:key="color_mode"
+-            android:title="@string/color_mode_title"
+-            android:fragment="com.android.settings.display.ColorModePreferenceFragment"
+-            settings:controller="com.android.settings.display.ColorModePreferenceController"
+-            settings:keywords="@string/keywords_color_mode"/>
+ 
+         <Preference
+-            android:fragment="com.android.settings.display.ColorContrastFragment"
+-            android:key="color_contrast"
+-            android:persistent="false"
+-            android:title="@string/accessibility_color_contrast_title"
+-            settings:controller="com.android.settings.display.ContrastPreferenceController"
+-            settings:searchable="true"/>
++            android:fragment="com.android.settings.display.ink.InkFontSettings"
++            android:key="ink_font"
++            android:title="@string/ink_font"
++            settings:controller="com.android.settings.display.ink.InkFontController"/>
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+diff --git a/res/xml/ink_apps_settings.xml b/res/xml/ink_apps_settings.xml
+new file mode 100644
+index 0000000..5fe9b32
+--- /dev/null
++++ b/res/xml/ink_apps_settings.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="ink_apps_settings"
++    android:title="@string/ink_apps">
++    <com.android.settingslib.widget.TopIntroPreference
++        android:key="ink_apps_intro"
++        android:order="0"
++        android:title="@string/ink_apps_intro" />
++</PreferenceScreen>
+diff --git a/res/xml/ink_font_settings.xml b/res/xml/ink_font_settings.xml
+new file mode 100644
+index 0000000..6c197fe
+--- /dev/null
++++ b/res/xml/ink_font_settings.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="ink_font_settings"
++    android:title="@string/ink_font">
++    <com.android.settingslib.widget.TopIntroPreference
++        android:key="ink_font_intro"
++        android:order="0"
++        android:title="@string/ink_font_intro" />
++</PreferenceScreen>
+diff --git a/res/xml/ink_settings.xml b/res/xml/ink_settings.xml
+new file mode 100644
+index 0000000..42200db
+--- /dev/null
++++ b/res/xml/ink_settings.xml
+@@ -0,0 +1,65 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="ink_settings"
++    android:title="@string/ink_title">
++
++    <PreferenceCategory android:key="ink_light_category" android:title="@string/ink_light_category">
++        <com.android.settingslib.widget.SliderPreference
++            android:key="ink_light"
++            android:title="@string/ink_light"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkLightController" />
++        <com.android.settingslib.widget.SliderPreference
++            android:key="ink_warmth"
++            android:title="@string/ink_warmth"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkWarmthController" />
++    </PreferenceCategory>
++
++    <PreferenceCategory android:key="ink_page_category" android:title="@string/ink_page_category">
++        <ListPreference
++            android:key="ink_mode"
++            android:title="@string/ink_mode"
++            android:entries="@array/ink_mode_entries"
++            android:entryValues="@array/ink_mode_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkListController" />
++        <ListPreference
++            android:key="ink_clean"
++            android:title="@string/ink_clean"
++            android:entries="@array/ink_clean_entries"
++            android:entryValues="@array/ink_clean_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkListController" />
++        <SwitchPreferenceCompat
++            android:key="ink_clean_wake"
++            android:title="@string/ink_clean_wake"
++            android:summary="@string/ink_clean_wake_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkWakeController" />
++        <Preference
++            android:key="ink_clean_now"
++            android:title="@string/ink_clean_now"
++            android:summary="@string/ink_clean_now_summary"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++    <PreferenceCategory android:key="ink_pen_category" android:title="@string/ink_pen_category">
++        <ListPreference
++            android:key="ink_pen_ms"
++            android:title="@string/ink_pen_ms"
++            android:entries="@array/ink_pen_entries"
++            android:entryValues="@array/ink_pen_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkListController" />
++    </PreferenceCategory>
++
++    <PreferenceCategory android:key="ink_apps_category" android:title="@string/ink_apps_category">
++        <Preference
++            android:key="ink_apps"
++            android:title="@string/ink_apps"
++            android:summary="@string/ink_apps_summary"
++            android:fragment="com.android.settings.display.ink.InkAppsSettings" />
++    </PreferenceCategory>
++</PreferenceScreen>
+diff --git a/res/xml/top_level_settings.xml b/res/xml/top_level_settings.xml
+index c5531f3..25e6791 100644
+--- a/res/xml/top_level_settings.xml
++++ b/res/xml/top_level_settings.xml
+@@ -112,6 +112,15 @@
+             settings:highlightableMenuKey="@string/menu_key_display"
+             settings:controller="com.android.settings.display.TopLevelDisplayPreferenceController"/>
+ 
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.display.ink.InkSettings"
++            android:icon="@drawable/ic_homepage_ink"
++            android:key="top_level_ink"
++            android:order="-15"
++            android:title="@string/ink_title"
++            android:summary="@string/ink_summary"
++            settings:highlightableMenuKey="@string/menu_key_ink"/>
++
+         <com.android.settings.widget.RestrictedHomepagePreference
+             android:icon="@drawable/ic_settings_wallpaper_filled"
+             android:key="top_level_wallpaper"
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index d19588b..ca52d33 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -108,14 +108,15 @@
+             settings:highlightableMenuKey="@string/menu_key_display"
+             settings:controller="com.android.settings.display.TopLevelDisplayPreferenceController"/>
+ 
+-        <com.android.settings.widget.RestrictedHomepagePreference
+-            android:icon="@drawable/ic_homepage_wallpaper"
+-            android:key="top_level_wallpaper"
+-            android:order="-10"
+-            android:title="@string/wallpaper_settings_title"
+-            android:summary="@string/wallpaper_dashboard_summary"
+-            settings:highlightableMenuKey="@string/menu_key_wallpaper"
+-            settings:controller="com.android.settings.display.TopLevelWallpaperPreferenceController"/>
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.display.ink.InkSettings"
++            android:icon="@drawable/ic_homepage_ink"
++            android:key="top_level_ink"
++            android:order="-15"
++            android:title="@string/ink_title"
++            android:summary="@string/ink_summary"
++            settings:highlightableMenuKey="@string/menu_key_ink"/>
++
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+diff --git a/src/com/android/settings/Settings.java b/src/com/android/settings/Settings.java
+index c142bce..da8bf36 100644
+--- a/src/com/android/settings/Settings.java
++++ b/src/com/android/settings/Settings.java
+@@ -303,6 +303,10 @@ public class Settings extends SettingsActivity {
+         /* empty */
+     }
+ 
++    public static class InkSettingsActivity extends SettingsActivity {
++        /* empty */
++    }
++
+     public static class DisplaySettingsActivity extends SettingsActivity {
+         /* empty */
+     }
+diff --git a/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java b/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java
+index b78987c..f1d9e89 100644
+--- a/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java
++++ b/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java
+@@ -33,6 +33,7 @@ import androidx.window.embedding.ActivityFilter;
+ import androidx.window.embedding.ActivityRule;
+ import androidx.window.embedding.EmbeddingAspectRatio;
+ import androidx.window.embedding.RuleController;
++import androidx.window.embedding.DividerAttributes;
+ import androidx.window.embedding.SplitAttributes;
+ import androidx.window.embedding.SplitController;
+ import androidx.window.embedding.SplitPairFilter;
+@@ -66,6 +67,11 @@ import java.util.Set;
+ 
+ /** A class to initialize split rules for activity embedding. */
+ public class ActivityEmbeddingRulesController {
++    /** On a white page the columns need a line. */
++    private static final DividerAttributes DIVIDER =
++            new DividerAttributes.FixedDividerAttributes.Builder()
++                    .setWidthDp(1).setColor(android.graphics.Color.BLACK).build();
++
+ 
+     private static final String TAG = "ActivityEmbeddingCtrl";
+     private static final ComponentName COMPONENT_NAME_WILDCARD = new ComponentName(
+@@ -115,6 +121,7 @@ public class ActivityEmbeddingRulesController {
+                 secondaryIntentAction));
+ 
+         SplitAttributes attributes = new SplitAttributes.Builder()
++                .setDividerAttributes(DIVIDER)
+                 .setSplitType(SplitAttributes.SplitType.ratio(
+                         ActivityEmbeddingUtils.getSplitRatio(context)))
+                 .setLayoutDirection(SplitAttributes.LayoutDirection.LOCALE)
+@@ -255,6 +262,7 @@ public class ActivityEmbeddingRulesController {
+                         .EXTRA_SETTINGS_EMBEDDED_DEEP_LINK_HIGHLIGHT_MENU_KEY,
+                 mContext.getString(R.string.menu_key_network));
+         SplitAttributes attributes = new SplitAttributes.Builder()
++                .setDividerAttributes(DIVIDER)
+                 .setSplitType(SplitAttributes.SplitType.ratio(
+                         ActivityEmbeddingUtils.getSplitRatio(mContext)))
+                 .build();
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index 4b98862..afba74e 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -117,6 +117,9 @@ import com.android.settings.deviceinfo.legal.ModuleLicensesDashboard;
+ import com.android.settings.display.AutoBrightnessSettings;
+ import com.android.settings.display.ColorContrastFragment;
+ import com.android.settings.display.NightDisplaySettings;
++import com.android.settings.display.ink.InkAppsSettings;
++import com.android.settings.display.ink.InkFontSettings;
++import com.android.settings.display.ink.InkSettings;
+ import com.android.settings.display.ScreenTimeoutSettings;
+ import com.android.settings.display.SmartAutoRotatePreferenceFragment;
+ import com.android.settings.display.darkmode.DarkModeSettingsFragment;
+@@ -292,6 +295,9 @@ public class SettingsGateway {
+         UserDictionaryList.class.getName(),
+         UserDictionarySettings.class.getName(),
+         DisplaySettings.class.getName(),
++        InkSettings.class.getName(),
++        InkAppsSettings.class.getName(),
++        InkFontSettings.class.getName(),
+         MyDeviceInfoFragment.class.getName(),
+         ModuleLicensesDashboard.class.getName(),
+         ManageApplications.class.getName(),
+@@ -493,6 +499,7 @@ public class SettingsGateway {
+         Settings.ConnectedDeviceDashboardActivity.class.getName(),
+         Settings.AppDashboardActivity.class.getName(),
+         Settings.DisplaySettingsActivity.class.getName(),
++        Settings.InkSettingsActivity.class.getName(),
+         Settings.SoundSettingsActivity.class.getName(),
+         Settings.StorageDashboardActivity.class.getName(),
+         Settings.PowerUsageSummaryActivity.class.getName(),
+diff --git a/src/com/android/settings/display/ink/Ink.java b/src/com/android/settings/display/ink/Ink.java
+new file mode 100644
+index 0000000..e27af89
+--- /dev/null
++++ b/src/com/android/settings/display/ink/Ink.java
+@@ -0,0 +1,31 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.os.SystemProperties;
++import android.util.Log;
++
++/** What SurfaceFlinger (DisplayHardware/Epdc.cpp) reads at every frame. The defaults are the same there. */
++final class Ink {
++    static final String PREFIX = "persist.boox.epdc.";
++    static final String STILL = PREFIX + "still."; // + package: shown only when it stops moving
++    static final int STEPS = 32; // of the front light
++
++    static void set(String name, String value) {
++        try {
++            SystemProperties.set(name, value);
++        } catch (RuntimeException e) { // a system image older than this app
++            Log.w("Ink", "cannot set " + name, e);
++        }
++    }
++
++    /** Comics are a wall of grays: moving, they are only a smear. */
++    static boolean isStill(String pkg) {
++        return SystemProperties.getBoolean(STILL + pkg,
++                pkg.equals("app.mihon") || pkg.equals("app.mihon.boox"));
++    }
++
++    private Ink() {}
++}
+diff --git a/src/com/android/settings/display/ink/InkAppsSettings.java b/src/com/android/settings/display/ink/InkAppsSettings.java
+new file mode 100644
+index 0000000..c749ff3
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkAppsSettings.java
+@@ -0,0 +1,69 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.app.settings.SettingsEnums;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.content.pm.ResolveInfo;
++import android.os.Bundle;
++
++import androidx.preference.PreferenceScreen;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++
++/** Which applications reach the panel only when their page stops moving. */
++public class InkAppsSettings extends DashboardFragment {
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return "InkAppsSettings";
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.ink_apps_settings;
++    }
++
++    @Override
++    public void onCreatePreferences(Bundle state, String rootKey) {
++        super.onCreatePreferences(state, rootKey);
++        Context context = getPrefContext();
++        PackageManager pm = context.getPackageManager();
++        PreferenceScreen screen = getPreferenceScreen();
++        List<ResolveInfo> apps = pm.queryIntentActivities(
++                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
++        apps.sort(new ResolveInfo.DisplayNameComparator(pm));
++        Set<String> seen = new HashSet<>();
++        int order = 1; // after the explanation
++        for (ResolveInfo app : apps) {
++            String pkg = app.activityInfo.packageName;
++            if (!seen.add(pkg)) continue;
++            SwitchPreferenceCompat row = new SwitchPreferenceCompat(context);
++            row.setKey(pkg);
++            row.setPersistent(false);
++            row.setOrder(order++);
++            row.setTitle(app.activityInfo.applicationInfo.loadLabel(pm));
++            row.setIcon(app.activityInfo.applicationInfo.loadIcon(pm));
++            row.setChecked(Ink.isStill(pkg));
++            row.setOnPreferenceChangeListener((preference, on) -> {
++                Ink.set(Ink.STILL + pkg, on.toString());
++                return Ink.isStill(pkg) == (Boolean) on;
++            });
++            screen.addPreference(row);
++        }
++    }
++}
+diff --git a/src/com/android/settings/display/ink/InkFontController.java b/src/com/android/settings/display/ink/InkFontController.java
+new file mode 100644
+index 0000000..c09bf74
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkFontController.java
+@@ -0,0 +1,22 @@
++package com.android.settings.display.ink;
++
++import android.content.Context;
++
++import com.android.settings.core.BasePreferenceController;
++
++/** The row of the font in Display: says which one is chosen. */
++public class InkFontController extends BasePreferenceController {
++    public InkFontController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        return InkFontSettings.chosenName();
++    }
++}
+diff --git a/src/com/android/settings/display/ink/InkFontSettings.java b/src/com/android/settings/display/ink/InkFontSettings.java
+new file mode 100644
+index 0000000..fcb7998
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkFontSettings.java
+@@ -0,0 +1,99 @@
++package com.android.settings.display.ink;
++
++import android.app.AlertDialog;
++import android.app.settings.SettingsEnums;
++import android.content.Context;
++import android.graphics.Typeface;
++import android.os.Bundle;
++import android.os.PowerManager;
++import android.os.SystemProperties;
++import android.text.SpannableString;
++import android.text.Spanned;
++import android.text.style.RelativeSizeSpan;
++import android.text.style.TypefaceSpan;
++
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settingslib.widget.SelectorWithWidgetPreference;
++
++/** The font of the whole system. Every name is written in its own. */
++public class InkFontSettings extends DashboardFragment {
++    /** Read by FontManagerService when the system starts. Empty: the one of Android 17. */
++    static final String CHOSEN = "persist.boox.font";
++
++    /** The families are in fonts_customization.xml of the device, with "ink-" before the name. */
++    private static final String[][] FONTS = {
++            {"", "google", "Google Sans"},
++            {"atkinson", "atkinson", "Atkinson Hyperlegible"},
++            {"sofia", "sofia", "Sofia Sans"},
++            {"literata", "literata", "Literata"},
++            {"jetbrains", "jetbrains", "JetBrains Mono Nerd"},
++    };
++
++    static String chosenName() {
++        String now = SystemProperties.get(CHOSEN);
++        for (String[] f : FONTS) if (f[0].equals(now)) return f[2];
++        return FONTS[0][2];
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return "InkFontSettings";
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.ink_font_settings;
++    }
++
++    @Override
++    public void onCreatePreferences(Bundle state, String rootKey) {
++        super.onCreatePreferences(state, rootKey);
++        Context context = getPrefContext();
++        PreferenceScreen screen = getPreferenceScreen();
++        String[] about = getResources().getStringArray(R.array.ink_font_about);
++        for (int i = 0; i < FONTS.length; i++) {
++            String[] font = FONTS[i];
++            Typeface face = Typeface.create("ink-" + font[1], Typeface.NORMAL);
++            SelectorWithWidgetPreference row = new SelectorWithWidgetPreference(context);
++            row.setKey("font_" + font[1]);
++            row.setPersistent(false);
++            row.setOrder(i + 1); // after the explanation
++            row.setTitle(in(face, font[2], 1.25f));
++            row.setSummary(in(face, about[i] + "\n" + getString(R.string.ink_font_sample), 1.1f));
++            row.setChecked(font[0].equals(SystemProperties.get(CHOSEN)));
++            row.setOnClickListener(clicked -> choose(font[0]));
++            screen.addPreference(row);
++        }
++    }
++
++    private static CharSequence in(Typeface face, String text, float size) {
++        SpannableString s = new SpannableString(text);
++        s.setSpan(new TypefaceSpan(face), 0, text.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
++        s.setSpan(new RelativeSizeSpan(size), 0, text.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
++        return s;
++    }
++
++    private void choose(String font) {
++        if (font.equals(SystemProperties.get(CHOSEN))) return;
++        Ink.set(CHOSEN, font);
++        for (String[] f : FONTS) {
++            SelectorWithWidgetPreference row = findPreference("font_" + f[1]);
++            row.setChecked(f[0].equals(SystemProperties.get(CHOSEN)));
++        }
++        new AlertDialog.Builder(getActivity())
++                .setTitle(getString(R.string.ink_font_restart_title, chosenName()))
++                .setMessage(R.string.ink_font_restart)
++                .setPositiveButton(R.string.ink_font_restart_now,
++                        (d, w) -> getContext().getSystemService(PowerManager.class).reboot(null))
++                .setNegativeButton(R.string.ink_font_restart_later, null)
++                .show();
++    }
++}
+diff --git a/src/com/android/settings/display/ink/InkLightController.java b/src/com/android/settings/display/ink/InkLightController.java
+new file mode 100644
+index 0000000..454471c
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkLightController.java
+@@ -0,0 +1,37 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.content.Context;
++import android.net.Uri;
++import android.provider.Settings;
++
++/** Level of the front light: the brightness of the system, 10..255, in 33 steps. */
++public class InkLightController extends InkSliderController {
++    private static final int MIN = 10; // config_screenBrightnessSettingMinimum
++
++    public InkLightController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    Uri uri() {
++        return Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS);
++    }
++
++    @Override
++    public int getSliderPosition() {
++        int v = Settings.System.getInt(mContext.getContentResolver(),
++                Settings.System.SCREEN_BRIGHTNESS, 102);
++        return Math.clamp(Math.round((v - MIN) * Ink.STEPS / (float) (255 - MIN)), 0, Ink.STEPS);
++    }
++
++    @Override
++    public boolean setSliderPosition(int position) {
++        return Settings.System.putInt(mContext.getContentResolver(),
++                Settings.System.SCREEN_BRIGHTNESS,
++                MIN + Math.round(position * (255 - MIN) / (float) Ink.STEPS));
++    }
++}
+diff --git a/src/com/android/settings/display/ink/InkListController.java b/src/com/android/settings/display/ink/InkListController.java
+new file mode 100644
+index 0000000..21f894d
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkListController.java
+@@ -0,0 +1,52 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.content.Context;
++import android.os.SystemProperties;
++
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++
++import com.android.settings.core.BasePreferenceController;
++
++/** A choice kept in the property persist.boox.epdc.(key without "ink_"). */
++public class InkListController extends BasePreferenceController
++        implements Preference.OnPreferenceChangeListener {
++    public InkListController(Context context, String key) {
++        super(context, key);
++    }
++
++    private String property() {
++        return Ink.PREFIX + getPreferenceKey().substring("ink_".length());
++    }
++
++    private String fallback() {
++        return switch (getPreferenceKey()) {
++            case "ink_mode" -> "5";
++            case "ink_pen_ms" -> "600";
++            default -> "0";
++        };
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        ListPreference list = (ListPreference) preference;
++        list.setValue(SystemProperties.get(property(), fallback()));
++        list.setSummary(list.getEntry());
++    }
++
++    @Override
++    public boolean onPreferenceChange(Preference preference, Object value) {
++        Ink.set(property(), (String) value);
++        updateState(preference);
++        return false; // already up to date, with what was really stored
++    }
++}
+diff --git a/src/com/android/settings/display/ink/InkSettings.java b/src/com/android/settings/display/ink/InkSettings.java
+new file mode 100644
+index 0000000..83e524a
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkSettings.java
+@@ -0,0 +1,49 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.app.settings.SettingsEnums;
++import android.content.Intent;
++
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++
++/** One page for everything that concerns the panel: light, page, pen, applications. */
++@SearchIndexable
++public class InkSettings extends DashboardFragment {
++    private static final String TAG = "InkSettings";
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.ink_settings;
++    }
++
++    @Override
++    public boolean onPreferenceTreeClick(Preference preference) {
++        if ("ink_clean_now".equals(preference.getKey())) {
++            getContext().sendBroadcast(new Intent("org.booxaosp.home.action.REFRESH")
++                    .setPackage("org.booxaosp.home").addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
++            return true;
++        }
++        return super.onPreferenceTreeClick(preference);
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.ink_settings);
++}
+diff --git a/src/com/android/settings/display/ink/InkSliderController.java b/src/com/android/settings/display/ink/InkSliderController.java
+new file mode 100644
+index 0000000..3f2e0f7
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkSliderController.java
+@@ -0,0 +1,79 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.content.Context;
++import android.database.ContentObserver;
++import android.net.Uri;
++import android.os.Handler;
++import android.os.Looper;
++
++import androidx.annotation.NonNull;
++import androidx.lifecycle.DefaultLifecycleObserver;
++import androidx.lifecycle.LifecycleOwner;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.core.SliderPreferenceController;
++import com.android.settingslib.widget.SliderPreference;
++
++/** A slider with the 33 steps of the front light, that follows the ones in the shade. */
++abstract class InkSliderController extends SliderPreferenceController
++        implements DefaultLifecycleObserver {
++    private SliderPreference mPreference;
++    private final ContentObserver mObserver =
++            new ContentObserver(new Handler(Looper.getMainLooper())) {
++                @Override
++                public void onChange(boolean selfChange) {
++                    // One redraw per step, and none while it already shows the right one.
++                    if (mPreference != null && mPreference.getValue() != getSliderPosition()) {
++                        updateState(mPreference);
++                    }
++                }
++            };
++
++    InkSliderController(Context context, String key) {
++        super(context, key);
++    }
++
++    abstract Uri uri();
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++        if (mPreference == null) return;
++        mPreference.setMin(getMin());
++        mPreference.setMax(getMax());
++        mPreference.setSliderIncrement(1);
++        mPreference.setTickVisible(false);
++        mPreference.setUpdatesContinuously(true);
++        mPreference.setValue(getSliderPosition());
++    }
++
++    @Override
++    public void onStart(@NonNull LifecycleOwner owner) {
++        mContext.getContentResolver().registerContentObserver(uri(), false, mObserver);
++    }
++
++    @Override
++    public void onStop(@NonNull LifecycleOwner owner) {
++        mContext.getContentResolver().unregisterContentObserver(mObserver);
++    }
++
++    @Override
++    public int getMin() {
++        return 0;
++    }
++
++    @Override
++    public int getMax() {
++        return Ink.STEPS;
++    }
++}
+diff --git a/src/com/android/settings/display/ink/InkWakeController.java b/src/com/android/settings/display/ink/InkWakeController.java
+new file mode 100644
+index 0000000..e3a84a0
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkWakeController.java
+@@ -0,0 +1,41 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.content.Context;
++import android.os.SystemProperties;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/** A full refresh with the first page after sleep. */
++public class InkWakeController extends TogglePreferenceController {
++    private static final String WAKE = Ink.PREFIX + "clean_wake";
++
++    public InkWakeController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return SystemProperties.getBoolean(WAKE, false);
++    }
++
++    @Override
++    public boolean setChecked(boolean checked) {
++        Ink.set(WAKE, checked ? "true" : "false");
++        return isChecked() == checked;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_ink;
++    }
++}
+diff --git a/src/com/android/settings/display/ink/InkWarmthController.java b/src/com/android/settings/display/ink/InkWarmthController.java
+new file mode 100644
+index 0000000..845e824
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkWarmthController.java
+@@ -0,0 +1,34 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.content.Context;
++import android.net.Uri;
++import android.provider.Settings;
++
++/** Warmth of the front light: read by EinkFrontLight in system_server. */
++public class InkWarmthController extends InkSliderController {
++    private static final String WARMTH = "eink_warmth"; // 0 = cold, 32 = warm
++
++    public InkWarmthController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    Uri uri() {
++        return Settings.Global.getUriFor(WARMTH);
++    }
++
++    @Override
++    public int getSliderPosition() {
++        return Math.clamp(Settings.Global.getInt(mContext.getContentResolver(), WARMTH,
++                Ink.STEPS / 2), 0, Ink.STEPS);
++    }
++
++    @Override
++    public boolean setSliderPosition(int position) {
++        return Settings.Global.putInt(mContext.getContentResolver(), WARMTH, position);
++    }
++}
+diff --git a/src/com/android/settings/widget/HighlightableTopLevelPreferenceAdapter.java b/src/com/android/settings/widget/HighlightableTopLevelPreferenceAdapter.java
+index 62709ac..2017088 100644
+--- a/src/com/android/settings/widget/HighlightableTopLevelPreferenceAdapter.java
++++ b/src/com/android/settings/widget/HighlightableTopLevelPreferenceAdapter.java
+@@ -219,8 +219,8 @@ public class HighlightableTopLevelPreferenceAdapter extends RoundCornerPreferenc
+ 
+     private void addHighlightBackground(PreferenceViewHolder holder, int position) {
+         final View v = holder.itemView;
+-        @DrawableRes int bgRes = getRoundCornerDrawableRes(position, true /*isSelected*/);
+-        v.setBackgroundResource(bgRes);
++        v.setBackgroundResource(com.android.settings.R.drawable.ink_selected);
++        v.setSelected(true);
+         Context context = v.getContext();
+         if (SettingsThemeHelper.isExpressiveTheme(context)) {
+             // homepage preference title should change text appearance when it's selected
+@@ -238,6 +238,7 @@ public class HighlightableTopLevelPreferenceAdapter extends RoundCornerPreferenc
+         final View v = holder.itemView;
+         @DrawableRes int bgRes = getRoundCornerDrawableRes(position, false /*isSelected*/);
+         v.setBackgroundResource(bgRes);
++        v.setSelected(false);
+         Context context = v.getContext();
+         if (SettingsThemeHelper.isExpressiveTheme(context)) {
+             // recover homepage preference title when it's unselected

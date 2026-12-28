@@ -1,0 +1,2 @@
+persist.boox.epdc.  u:object_r:boox_epdc_prop:s0
+persist.boox.font   u:object_r:boox_font_prop:s0 exact string

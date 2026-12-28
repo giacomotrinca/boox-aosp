@@ -6,14 +6,16 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.PixelFormat;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Rect;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.TextPaint;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
 import android.view.MotionEvent;
@@ -21,7 +23,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.booxaosp.ui.Type;
@@ -39,6 +40,9 @@ import java.util.Locale;
 final class LockScreen {
     private static final int TYPE_SCREENSHOT = 2036; // above shade, keyguard and navigation bar
     private static final long PANEL_MS = 500; // time for the panel to finish drawing
+    /** The corner that the picture leaves to the time: more than it needs, since the black may come in a little. */
+    static final int CLOCK_RIGHT_DP = 1064;
+    static final int CLOCK_BOTTOM_DP = 620;
     private static LockScreen sInstance;
 
     private final Context mContext;
@@ -47,6 +51,8 @@ final class LockScreen {
     private Page mPage;
     private boolean mAsleep;
     private Bitmap mArt;
+    private Bitmap mClock; // mArt with room for the time
+    private boolean mClockWide;
 
     static LockScreen get(Context c) {
         if (sInstance == null) sInstance = new LockScreen(c.getApplicationContext());
@@ -72,10 +78,14 @@ final class LockScreen {
     /** Draws the page to be left on the panel, then calls {@code drawn}: the screen goes off. */
     void sleep(Runnable drawn) {
         new Thread(() -> {
+            boolean wide = mContext.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
             Bitmap art = Art.walls(mContext);
+            Bitmap clock = Art.clock(mContext, wide);
             mMain.post(() -> {
                 mAsleep = true;
                 mArt = art;
+                mClock = clock;
+                mClockWide = wide;
                 show();
                 mPage.getViewTreeObserver().registerFrameCommitCallback(
                         () -> mMain.postDelayed(drawn, PANEL_MS));
@@ -118,12 +128,14 @@ final class LockScreen {
         mWindows.removeView(mPage);
         mPage = null;
         mArt = null;
+        mClock = null;
     }
 
     private final class Page extends FrameLayout {
         private float mX;
         private float mY;
         private boolean mSwiping;
+        private Time mTime;
 
         Page(Context c) {
             super(c);
@@ -137,58 +149,29 @@ final class LockScreen {
         }
 
         void refresh() {
-            build();
+            if (mTime != null) mTime.invalidate();
         }
 
         private void build() {
             removeAllViews();
+            mTime = null;
             setBackgroundColor(Color.WHITE);
-            if (mArt != null) {
+            boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+            if (!mAsleep && (mClock == null || mClockWide != wide)) {
+                mClock = Art.clock(mContext, wide);
+                mClockWide = wide;
+            }
+            Bitmap picture = mAsleep ? mArt : mClock;
+            if (picture != null) {
                 ImageView art = new ImageView(getContext());
-                boolean tall = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
                 Matrix turn = new Matrix();
                 turn.setRotate(90);
                 art.setScaleType(ImageView.ScaleType.FIT_XY);
-                art.setImageBitmap(tall ? mArt : Bitmap.createBitmap(mArt, 0, 0, mArt.getWidth(), mArt.getHeight(), turn, false));
+                art.setImageBitmap(!wide ? picture : Bitmap.createBitmap(picture, 0, 0, picture.getWidth(), picture.getHeight(), turn, false));
                 addView(art, new LayoutParams(-1, -1));
             }
-            // Asleep, no time: it would stand still, and wrong, on the unpowered panel. Awake, the picture stays:
-            // only this plate is drawn over it.
-            if (!mAsleep) addView(plate(), plateAt());
-        }
-
-        private View plate() {
-            Date now = new Date();
-            LinearLayout v = new LinearLayout(getContext());
-            v.setOrientation(LinearLayout.VERTICAL);
-            GradientDrawable paper = new GradientDrawable();
-            paper.setColor(Color.WHITE);
-            paper.setStroke(dp(3), Color.BLACK);
-            paper.setCornerRadius(dp(44));
-            v.setBackground(paper);
-            v.setPadding(dp(44), dp(10), dp(44), dp(34));
-            TextView clock = Type.display(new TextView(getContext()), 300, 800);
-            clock.setLetterSpacing(-0.02f);
-            clock.setTextColor(Color.BLACK);
-            clock.setText(new SimpleDateFormat("H:mm", Locale.getDefault()).format(now));
-            clock.setFontFeatureSettings("tnum");
-            clock.setSingleLine();
-            v.addView(clock, new LinearLayout.LayoutParams(-2, -2)); // as wide as it needs: the plate follows it
-            TextView day = Type.display(new TextView(getContext()), 44, 600);
-            day.setTextColor(Color.BLACK);
-            day.setText(Type.date(now) + "  \u00b7  " + getContext().getSystemService(BatteryManager.class)
-                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%");
-            LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-2, -2);
-            under.topMargin = -dp(44); // the digits have no tails: the room under them is not needed
-            v.addView(day, under);
-            return v;
-        }
-
-        private LayoutParams plateAt() {
-            LayoutParams p = new LayoutParams(-2, -2);
-            p.leftMargin = dp(52);
-            p.topMargin = dp(72);
-            return p;
+            // Asleep, no time: it would stand still, and wrong, on the unpowered panel.
+            if (!mAsleep) addView(mTime = new Time(getContext()), new LayoutParams(-1, -1));
         }
 
         @Override
@@ -207,6 +190,48 @@ final class LockScreen {
 
         private int dp(int v) {
             return Math.round(v * getResources().getDisplayMetrics().density);
+        }
+    }
+
+    /** The time and the date, straight on the picture. Sizes in dp: it is part of the picture, not text to be read. */
+    private static final class Time extends View {
+        private final TextPaint mBig;
+        private final TextPaint mSmall;
+
+        Time(Context c) {
+            super(c);
+            mBig = paint(c, 483, 800);
+            mBig.setFontFeatureSettings("tnum");
+            mSmall = paint(c, 47, 600);
+        }
+
+        private TextPaint paint(Context c, int dp, int weight) {
+            TextPaint p = Type.display(new TextView(c), dp, weight).getPaint();
+            p.setTextSize(dp(dp));
+            p.setColor(Color.BLACK);
+            return p;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            Date now = new Date();
+            String time = new SimpleDateFormat("H:mm", Locale.getDefault()).format(now);
+            String day = Type.date(now) + "  \u00b7  " + getContext().getSystemService(BatteryManager.class)
+                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%";
+            write(canvas, time, dp(410), mBig);
+            write(canvas, day, dp(481), mSmall);
+            setContentDescription(time + ", " + day);
+        }
+
+        /** The ink starts at the margin, not the empty side of the first letter: big and small line up. */
+        private void write(Canvas canvas, String text, float y, TextPaint p) {
+            Rect ink = new Rect();
+            p.getTextBounds(text, 0, 1, ink);
+            canvas.drawText(text, dp(64) - ink.left, y, p);
+        }
+
+        private float dp(int v) {
+            return v * getResources().getDisplayMetrics().density;
         }
     }
 }

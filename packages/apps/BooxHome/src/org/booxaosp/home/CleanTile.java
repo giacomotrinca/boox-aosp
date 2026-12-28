@@ -1,6 +1,8 @@
 package org.booxaosp.home;
 
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
@@ -14,6 +16,8 @@ public class CleanTile extends TileService {
 
     @Override
     public void onClick() {
-        startActivityAndCollapse(new Intent(this, CleanActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        // The shade goes away first, or it is what gets refreshed.
+        sendBroadcast(new Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS));
+        new Handler(Looper.getMainLooper()).postDelayed(() -> Refresh.now(getApplicationContext()), 400);
     }
 }

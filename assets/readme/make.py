@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Draws hero.svg and frame-path.svg. The Gasometer has the geometry of SkyView.java; text is turned
-into outlines (Sofia Sans Extra Condensed, OFL), because GitHub does not load fonts in SVG images."""
+"""Draws frame-path.svg. Text is turned into outlines, so it looks the same everywhere. See hero.py for the cover."""
 import math
 import os
 
@@ -10,7 +9,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FONTS = os.path.join(HERE, "../../packages/apps/BooxHome/res/font")
+FONTS = os.path.join(HERE, "../../packages/apps/BooxUi/res/font")
 _fonts = {}
 
 
@@ -36,87 +35,12 @@ def text(x, y, s, size, weight=800, fill="#000", anchor="start", name="sofia_xco
     return f'<path fill="{fill}" d="{"".join(d)}"/>'
 
 
-def gasometer(cx, ground, radius, height, scale, color, unit, shown=99):
-    columns, distance, width = 24, 230.0, 0.030
-    tiers = max(3, round(height / 11))
-    focal = scale * (distance - 31.5)
-    groups = {}
-
-    def seg(a, ha, b, hb, stroke):
-        za, zb = distance + radius * math.sin(a), distance + radius * math.sin(b)
-        groups.setdefault(stroke, []).append(
-            f"M{cx + focal * radius * math.cos(a) / za:.1f} {ground - focal * (ha - 2) / za:.1f}"
-            f"L{cx + focal * radius * math.cos(b) / zb:.1f} {ground - focal * (hb - 2) / zb:.1f}")
-
-    out = []
-    for near in (False, True):
-        groups.clear()
-        heavy, light = (2.6, 1.2) if near else (1.0, 0.6)
-        for i in range(columns):
-            a, b = 2 * math.pi * (i + 0.5) / columns, 2 * math.pi * (i + 1.5) / columns
-            if (math.sin((a + b) / 2) < 0) != near:
-                continue
-            for t in range(min(tiers, shown)):
-                lo, hi = height * t / tiers, height * (t + 1) / tiers
-                mid = (lo + hi) / 2
-                seg(a, hi, b, hi, heavy)
-                seg(a, lo, b, hi, light)
-                seg(a, hi, b, lo, light)
-                seg(a - width, lo, a - width, hi, heavy)
-                seg(a + width, lo, a + width, hi, heavy)
-                if near:
-                    seg(a - width, lo, a + width, mid, light)
-                    seg(a + width, mid, a - width, hi, light)
-        for stroke, d in groups.items():
-            out.append(f'<path stroke="{color}" stroke-width="{stroke * unit:.2f}" fill="none" d="{"".join(d)}"/>')
-    return "\n".join(out)
-
-
-def pine(x, ground, h):
-    top, half = ground - h, h * 0.46
-    p = [f"M{x - h*.022:.1f} {ground}Q{x + h*.02:.1f} {ground - h*.35:.1f} {x - h*.012:.1f} {ground - h*.6:.1f}"
-         f"L{x - half*.62:.1f} {top + h*.2:.1f}L{x - half*.5:.1f} {top + h*.19:.1f}L{x + h*.004:.1f} {ground - h*.66:.1f}"
-         f"L{x + half*.46:.1f} {top + h*.18:.1f}L{x + half*.6:.1f} {top + h*.2:.1f}L{x + h*.03:.1f} {ground - h*.57:.1f}"
-         f"Q{x + h*.05:.1f} {ground - h*.3:.1f} {x + h*.03:.1f} {ground}Z"]
-    s = f'<path d="{p[0]}"/>'
-    for ox, oy, rx, ry in ((-.62, .15, .40, .075), (-.22, .085, .46, .095), (.26, .075, .44, .085),
-                           (.66, .145, .36, .070), (0, .16, .72, .055)):
-        s += (f'<ellipse cx="{x + ox*half:.1f}" cy="{top + oy*h:.1f}" rx="{rx*half:.1f}" ry="{ry*h:.1f}"/>')
-    return s
-
-
 def svg(name, w, h, title, desc, body):
     with open(f"{HERE}/{name}", "w") as f:
         f.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
                 f'role="img" aria-labelledby="t d">\n<title id="t">{title}</title>\n<desc id="d">{desc}</desc>\n'
                 f'<rect width="{w}" height="{h}" fill="#fff"/>\n{body}\n'
                 f'<rect x="2" y="2" width="{w-4}" height="{h-4}" fill="none" stroke="#000" stroke-width="4"/>\n</svg>\n')
-
-
-def hero():
-    w, h, ground = 1200, 560, 486
-    lines, y, gap = [], ground, 4.0
-    while y > ground * 0.80:
-        lines.append(f"M0 {y:.1f}H{w}")
-        y -= gap
-        gap *= 1.13
-    cx, scale, sx, sy, r = 930, 418 / 87, 884, 232, 62
-    body = [f'<path d="{"".join(lines)}" stroke="#000" stroke-width="1"/>',
-            f'<clipPath id="sun"><circle cx="{sx}" cy="{sy}" r="{r}"/></clipPath>',
-            f'<circle cx="{sx}" cy="{sy}" r="{r + 8}" fill="#fff"/><circle cx="{sx}" cy="{sy}" r="{r}"/>',
-            gasometer(cx, ground, 31.5, 89, scale, "#000", 0.9),
-            gasometer(1176, ground, 21, 40, scale, "#000", 0.9),
-            '<g clip-path="url(#sun)">', gasometer(cx, ground, 31.5, 89, scale, "#fff", 0.9), "</g>",
-            pine(566, ground, 116), pine(664, ground, 84),
-            f'<rect y="{ground}" width="{w}" height="{h - ground}"/>',
-            text(54, 208, "Boox AOSP", 212, 800, spacing=-0.012),
-            text(58, 284, "Android 11, rebuilt for e-ink", 62, 700),
-            text(58, 340, "on the Onyx Boox Max Lumi 2", 62, 700),
-            text(58, ground + 47, "Boots once from a temporary image. The stock system stays put.", 36, 600, "#fff"),
-            text(w - 58, ground + 47, "android-11.0.0_r48", 36, 600, "#fff", "end")]
-    svg("hero.svg", w, h, "Boox AOSP: Android 11, rebuilt for e-ink",
-        "The Gasometer of Ostiense in Rome, from the home screen of the project, with the sun behind its lattice.",
-        "\n".join(body))
 
 
 def frame_path():
@@ -157,5 +81,4 @@ def frame_path():
 
 
 if __name__ == "__main__":
-    hero()
     frame_path()

@@ -146,17 +146,16 @@ index 046441b..14c3398 100644
  void Output::resetCompositionStrategy() {
 diff --git a/services/surfaceflinger/DisplayHardware/Epdc.cpp b/services/surfaceflinger/DisplayHardware/Epdc.cpp
 new file mode 100644
-index 0000000..3af466f
+index 0000000..41d01e0
 --- /dev/null
 +++ b/services/surfaceflinger/DisplayHardware/Epdc.cpp
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,380 @@
 +#undef LOG_TAG
 +#define LOG_TAG "Epdc"
 +
 +#include "Epdc.h"
 +
 +#include <android-base/properties.h>
-+#include <android-base/strings.h>
 +#include <compositionengine/EpdcDamage.h>
 +#include <log/log.h>
 +#include <ui/Transform.h>
@@ -174,7 +173,6 @@ index 0000000..3af466f
 +
 +using base::GetBoolProperty;
 +using base::GetIntProperty;
-+using base::GetProperty;
 +using surfaceflinger::frontend::LayerSnapshot;
 +using surfaceflinger::frontend::LayerSnapshotBuilder;
 +using surfaceflinger::frontend::RequestedLayerState;
@@ -190,6 +188,12 @@ index 0000000..3af466f
 +// Until this time every page is shown only when it stops changing.
 +std::atomic<nsecs_t> gCalmUntil{0};
 +std::atomic<int32_t> gCalmStillMs{140};
++
++// The screen has just come back on: the first page that is shown can clean the panel.
++std::atomic<bool> gWake{false};
++
++// A full refresh was asked for (see refresh()).
++std::atomic<bool> gRefresh{false};
 +
 +// Whether what changed belongs to an application that is shown only when it stops moving.
 +bool gStillDamage = false;
@@ -257,13 +261,15 @@ index 0000000..3af466f
 +    return *timer;
 +}
 +
-+// Applications shown only when they stop moving: "package/" or "package/activity", with commas.
++// Applications shown only when they stop moving. Layers are called "[hash ]package/activity#id".
 +bool waitsForStill(const std::string& layer) {
-+    const std::string list = GetProperty("persist.boox.epdc.still", "app.mihon/,app.mihon.boox/");
-+    for (const std::string& name : base::Split(list, ",")) {
-+        if (!name.empty() && layer.find(name) != std::string::npos) return true;
-+    }
-+    return false;
++    const size_t slash = layer.find('/');
++    if (slash == std::string::npos) return false;
++    const size_t space = layer.rfind(' ', slash);
++    const size_t start = space == std::string::npos ? 0 : space + 1;
++    const std::string package = layer.substr(start, slash - start);
++    return GetBoolProperty("persist.boox.epdc.still." + package,
++                           package == "app.mihon" || package == "app.mihon.boox");
 +}
 +
 +// Area of the screen changed by the last buffer of a layer. The whole layer when it is not known.
@@ -327,6 +333,18 @@ index 0000000..3af466f
 +    gCalmUntil = systemTime() + ms2ns(GetIntProperty("debug.boox.epdc.calm_ms", 800));
 +}
 +
++void wakeUp() {
++    // The lock screen takes a while to draw itself, before that it is the old one.
++    calmDown(320);
++    gWake = true;
++}
++
++void refresh() {
++    gRefresh = true;
++    gRepaint = true;
++    if (gRepaintRequest) gRepaintRequest();
++}
++
 +FrameDamage::FrameDamage(const LayerSnapshotBuilder& builder) {
 +    std::vector<const LayerSnapshot*> visible; // from back to front
 +    bool locked = false;                       // the lock screen of BooxHome is up
@@ -355,6 +373,12 @@ index 0000000..3af466f
 +}
 +
 +Region FrameDamage::of(const LayerSnapshot& snapshot) const {
++    const bool ink = snapshot.name.find("BooxInk") != std::string::npos;
++    // The live ink is made of tiles, each one a buffer inside a container that draws nothing. A new
++    // container counted as the whole screen: too much for the pen, so the stroke was held back and
++    // had a gap wherever it entered a new tile.
++    if (ink && !snapshot.externalTexture) return Region();
++
 +    Region damage = changedArea(snapshot);
 +    // What is under another window does not touch the panel.
 +    if (const auto it = mCovered.find(&snapshot); it != mCovered.end()) {
@@ -371,24 +395,27 @@ index 0000000..3af466f
 +    if (damage.isEmpty()) return damage;
 +
 +    // What the pen has just drawn goes to the panel first, with the fast waveform.
-+    if (snapshot.name.find("BooxInk") != std::string::npos) {
-+        gInkScreen.orSelf(damage);
++    // When it goes away it is the page of the application that shows, which can wait.
++    if (ink) {
++        if (snapshot.isVisible) gInkScreen.orSelf(damage);
 +    } else {
 +        gStillDamage |= waitsForStill(snapshot.name);
 +    }
 +    return damage;
 +}
 +
-+// Properties (can be set from adb shell, read at every frame):
-+//   debug.boox.epdc.mode  normal waveform: 5 AUTO (default), 2 GU, 1 DU, 6 REGAL; -1 = off
-+//   debug.boox.epdc.gc    full refresh (98) every N frames; 0 = the first one only
++// Properties, read at every frame. The persist ones are in Settings > E-ink, which must keep the
++// same defaults (com.android.settings.display.ink):
++//   persist.boox.epdc.mode   normal waveform: 5 AUTO (default), 2 GU, 1 DU, 6 REGAL; -1 = off
++//   persist.boox.epdc.clean  full refresh (98) every N pages; 0 = only of the applications shown
++//                            when still, every 5 (default); -1 = never
++//   persist.boox.epdc.clean_wake  true = full refresh with the first page after sleep
++//   persist.boox.epdc.pen_ms how long everything else is held back after the pen last drew
++//   persist.boox.epdc.still.PACKAGE  true = its pages are shown only when they stop moving
 +//   debug.boox.epdc.partial    false = always the whole panel
 +//   debug.boox.epdc.ink   waveform for the live pen stroke: 1 DU (default); -1 = the normal one
-+//   debug.boox.epdc.ink_ms  how long everything else is held back after the pen last drew
-+//   persist.boox.epdc.still    applications whose pages are shown only when they stop moving
 +//   debug.boox.epdc.still_ms   how long a page must stay still to be shown; 0 = do not wait
 +//   debug.boox.epdc.still_max  a page that never stops is shown anyway after this time
-+//   debug.boox.epdc.still_gc   full refresh every N of those pages; 0 = never
 +//   debug.boox.epdc.calm_ms    how long to wait for still pages after wake-up and unlock
 +//   debug.boox.epdc.log   writes every update to the log
 +std::optional<Update> nextUpdate() {
@@ -398,7 +425,8 @@ index 0000000..3af466f
 +    static Region sStillHeld; // changed by a page that is still moving
 +    static bool sCalmHeld = false;
 +    static nsecs_t sStillSince = 0;
-+    static uint32_t sStillPages = 0;
++    static uint32_t sPages = 0; // since the last full refresh
++    static nsecs_t sLastLarge = 0;
 +
 +    Region damage = gDamage;
 +    Region inkDamage = gInkDamage;
@@ -410,13 +438,13 @@ index 0000000..3af466f
 +    const bool still = gStillDamage || calm;
 +    gStillDamage = false;
 +
-+    int32_t mode = GetIntProperty("debug.boox.epdc.mode", 5);
++    int32_t mode = GetIntProperty("persist.boox.epdc.mode", 5);
 +    if (mode < 0) return std::nullopt;
 +
 +    // While somebody writes, applications redraw the whole page at every stroke. The panel cannot
 +    // show that and follow the pen: only the ink goes out, the rest waits for the pen to pause.
 +    const int32_t ink = GetIntProperty("debug.boox.epdc.ink", 1);
-+    const int32_t holdMs = GetIntProperty("debug.boox.epdc.ink_ms", 600);
++    const int32_t holdMs = GetIntProperty("persist.boox.epdc.pen_ms", 600);
 +    const bool inkFrame =
 +            ink >= 0 && sFrames > 0 && !inkDamage.isEmpty() && area(inkDamage) < kLargeArea;
 +    if (inkFrame) {
@@ -438,10 +466,13 @@ index 0000000..3af466f
 +    const int32_t stillMs =
 +            calm ? gCalmStillMs.load() : GetIntProperty("debug.boox.epdc.still_ms", 140);
 +    bool stillPage = false;
++    bool wake = false;
 +    if (stillTimer().consume() && !sStillHeld.isEmpty()) {
 +        damage.orSelf(sStillHeld);
 +        sStillHeld.clear();
 +        stillPage = !sCalmHeld;
++        wake = sCalmHeld && gWake.exchange(false) &&
++                GetBoolProperty("persist.boox.epdc.clean_wake", false);
 +        sCalmHeld = false;
 +    } else if (still && stillMs > 0 && !inkFrame && !damage.isEmpty() &&
 +               (calm || area(damage) >= kLargeArea)) {
@@ -455,14 +486,21 @@ index 0000000..3af466f
 +        }
 +        stillTimer().arm(std::chrono::milliseconds(stillMs));
 +    }
-+    if (damage.isEmpty()) return std::nullopt;
++    const bool asked = gRefresh.exchange(false);
++    if (damage.isEmpty() && !asked) return std::nullopt;
 +
-+    const auto every = [](uint32_t count, int32_t n) {
-+        return n > 0 && count % static_cast<uint32_t>(n) == 0;
-+    };
-+    const uint32_t frame = sFrames++;
-+    const bool full = frame == 0 || every(frame, GetIntProperty("debug.boox.epdc.gc", 0)) ||
-+            (stillPage && every(++sStillPages, GetIntProperty("debug.boox.epdc.still_gc", 5)));
++    // A new page is a large change after a moment of quiet: what scrolls counts once, at the start.
++    const int32_t clean = GetIntProperty("persist.boox.epdc.clean", 0);
++    bool page = stillPage;
++    if (!inkFrame && area(damage) >= kLargeArea) {
++        page |= clean > 0 && now - sLastLarge > ms2ns(300);
++        sLastLarge = now;
++    }
++    if (page) sPages++;
++    const int32_t pages = clean == 0 ? 5 : clean;
++    const bool full =
++            sFrames++ == 0 || wake || asked || (page && pages > 0 && sPages >= static_cast<uint32_t>(pages));
++    if (full) sPages = 0;
 +
 +    Update update;
 +    if (full || !GetBoolProperty("debug.boox.epdc.partial", true)) {
@@ -494,10 +532,10 @@ index 0000000..3af466f
 +} // namespace android::epdc
 diff --git a/services/surfaceflinger/DisplayHardware/Epdc.h b/services/surfaceflinger/DisplayHardware/Epdc.h
 new file mode 100644
-index 0000000..8bb873d
+index 0000000..06d1cda
 --- /dev/null
 +++ b/services/surfaceflinger/DisplayHardware/Epdc.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,55 @@
 +/*
 + * Onyx Boox e-ink panel (EPDC): decides which rectangles the panel redraws, when, and with which
 + * waveform. The Onyx vendor composer takes them with the command 0x802, see HidlComposerHal.h.
@@ -533,6 +571,12 @@ index 0000000..8bb873d
 +// The screen was just turned on, or unlocked: for a moment show a page only once it is still.
 +void calmDown(int32_t stillMs);
 +
++// The screen comes back on.
++void wakeUp();
++
++// Somebody asks to clean the panel: one full refresh of what is on screen, from any thread.
++void refresh();
++
 +// Part of the screen changed by each layer in this frame.
 +class FrameDamage {
 +public:
@@ -548,7 +592,7 @@ index 0000000..8bb873d
 +
 +} // namespace android::epdc
 diff --git a/services/surfaceflinger/DisplayHardware/HidlComposerHal.cpp b/services/surfaceflinger/DisplayHardware/HidlComposerHal.cpp
-index dd34150..d303d95 100644
+index dd34150..541f1c1 100644
 --- a/services/surfaceflinger/DisplayHardware/HidlComposerHal.cpp
 +++ b/services/surfaceflinger/DisplayHardware/HidlComposerHal.cpp
 @@ -34,6 +34,7 @@
@@ -559,13 +603,15 @@ index dd34150..d303d95 100644
  #include "HWC2.h"
  #include "Hal.h"
  
-@@ -598,9 +599,16 @@ Error HidlComposer::getLayerPresentFences(Display, std::vector<Layer>*, std::vec
+@@ -598,9 +599,19 @@ Error HidlComposer::getLayerPresentFences(Display, std::vector<Layer>*, std::vec
      return Error::UNSUPPORTED;
  }
  
 +void HidlComposer::queueEpdcUpdate() {
++    if (mEpdcQueued) return; // already sent with presentOrValidate
 +    if (const auto update = epdc::nextUpdate()) {
 +        mWriter.setEpdcUpdate(update->rects, update->mode);
++        mEpdcQueued = true;
 +    }
 +}
 +
@@ -573,11 +619,28 @@ index dd34150..d303d95 100644
      SFTRACE_NAME("HwcPresentDisplay");
      mWriter.selectDisplay(display);
 +    queueEpdcUpdate();
++    mEpdcQueued = false;
      mWriter.presentDisplay();
  
      Error error = execute();
+@@ -707,6 +718,7 @@ Error HidlComposer::presentOrValidateDisplay(Display display, nsecs_t /*expected
+                                              int* outPresentFence, uint32_t* state) {
+     SFTRACE_NAME("HwcPresentOrValidateDisplay");
+     mWriter.selectDisplay(display);
++    queueEpdcUpdate(); // the frame may be shown right here, without presentDisplay
+     mWriter.presentOrvalidateDisplay();
+ 
+     Error error = execute();
+@@ -717,6 +729,7 @@ Error HidlComposer::presentOrValidateDisplay(Display display, nsecs_t /*expected
+     mReader.takePresentOrValidateStage(display, state);
+ 
+     if (*state == 1) { // Present succeeded
++        mEpdcQueued = false;
+         mReader.takePresentFence(display, outPresentFence);
+     }
+ 
 diff --git a/services/surfaceflinger/DisplayHardware/HidlComposerHal.h b/services/surfaceflinger/DisplayHardware/HidlComposerHal.h
-index 727dc5c..7e0a987 100644
+index 727dc5c..4523a4f 100644
 --- a/services/surfaceflinger/DisplayHardware/HidlComposerHal.h
 +++ b/services/surfaceflinger/DisplayHardware/HidlComposerHal.h
 @@ -372,6 +372,22 @@ private:
@@ -603,12 +666,13 @@ index 727dc5c..7e0a987 100644
      };
  
      void registerCallback(const sp<IComposerCallback>& callback);
-@@ -381,6 +397,9 @@ private:
+@@ -381,6 +397,10 @@ private:
      // this function to execute the command queue.
      Error execute();
  
 +    // Onyx EPDC: queues the update of the e-ink panel, before a present.
 +    void queueEpdcUpdate();
++    bool mEpdcQueued = false; // the update of this frame has already been given to the HAL
 +
      sp<V2_1::IComposer> mComposer;
  
@@ -630,7 +694,7 @@ index 1452206..6ac37f7 100644
      if (clientState.what & layer_state_t::eFlagsChanged) {
          if ((oldFlags ^ flags) &
 diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
-index 9ca23b8..6b0b0a7 100644
+index 9ca23b8..61b7d1f 100644
 --- a/services/surfaceflinger/SurfaceFlinger.cpp
 +++ b/services/surfaceflinger/SurfaceFlinger.cpp
 @@ -141,6 +141,7 @@
@@ -666,16 +730,35 @@ index 9ca23b8..6b0b0a7 100644
          }
  
          // TODO(b/382316478): Track per-display geometry dirty state to isolate display refreshes
-@@ -6966,6 +6967,9 @@ SurfaceFlinger::setPhysicalDisplayPowerModeAsync(const sp<DisplayDevice>& displa
+@@ -6966,6 +6967,8 @@ SurfaceFlinger::setPhysicalDisplayPowerModeAsync(const sp<DisplayDevice>& displa
      }
  
      if (currentMode == hal::PowerMode::OFF) {
-+        // The lock screen takes a while to draw itself, before that it is the old one.
-+        epdc::calmDown(320);
++        epdc::wakeUp();
 +
          // Turn on the display
          const auto frontInternalDisplay =
                  (ftl::FakeGuard(mStateLock), getFrontInternalDisplayLocked());
+@@ -7993,7 +7996,7 @@ status_t SurfaceFlinger::CheckTransactCodeCredentials(uint32_t code) {
+     }
+     // Numbers from 1000 to 1047 are currently used for backdoors. The code
+     // in onTransact verifies that the user is root, and has access to use SF.
+-    if (code >= 1000 && code <= 1047) {
++    if (code >= 1000 && code <= 1048) {
+         ALOGV("Accessing SurfaceFlinger through backdoor code: %u", code);
+         return OK;
+     }
+@@ -8604,6 +8607,10 @@ status_t SurfaceFlinger::onTransact(uint32_t code, const Parcel& data, Parcel* r
+                 // WorkDuration.
+                 // Usage:
+                 // adb shell service call SurfaceFlinger 1047 i64 12333333 i64 16666666 i64 16666666
++            case 1048: { // Clean the e-ink panel (BooxHome).
++                epdc::refresh();
++                return NO_ERROR;
++            }
+             case 1047: {
+                 if (!property_get_bool("debug.sf.use_phase_offsets_as_durations", false)) {
+                     ALOGE("Not supported when work duration is not enabled");
 diff --git a/services/surfaceflinger/SurfaceFlinger.h b/services/surfaceflinger/SurfaceFlinger.h
 index 2d362cd..cedeef2 100644
 --- a/services/surfaceflinger/SurfaceFlinger.h

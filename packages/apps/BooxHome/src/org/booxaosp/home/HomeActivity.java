@@ -88,6 +88,7 @@ public class HomeActivity extends Activity {
     private List<App> mApps = new ArrayList<>();
     private int mPage = -1; // -1 = home, otherwise a page of apps or books
     private boolean mLibrary; // the pages show books
+    private boolean mShelfNext; // a book was opened from its card: who closes it finds the shelf
     private boolean mChat; // only those that came from Telegram
     private boolean mChats; // there are some
     private List<File> mBooks = new ArrayList<>();
@@ -201,6 +202,13 @@ public class HomeActivity extends Activity {
     protected void onStop() {
         unregisterReceiver(mTick);
         mRoot.removeCallbacks(mArrivals);
+        if (mShelfNext && mPage < 0) { // out of sight: onStart draws it
+            mQuery = "";
+            mChat = false;
+            mLibrary = true;
+            mPage = 0;
+        }
+        mShelfNext = false;
         super.onStop();
     }
 
@@ -395,7 +403,7 @@ public class HomeActivity extends Activity {
      */
     private void card(LinearLayout cards, int name, int icon, Runnable app, Function<Context, Last> find) {
         boolean wide = wide();
-        TextView title = Type.display(text(getString(name)), 60, 800);
+        TextView title = Type.display(text(getString(name) + " \u203a"), 60, 800); // the arrow: here is all the rest
         title.setOnClickListener(x -> app.run());
         ImageView picture = new ImageView(this);
         picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -404,7 +412,6 @@ public class HomeActivity extends Activity {
         picture.setColorFilter(new ColorMatrixColorFilter(grey));
         GradientDrawable edge = new GradientDrawable();
         edge.setStroke(dp(2) + 1, Color.BLACK);
-        edge.setCornerRadius(dp(28));
         picture.setForeground(edge);
         picture.setBackground(edge);
         picture.setClipToOutline(true);
@@ -459,7 +466,10 @@ public class HomeActivity extends Activity {
                 }
                 what.setText(last.name);
                 where.setText(last.detail);
-                if (last.book != null) picture.setOnClickListener(x -> read(last.book));
+                if (last.book != null) picture.setOnClickListener(x -> own(last.book, mine -> {
+                    mShelfNext = true;
+                    start(Books.open(this, mine));
+                }));
                 else if (last.open != null) picture.setOnClickListener(x -> start(last.open));
             });
         });
@@ -545,7 +555,6 @@ public class HomeActivity extends Activity {
             t.setTextColor(Color.WHITE);
             GradientDrawable ink = new GradientDrawable();
             ink.setColor(Color.BLACK);
-            ink.setCornerRadius(dp(34));
             t.setBackground(ink);
         }
         t.setOnClickListener(x -> {
@@ -929,12 +938,10 @@ public class HomeActivity extends Activity {
         ImageView icon = new ImageView(this);
         GradientDrawable edge = new GradientDrawable();
         edge.setColor(Color.WHITE);
-        edge.setCornerRadius(dp(34));
         icon.setBackground(edge);
         icon.setClipToOutline(true);
         GradientDrawable line = new GradientDrawable();
         line.setStroke(dp(2) + 1, Color.BLACK);
-        line.setCornerRadius(dp(34));
         icon.setForeground(line);
         ink(icon, a);
         t.addView(icon, new LinearLayout.LayoutParams(dp(120), dp(120)));
@@ -979,15 +986,19 @@ public class HomeActivity extends Activity {
 
     // ---- Helpers ----
 
+    /** The library of notebooks is not exported: this takes START_ANY_ACTIVITY. */
+    static Intent notes() {
+        return new Intent(Intent.ACTION_MAIN)
+                .setClassName(NOTES, "com.onyx.android.sdk.note.ui.library.ui.LibraryActivity");
+    }
+
     private void open(String pkg) {
         if (pkg.equals(READER)) {
             library(); // NeoReader has no screen of its own
             return;
         }
         if (pkg.equals(NOTES)) {
-            // The library of notebooks is not exported: this takes START_ANY_ACTIVITY
-            start(new Intent(Intent.ACTION_MAIN)
-                    .setClassName(NOTES, "com.onyx.android.sdk.note.ui.library.ui.LibraryActivity"));
+            start(notes());
             return;
         }
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
@@ -999,6 +1010,7 @@ public class HomeActivity extends Activity {
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
+            mShelfNext = false;
             Toast.makeText(this, R.string.cannot_open, Toast.LENGTH_SHORT).show();
         }
     }

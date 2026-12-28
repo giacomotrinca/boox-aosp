@@ -50,6 +50,32 @@ The panel is mounted sideways, 2200x1650 for a 1650x2200 page. Until `system_ser
 
 ## Properties
 
+They are read at every frame and can be changed from `adb shell`.
+
+### Android 17
+
+Those that begin with `persist` outlive a restart. Settings > Ink writes them.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `persist.boox.epdc.mode` | 5 | Normal waveform: 5 AUTO, 6 REGAL, 1 DU, -1 for no updates |
+| `persist.boox.epdc.clean` | 0 | Full refresh every N pages; 0 = every 5, only for the apps shown a still page at a time; -1 = never |
+| `persist.boox.epdc.clean_wake` | false | Full refresh with the first page after sleep |
+| `persist.boox.epdc.pen_ms` | 600 | How long the rest is held back after the pen last drew |
+| `persist.boox.epdc.still.PACKAGE` | false, true for Mihon | The pages of this app are shown only when they stop moving |
+| `debug.boox.epdc.ink` | 1 | Waveform for live ink, -1 for the normal one |
+| `debug.boox.epdc.partial` | true | false sends the whole screen every time |
+| `debug.boox.epdc.still_ms` | 140 | How long a page must stay still to be shown |
+| `debug.boox.epdc.still_max` | 1500 | A page that never stops is shown anyway after this time |
+| `debug.boox.epdc.calm_ms` | 800 | After waking up and unlocking, how long to wait for still pages |
+| `debug.boox.epdc.log` | false | Logs every update |
+
+A full refresh on request is transaction 1048 of SurfaceFlinger (`service call SurfaceFlinger 1048`). The button in the dock and the tile in the shade use it.
+
+**The container of the ink has no buffer.** While one writes, the stroke lives in a layer named `BooxInk` with a parent that holds nothing. SurfaceFlinger reports that parent as changed all over, without a buffer of its own. Counted as damage, it covers the whole screen, the update is taken for a page and is held back until the pen rests: the stroke breaks, then appears whole. `FrameDamage` therefore ignores an ink layer without a buffer. Before that, 35 updates out of 695 were lost; after it, none out of 371.
+
+### Android 11
+
 They are read at every frame and can be changed from `adb shell`:
 
 | Property | Default | Meaning |

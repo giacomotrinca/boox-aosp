@@ -1,0 +1,4 @@
+# E-ink panel: written by Settings, read by SurfaceFlinger at every frame
+system_internal_prop(boox_epdc_prop)
+# The font chosen in Settings, read when the system starts
+system_internal_prop(boox_font_prop)

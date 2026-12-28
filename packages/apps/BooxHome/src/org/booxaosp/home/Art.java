@@ -18,11 +18,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The pictures of the Ising model: the walls between its domains for the sleeping page, its spins at the critical
- * point behind the clock. They are made ahead, while the tablet is awake, and each goes on from the one before.
+ * The pictures of the Ising model: the walls between its domains for the lock screen, its spins at the critical
+ * point behind the clock of the home. They are made ahead, while the tablet is awake, and each goes on from the one before.
  */
 final class Art {
     private static final String WALLS = "walls";
+    private static final String CLOCK = "clock"; // the same walls, with room for the time
+    private static final String CLOCK_WIDE = "clock-wide";
     private static final String SKY = "sky";
     private static final String SKY_WIDE = "sky-wide";
     private static final int CELL = 3; // pixels of a spin of the sky
@@ -47,12 +49,18 @@ final class Art {
 
     static boolean missing(Context c) {
         return !file(c, WALLS, ".png").exists() || !file(c, SKY, ".png").exists()
-                || !file(c, SKY_WIDE, ".png").exists();
+                || !file(c, SKY_WIDE, ".png").exists() || !file(c, CLOCK, ".png").exists()
+                || !file(c, CLOCK_WIDE, ".png").exists();
     }
 
     /** As tall as the tablet held upright, or null if it has not been made yet. */
     static Bitmap walls(Context c) {
         return read(c, WALLS);
+    }
+
+    /** The same picture, with the corner where the time goes left white; to be turned like the other one if wide. */
+    static Bitmap clock(Context c, boolean wide) {
+        return read(c, wide ? CLOCK_WIDE : CLOCK);
     }
 
     /** Its top left corner is that of the screen. */
@@ -78,7 +86,14 @@ final class Art {
         } else {
             walls.sweeps(warm, 150, null);
         }
-        save(c, WALLS, walls, walls.walls(w, h, 22, 2.2f), w, h);
+        int right = Math.round(LockScreen.CLOCK_RIGHT_DP * m.density);
+        int bottom = Math.round(LockScreen.CLOCK_BOTTOM_DP * m.density);
+        byte[] asleep = walls.walls(w, h, 22, 2.2f, 0, 0, false);
+        byte[] awake = walls.walls(w, h, 22, 2.2f, right, bottom, false);
+        byte[] wide = walls.walls(w, h, 22, 2.2f, right, bottom, true);
+        save(c, WALLS, walls, asleep, w, h); // one after the other: they are one picture
+        save(c, CLOCK, walls, awake, w, h);
+        save(c, CLOCK_WIDE, walls, wide, w, h);
 
         // Behind the clock: across the page when the tablet is upright, down its left side otherwise
         sky(c, SKY, w, Math.round(HomeActivity.SKY_DP * m.density), m.density / CELL, false);

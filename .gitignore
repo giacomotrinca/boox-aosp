@@ -10,3 +10,4 @@ device/onyx/maxlumi2/private/*
 adb_keys
 logs/
 __pycache__/
+/android17/device/onyx/maxlumi2/fonts/choice/

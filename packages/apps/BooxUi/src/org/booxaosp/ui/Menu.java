@@ -41,7 +41,6 @@ public final class Menu {
         GradientDrawable g = new GradientDrawable();
         g.setColor(Color.WHITE);
         g.setStroke(Math.round(2.3f * d), Color.BLACK);
-        g.setCornerRadius(28 * d);
         return g;
     }
 

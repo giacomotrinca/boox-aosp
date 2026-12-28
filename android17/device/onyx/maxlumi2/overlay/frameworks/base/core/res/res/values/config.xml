@@ -14,6 +14,14 @@
     <color name="accent_device_default">#ff000000</color>
     <!-- BooxHome draws the lock screen; Android's own appears only with a PIN. -->
     <bool name="config_disableLockscreenByDefault">true</bool>
+    <!-- config_supportAutoRotation stays true even without a motion sensor: false also ignores the rotation set by hand.
+         No screen saver: the panel keeps the last page without power. -->
+    <bool name="config_dreamsSupported">false</bool>
+    <!-- Straight corners, like a sheet -->
+    <dimen name="config_dialogCornerRadius">0dp</dimen>
+    <!-- Doze: without this the tablet never goes into deep idle with the screen off. There is no motion sensor to wait for. -->
+    <bool name="config_enableAutoPowerModes">true</bool>
+    <bool name="config_autoPowerModeUseMotionSensor">false</bool>
     <!-- Status bar for a 13 inch tablet, not for a phone. -->
     <dimen name="status_bar_height_default">42dp</dimen>
     <dimen name="status_bar_height_portrait">42dp</dimen>

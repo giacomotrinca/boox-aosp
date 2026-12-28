@@ -40,6 +40,10 @@ final class Last {
         l.name = c.getString(R.string.last_note);
         l.detail = DateUtils.getRelativeDateTimeString(c, last.lastModified(), DateUtils.DAY_IN_MILLIS,
                 DateUtils.WEEK_IN_MILLIS, 0).toString();
+        // Our Notes opens it from its library, which is then what one goes back to
+        String id = last.getName().substring(0, last.getName().length() - ".png".length());
+        l.open = HomeActivity.notes().putExtra("org.booxaosp.note", id)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return l;
     }
 

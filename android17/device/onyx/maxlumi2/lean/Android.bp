@@ -13,10 +13,19 @@ android_app {
         "RcsService",
         "SecureElement",
         "SimAppDialog",
+        "Stk",
+        "CarrierDefaultApp",
+        "ONS",
+        "Tag",
+        // No wallpaper on a white page. With the animations off ThemePicker woke up at every frame, for ever.
+        "LiveWallpapersPicker",
+        "ThemePicker",
         // Screen savers, and a developer tool that adb replaces
         "BasicDreams",
         "PhotoTable",
         "Traceur",
+        // We already run as a Dynamic System: it only kept a notification with a button that deletes it all
+        "DynamicSystemInstallationService",
     ],
 }
 

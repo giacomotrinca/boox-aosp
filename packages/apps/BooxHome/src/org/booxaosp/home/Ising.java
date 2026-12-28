@@ -92,14 +92,25 @@ final class Ising {
         return out;
     }
 
-    /** Lines at equal distance from the walls: white ones in the black, black ones in the white. */
-    byte[] walls(int pw, int ph, float gap, float thick) {
+    /**
+     * Lines at equal distance from the walls: white ones in the black, black ones in the white.
+     * @param right how far, in pixels, a corner is left to the white for something to be written in it: there the
+     *     lines get thinner and thinner, then end. Its shore follows the domains it meets. 0: no such corner
+     * @param across the corner is the one that comes to the top left when the picture is turned clockwise
+     */
+    byte[] walls(int pw, int ph, float gap, float thick, int right, int bottom, boolean across) {
         int qw = (pw + 1) / 2; // the walls are smooth: half the size is enough to find the distances
         int qh = (ph + 1) / 2;
         float[] z = stretch(s, w, h, qw, qh, Math.max(qw / (float) w, qh / (float) h));
+        float[] shore = right > 0 ? shore(z, qw, qh, right / 2, bottom / 2, across) : null;
         blur(z, qw, qh, 7);
         boolean[] in = new boolean[z.length];
-        for (int i = 0; i < in.length; i++) in[i] = z[i] > 0.5f;
+        for (int i = 0; i < in.length; i++) in[i] = z[i] > 0.5f || shore != null && shore[i] < 0;
+        if (shore != null) { // no sharp corners where the two whites meet
+            for (int i = 0; i < in.length; i++) z[i] = in[i] ? 1 : 0;
+            blur(z, qw, qh, 5);
+            for (int i = 0; i < in.length; i++) in[i] = z[i] > 0.5f;
+        }
         fill(in, qw, qh, 1250);
         float[] d = distance(in, qw, qh);
         float[] e = distance(not(in), qw, qh);
@@ -116,11 +127,27 @@ final class Ising {
                 fx -= (int) fx;
                 float v = (d[i] * (1 - fx) + d[i + 1] * fx) * (1 - fy) + (d[i + qw] * (1 - fx) + d[i + qw + 1] * fx) * fy;
                 float a = Math.abs(v) * 2;
-                float line = level01(Math.abs((a + gap / 2) % gap - gap / 2) - thick / 2 + 0.5f);
+                float t = shore == null || v < 0 ? thick : thick * level01(shore[i] / 25 + 1.24f);
+                float line = 1 - (1 - level01(Math.abs((a + gap / 2) % gap - gap / 2) - t / 2 + 0.5f)) * Math.min(t, 1);
                 out[y * pw + x] = level(v > 0 ? line : a < gap / 2 ? 0 : 1 - line);
             }
         }
         return out;
+    }
+
+    /** Distance from the edge of the corner to be left white, less than 0 inside; it gives way to the black by up to 50. */
+    private static float[] shore(float[] z, int w, int h, int right, int bottom, boolean across) {
+        float[] d = z.clone();
+        blur(d, w, h, 22);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                float a = (across ? h - 1 - y : x) - right;
+                float b = (across ? x : y) - bottom;
+                float out = a < 0 && b < 0 ? Math.max(a, b) : (float) Math.hypot(Math.max(a, 0), Math.max(b, 0));
+                d[y * w + x] = out - 140 * (d[y * w + x] - 0.35f);
+            }
+        }
+        return d;
     }
 
     private static float level01(float v) {

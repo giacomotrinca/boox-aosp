@@ -154,4 +154,55 @@
         <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
         <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
     </family>
+
+    <!-- What one can choose in Settings, Display, Font: persist.boox.font has the name without "ink-". -->
+    <family customizationType="new-named-family" name="ink-google">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="500" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="600" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="600" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="800" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="800" /></font>
+    </family>
+    <family customizationType="new-named-family" name="ink-atkinson">
+        <font weight="400" style="normal">AtkinsonHyperlegibleNext.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="500" style="normal">AtkinsonHyperlegibleNext.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="600" style="normal">AtkinsonHyperlegibleNext.ttf<axis tag="wght" stylevalue="600" /></font>
+        <font weight="700" style="normal">AtkinsonHyperlegibleNext.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="800" style="normal">AtkinsonHyperlegibleNext.ttf<axis tag="wght" stylevalue="800" /></font>
+        <font weight="400" style="italic">AtkinsonHyperlegibleNext-Italic.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="500" style="italic">AtkinsonHyperlegibleNext-Italic.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="600" style="italic">AtkinsonHyperlegibleNext-Italic.ttf<axis tag="wght" stylevalue="600" /></font>
+        <font weight="700" style="italic">AtkinsonHyperlegibleNext-Italic.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="800" style="italic">AtkinsonHyperlegibleNext-Italic.ttf<axis tag="wght" stylevalue="800" /></font>
+    </family>
+    <family customizationType="new-named-family" name="ink-literata">
+        <font weight="400" style="normal">Literata.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="500" style="normal">Literata.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="600" style="normal">Literata.ttf<axis tag="wght" stylevalue="600" /></font>
+        <font weight="700" style="normal">Literata.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="800" style="normal">Literata.ttf<axis tag="wght" stylevalue="800" /></font>
+        <font weight="400" style="italic">Literata-Italic.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="500" style="italic">Literata-Italic.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="600" style="italic">Literata-Italic.ttf<axis tag="wght" stylevalue="600" /></font>
+        <font weight="700" style="italic">Literata-Italic.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="800" style="italic">Literata-Italic.ttf<axis tag="wght" stylevalue="800" /></font>
+    </family>
+    <family customizationType="new-named-family" name="ink-sofia">
+        <font weight="400" style="normal">SofiaSans.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="500" style="normal">SofiaSans.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="600" style="normal">SofiaSans.ttf<axis tag="wght" stylevalue="600" /></font>
+        <font weight="700" style="normal">SofiaSans.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="800" style="normal">SofiaSans.ttf<axis tag="wght" stylevalue="800" /></font>
+        <font weight="400" style="italic">SofiaSans-Italic.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="500" style="italic">SofiaSans-Italic.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="600" style="italic">SofiaSans-Italic.ttf<axis tag="wght" stylevalue="600" /></font>
+        <font weight="700" style="italic">SofiaSans-Italic.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="800" style="italic">SofiaSans-Italic.ttf<axis tag="wght" stylevalue="800" /></font>
+    </family>
+    <family customizationType="new-named-family" name="ink-jetbrains">
+        <font weight="400" style="normal">JetBrainsMonoNerdFont-Regular.ttf</font>
+        <font weight="400" style="italic">JetBrainsMonoNerdFont-Italic.ttf</font>
+        <font weight="500" style="normal">JetBrainsMonoNerdFont-Medium.ttf</font>
+        <font weight="700" style="normal">JetBrainsMonoNerdFont-Bold.ttf</font>
+    </family>
 </fonts-modification>

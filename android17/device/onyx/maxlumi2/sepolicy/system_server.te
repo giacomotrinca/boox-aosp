@@ -1,3 +1,5 @@
 # E-ink front light (EinkFrontLight)
 allow system_server sysfs_onyx_light:dir search;
 allow system_server sysfs_onyx_light:file rw_file_perms;
+# The font chosen in Settings
+get_prop(system_server, boox_font_prop)

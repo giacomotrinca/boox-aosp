@@ -1,0 +1,28 @@
+// Empty application: it only keeps out of the image what this tablet cannot use.
+android_app {
+    name: "BooxLean",
+    sdk_version: "current",
+    product_specific: true,
+    overrides: [
+        // No camera
+        "CameraExtensionsProxy",
+        "DeviceAsWebcam",
+        // No SIM, no NFC, no secure element
+        "ImsServiceEntitlement",
+        "MmsService",
+        "RcsService",
+        "SecureElement",
+        "SimAppDialog",
+        // Screen savers, and a developer tool that adb replaces
+        "BasicDreams",
+        "PhotoTable",
+        "Traceur",
+    ],
+}
+
+prebuilt_etc {
+    name: "init.maxlumi2.rc",
+    src: "init.maxlumi2.rc",
+    sub_dir: "init",
+    system_ext_specific: true,
+}

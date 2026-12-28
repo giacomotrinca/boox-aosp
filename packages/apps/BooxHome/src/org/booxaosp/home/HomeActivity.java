@@ -2,6 +2,7 @@ package org.booxaosp.home;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -13,7 +14,11 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.BatteryManager;
@@ -47,28 +52,26 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 
 /** Home screen for e-ink: black and white, no animations, no scrolling, one redraw per gesture. */
 public class HomeActivity extends Activity {
     private static final String NOTES = "com.onyx.android.note";
     private static final String READER = "com.onyx.kreader";
-    private static final String PAPER_MANGA = "app.mihon.boox";
-    private static final int[] SLOT_NAMES = {
-            R.string.write, R.string.read, R.string.manga, R.string.news, R.string.web};
-    private static final String[] SLOT_APPS = {
-            NOTES, READER, "app.mihon", "com.capyreader.app", "info.plateaukao.einkbro"};
+    static final String MANGA = "app.mihon.boox";
     /** Ways to see the books, in the order of the button that changes them. */
     private static final int COVERS = 0;
     private static final int LIST = 1;
     private static final int[] VIEW_NAMES = {R.string.view_covers, R.string.view_list};
     private static final int[] ORDER_NAMES = {R.string.by_read, R.string.by_title, R.string.by_arrival};
-    private static final int FOOT_DP = 97;
+    private static final int HEAD_DP = 104; // name of the page and what one can do with it
     private static final int RESUME_DP = 132; // the last book read, above the others
-    private static final int SIDE_DP = 52;
+    private static final int SIDE_DP = 64; // the same margin on every page
     private static final int UNDER_DP = 96; // the line and the name under a cover
     private static final int STATUS_DP = 44; // the status bar, over the page
-    private static final int SKY_DP = 742; // height in portrait
-    private static final int SKY_WIDE_DP = 830; // width in landscape
+    static final int SKY_DP = 742; // height in portrait
+    private static final int DOCK_DP = 125; // room for the bar of the apps, which Android draws over this screen
+    static final int SKY_WIDE_DP = 830; // width in landscape
 
     private static final class App {
         String label;
@@ -80,10 +83,8 @@ public class HomeActivity extends Activity {
     private FrameLayout mRoot;
     private final ExecutorService mCovers = Executors.newSingleThreadExecutor();
     private int mScreen; // changes with every screen: covers that arrive late are dropped
-    private SkyView mSky;
     private TextView mClock;
     private TextView mDate;
-    private TextView mStatus;
     private List<App> mApps = new ArrayList<>();
     private int mPage = -1; // -1 = home, otherwise a page of apps or books
     private boolean mLibrary; // the pages show books
@@ -91,7 +92,6 @@ public class HomeActivity extends Activity {
     private boolean mChats; // there are some
     private List<File> mBooks = new ArrayList<>();
     private String mQuery = ""; // the books shown have it in the title
-    private int mSlot = -1; // the word of the home screen that waits for its app, or -1
     private GestureDetector mGestures;
     private boolean mOnBar;
 
@@ -133,6 +133,7 @@ public class HomeActivity extends Activity {
         });
         loadApps();
         Chat.watch(this);
+        if (Art.missing(this)) Art.next(this, 0);
         IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
         f.addAction(Intent.ACTION_PACKAGE_REMOVED);
         f.addAction(Intent.ACTION_PACKAGE_CHANGED);
@@ -215,7 +216,6 @@ public class HomeActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         mPage = -1;
-        mSlot = -1;
         show();
     }
 
@@ -225,7 +225,6 @@ public class HomeActivity extends Activity {
             find("");
         } else if (mPage != -1) {
             mPage = -1;
-            mSlot = -1;
             show();
         }
     }
@@ -261,12 +260,12 @@ public class HomeActivity extends Activity {
     }
 
     private int columns() {
-        if (!mLibrary) return wide() ? 4 : 3;
+        if (!mLibrary) return wide() ? 7 : 5;
         return view() == LIST ? 1 : wide() ? 7 : 5;
     }
 
     private int rows() {
-        if (!mLibrary) return wide() ? 11 : 15;
+        if (!mLibrary) return wide() ? 4 : 6;
         return view() == LIST ? (wide() ? 10 : 15) : wide() ? 3 : 4;
     }
 
@@ -320,6 +319,7 @@ public class HomeActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<App> apps = new ArrayList<>();
         for (ResolveInfo r : pm.queryIntentActivities(i, 0)) {
+            if (r.activityInfo.packageName.equals("com.android.privatespace")) continue; // not an app: "Add"
             App a = new App();
             a.label = r.loadLabel(pm).toString();
             a.pkg = r.activityInfo.packageName;
@@ -335,21 +335,19 @@ public class HomeActivity extends Activity {
 
     private void show() {
         mScreen++;
+        mClock = mDate = null;
         mRoot.removeAllViews();
-        mSky = null;
-        mClock = mDate = mStatus = null;
-        mRoot.addView(mPage < 0 ? homeScreen() : pagesScreen(), new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -1);
+        if (mPage >= 0 || !wide()) p.bottomMargin = dp(DOCK_DP);
+        mRoot.addView(mPage < 0 ? homeScreen() : pagesScreen(), p);
         updateStatus();
         statusBar();
     }
 
-    /** Light status bar icons when the night sky is behind them. */
     private void statusBar() {
-        // In landscape the icons are over the white half
-        boolean dark = mSky != null && mSky.night() && !wide();
         // On the decor view: the theme sets its light flag there, and flags of different views add up
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | (dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR));
+                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     }
 
     private View homeScreen() {
@@ -357,8 +355,10 @@ public class HomeActivity extends Activity {
         LinearLayout v = wide ? new LinearLayout(this) : column();
 
         FrameLayout top = new FrameLayout(this);
-        mSky = new SkyView(this, now());
-        top.addView(mSky, new FrameLayout.LayoutParams(-1, -1));
+        ImageView sky = new ImageView(this);
+        sky.setScaleType(ImageView.ScaleType.MATRIX); // dot for dot, from the top left corner
+        sky.setImageBitmap(Art.sky(this, wide));
+        top.addView(sky, new FrameLayout.LayoutParams(-1, -1));
         mClock = Type.display(new TextView(this), 300, 800);
         mClock.setFontFeatureSettings("tnum");
         mClock.setLetterSpacing(-0.02f);
@@ -366,46 +366,103 @@ public class HomeActivity extends Activity {
         cp.leftMargin = dp(52);
         cp.topMargin = dp(48);
         top.addView(mClock, cp);
-        LinearLayout ground = row();
-        ground.setPadding(dp(64), 0, dp(64), 0);
         mDate = Type.display(new TextView(this), 44, 600);
-        ground.addView(mDate, new LinearLayout.LayoutParams(0, -2, 1));
-        mStatus = Type.display(new TextView(this), 44, 600);
-        ground.addView(mStatus);
-        top.addView(ground, new FrameLayout.LayoutParams(-1, dp(SkyView.GROUND_DP), Gravity.BOTTOM));
+        FrameLayout.LayoutParams dp = new FrameLayout.LayoutParams(-2, -2);
+        dp.leftMargin = dp(64);
+        dp.topMargin = dp(352);
+        top.addView(mDate, dp);
         v.addView(top, wide ? new LinearLayout.LayoutParams(dp(SKY_WIDE_DP), -1)
                 : new LinearLayout.LayoutParams(-1, dp(SKY_DP)));
         LinearLayout page = column();
         v.addView(page, wide ? new LinearLayout.LayoutParams(0, -1, 1)
                 : new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout body = new LinearLayout(this);
-        body.setPadding(dp(64), dp(wide ? 72 : 48), dp(64), dp(20));
-        body.setClipChildren(false);
-        body.setClipToPadding(false);
-        LinearLayout words = column();
-        words.setClipChildren(false);
-        for (int i = 0; i < SLOT_APPS.length; i++) words.addView(word(i), new LinearLayout.LayoutParams(-1, 0, 1));
-        body.addView(words, new LinearLayout.LayoutParams(0, -1, 1));
-        List<File> recent = Books.recent(this, 1);
-        List<File> all = recent.isEmpty() ? Books.all(this) : recent;
-        if (!all.isEmpty()) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(wide ? 340 : 450), -1);
-            p.leftMargin = dp(40);
-            body.addView(book(all.get(0), wide ? 340 : 450, wide ? 460 : 600, 34, Gravity.END), p);
-        }
-        page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        Dock dock = new Dock(this, wide);
-        dock.add(R.drawable.ic_apps, R.string.apps, x -> go(1));
-        dock.add(R.drawable.ic_rotate, R.string.rotate, x -> Light.rotate(this));
-        dock.add(R.drawable.ic_wifi, R.string.wifi, x -> start(new Intent(Settings.ACTION_WIFI_SETTINGS)));
-        dock.add(R.drawable.ic_settings, R.string.settings, x -> start(new Intent(Settings.ACTION_SETTINGS)));
-        dock.add(R.drawable.ic_clean, R.string.clean, x -> startActivity(new Intent(this, CleanActivity.class)));
-        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, dp(Dock.HIGH_DP));
-        dp.setMargins(dp(wide ? 32 : 48), dp(12), dp(wide ? 32 : 48), dp(36));
-        page.addView(dock, dp);
+        LinearLayout cards = wide ? column() : new LinearLayout(this);
+        cards.setPadding(dp(SIDE_DP), dp(wide ? 72 : 40), dp(SIDE_DP), 0);
+        card(cards, R.string.write, R.drawable.ic_note, () -> open(NOTES), Last::note);
+        card(cards, R.string.read, R.drawable.ic_book, this::library, Last::book);
+        card(cards, R.string.manga, R.drawable.ic_comics, () -> open(MANGA), Last::manga);
+        page.addView(cards, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout.LayoutParams light = new LinearLayout.LayoutParams(-1, -2);
+        light.setMargins(dp(64), dp(20), dp(64), wide ? dp(DOCK_DP) : dp(4));
+        page.addView(new LightPanel(this, true), light);
         return v;
+    }
+
+    /**
+     * The name of an application, which opens it, and the last thing done there, to go on from: under it, or at its
+     * side in landscape.
+     */
+    private void card(LinearLayout cards, int name, int icon, Runnable app, Function<Context, Last> find) {
+        boolean wide = wide();
+        TextView title = Type.display(text(getString(name)), 60, 800);
+        title.setOnClickListener(x -> app.run());
+        ImageView picture = new ImageView(this);
+        picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ColorMatrix grey = new ColorMatrix();
+        grey.setSaturation(0);
+        picture.setColorFilter(new ColorMatrixColorFilter(grey));
+        GradientDrawable edge = new GradientDrawable();
+        edge.setStroke(dp(2) + 1, Color.BLACK);
+        edge.setCornerRadius(dp(28));
+        picture.setForeground(edge);
+        picture.setBackground(edge);
+        picture.setClipToOutline(true);
+        picture.setOnClickListener(x -> app.run());
+        TextView what = Type.body(text(""), 24, 600);
+        TextView where = Type.body(text(""), 20, 500);
+        for (TextView t : new TextView[] {what, where}) {
+            t.setSingleLine();
+            t.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        what.setPadding(0, dp(12), 0, 0);
+        LinearLayout v;
+        LinearLayout.LayoutParams at;
+        if (wide) {
+            v = row();
+            v.addView(picture, new LinearLayout.LayoutParams(dp(196), -1));
+            LinearLayout side = column();
+            side.setPadding(dp(32), 0, 0, 0);
+            side.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            side.addView(what);
+            side.addView(where);
+            v.addView(side, new LinearLayout.LayoutParams(0, -2, 1));
+            at = new LinearLayout.LayoutParams(-1, 0, 1);
+            if (cards.getChildCount() > 0) at.topMargin = dp(28);
+        } else {
+            v = column();
+            v.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, 0, 1);
+            p.topMargin = dp(10);
+            v.addView(picture, p);
+            v.addView(what);
+            v.addView(where);
+            at = new LinearLayout.LayoutParams(0, -1, 1);
+            if (cards.getChildCount() > 0) at.leftMargin = dp(34);
+        }
+        cards.addView(v, at);
+        int screen = mScreen;
+        mCovers.execute(() -> {
+            if (screen != mScreen) return;
+            Last last = find.apply(this);
+            runOnUiThread(() -> {
+                if (screen != mScreen) return;
+                if (last == null || last.picture == null) {
+                    int side = dp(wide ? 52 : 120);
+                    picture.setPadding(side, side, side, side);
+                    picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    picture.setImageResource(icon);
+                    picture.setColorFilter(Color.BLACK);
+                    if (last == null) return;
+                } else {
+                    picture.setImageBitmap(last.picture);
+                }
+                what.setText(last.name);
+                where.setText(last.detail);
+                if (last.book != null) picture.setOnClickListener(x -> read(last.book));
+                else if (last.open != null) picture.setOnClickListener(x -> start(last.open));
+            });
+        });
     }
 
     private View pagesScreen() {
@@ -414,33 +471,32 @@ public class HomeActivity extends Activity {
         View page;
         if (count == 0) {
             TextView none = Type.body(text(getString(mQuery.isEmpty() ? R.string.no_books : R.string.none_found)), 26, 500);
-            none.setPadding(dp(48), dp(mLibrary ? 48 : STATUS_DP + 48), dp(48), 0);
+            none.setPadding(dp(SIDE_DP), dp(48), dp(SIDE_DP), 0);
             page = none;
         } else {
             page = !mLibrary ? grid(count) : view() == LIST ? list() : covers();
         }
-        if (mLibrary) v.addView(new View(this), new LinearLayout.LayoutParams(1, dp(STATUS_DP)));
+        LinearLayout.LayoutParams head = new LinearLayout.LayoutParams(-1, dp(HEAD_DP));
+        head.topMargin = dp(STATUS_DP);
+        v.addView(head(), head);
         File last = last();
         if (last != null) v.addView(resume(last));
         v.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
-        v.addView(foot());
         return v;
     }
 
     /** Names in columns, read from the top down like an index. */
     private View grid(int count) {
         LinearLayout grid = column();
-        grid.setPadding(dp(56), dp(STATUS_DP + 20), dp(56), dp(20));
+        grid.setPadding(dp(SIDE_DP), dp(28), dp(SIDE_DP), 0);
         int columns = columns();
         int rows = rows();
         int first = first(mPage);
         for (int y = 0; y < rows; y++) {
             LinearLayout line = new LinearLayout(this);
             for (int x = 0; x < columns; x++) {
-                int k = first + x * rows + y;
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
-                p.rightMargin = x < columns - 1 ? dp(28) : 0;
-                line.addView(k >= count ? new View(this) : appName(mApps.get(k)), p);
+                int k = first + y * columns + x;
+                line.addView(k >= count ? new View(this) : app(mApps.get(k)), new LinearLayout.LayoutParams(0, -1, 1));
             }
             grid.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
         }
@@ -448,18 +504,14 @@ public class HomeActivity extends Activity {
     }
 
     /** What is shown and its commands, along the bottom edge: the same row as in Notes. */
-    private View foot() {
+    private View head() {
         LinearLayout bar = row();
-        LinearLayout all = column();
-        View edge = new View(this);
-        edge.setBackgroundColor(Color.BLACK);
-        all.addView(edge, new LinearLayout.LayoutParams(-1, dp(1) + 1));
-        String name = getString(mSlot >= 0 ? R.string.choose_app : mLibrary ? R.string.books : R.string.apps);
-        TextView title = Type.display(text(mQuery.isEmpty() || !mLibrary ? name : "“" + mQuery + "”"), 40, 800);
+        String name = getString(mLibrary ? R.string.books : R.string.apps);
+        TextView title = Type.display(text(mQuery.isEmpty() || !mLibrary ? name : "“" + mQuery + "”"), 60, 800);
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(32), 0, dp(20), 0);
+        title.setPadding(0, 0, dp(20), 0);
         title.setMaxWidth(dp(520));
         if (mLibrary && mChats && mQuery.isEmpty()) {
             bar.addView(section(R.string.books, false));
@@ -467,13 +519,6 @@ public class HomeActivity extends Activity {
         } else {
             if (mLibrary) title.setOnClickListener(x -> { if (!mQuery.isEmpty()) find(""); });
             bar.addView(title, new LinearLayout.LayoutParams(-2, -1));
-        }
-        if (mSlot >= 0) {
-            TextView back = Type.display(text(getString(R.string.restore, getString(SLOT_NAMES[mSlot]))), 34, 600);
-            back.setGravity(Gravity.CENTER_VERTICAL);
-            back.setPadding(dp(20), 0, dp(20), 0);
-            back.setOnClickListener(x -> assign(null));
-            bar.addView(back, new LinearLayout.LayoutParams(-2, -1));
         }
         if (mLibrary) bar.addView(icon(R.drawable.ic_search, R.string.search, x -> search()));
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
@@ -487,26 +532,28 @@ public class HomeActivity extends Activity {
             bar.addView(next);
         }
         if (mLibrary) bar.addView(icon(R.drawable.ic_more, R.string.more, x -> more()));
-        bar.setPadding(0, 0, dp(12), 0);
-        all.addView(bar, new LinearLayout.LayoutParams(-1, dp(FOOT_DP)));
-        return all;
+        bar.setPadding(dp(SIDE_DP), 0, dp(SIDE_DP - 24), 0); // the icons have their own room around
+        return bar;
     }
 
     /** The books, or those that came from Telegram: the one shown is a black block, as the sections of Manga. */
     private View section(int name, boolean chat) {
         TextView t = Type.display(text(getString(name)), 40, 800);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(32), 0, dp(32), 0);
+        t.setPadding(dp(28), 0, dp(28), 0);
         if (chat == mChat) {
             t.setTextColor(Color.WHITE);
-            t.setBackgroundColor(Color.BLACK);
+            GradientDrawable ink = new GradientDrawable();
+            ink.setColor(Color.BLACK);
+            ink.setCornerRadius(dp(34));
+            t.setBackground(ink);
         }
         t.setOnClickListener(x -> {
             if (chat == mChat) return;
             mChat = chat;
             find("");
         });
-        t.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
+        t.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(68)));
         return t;
     }
 
@@ -545,7 +592,7 @@ public class HomeActivity extends Activity {
                 find(mQuery);
             });
         }
-        m.show(mRoot.getWidth(), mRoot.getHeight() - dp(FOOT_DP + 12) - dp(414));
+        m.showLeftOf(mRoot.getWidth() - dp(SIDE_DP), dp(STATUS_DP + HEAD_DP));
     }
 
     /** The covers, all of them whole. */
@@ -557,7 +604,7 @@ public class HomeActivity extends Activity {
         LinearLayout shelf = column();
         shelf.setPadding(dp(SIDE_DP), dp(28), dp(SIDE_DP), 0);
         int width = ((wide ? 1660 : 1245) - 2 * SIDE_DP - (columns - 1) * 36) / columns;
-        int free = (wide ? 1245 : 1660) - STATUS_DP - FOOT_DP - 28 - (last() == null ? 0 : RESUME_DP + 2);
+        int free = (wide ? 1245 : 1660) - STATUS_DP - HEAD_DP - DOCK_DP - 28 - (last() == null ? 0 : RESUME_DP + 2);
         int height = Math.min(width * 141 / 100, free / rows - UNDER_DP);
         for (int y = 0; y < rows; y++) {
             LinearLayout line = new LinearLayout(this);
@@ -845,37 +892,60 @@ public class HomeActivity extends Activity {
         show();
     }
 
-    private View word(int slot) {
-        String chosen = mPrefs.getString("slot" + slot, null);
-        // Mihon made for paper, if there is one, in place of the usual one
-        boolean paper = chosen == null && slot == 2 && getPackageManager().getLaunchIntentForPackage(PAPER_MANGA) != null;
-        String pkg = chosen != null ? chosen : paper ? PAPER_MANGA : SLOT_APPS[slot];
-        TextView t = Type.display(text(mPrefs.getString("name" + slot, getString(SLOT_NAMES[slot]))), 140, 800);
-        t.setLetterSpacing(-0.01f);
-        t.setMaxLines(1);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        // Lines tighter than the type: the word sticks out of its line without being clipped
-        FrameLayout line = new FrameLayout(this);
-        line.setClipChildren(false);
-        line.addView(t, new FrameLayout.LayoutParams(-1, dp(200), Gravity.CENTER_VERTICAL));
-        line.setOnClickListener(x -> open(pkg));
-        line.setOnLongClickListener(x -> {
-            chooseFor(slot);
-            return true;
-        });
-        return line;
+    /** The icon in one ink if the app has one like that, in greys otherwise. */
+    private void ink(ImageView v, App a) {
+        Drawable d;
+        try {
+            d = getPackageManager().getActivityIcon(new ComponentName(a.pkg, a.cls));
+        } catch (PackageManager.NameNotFoundException e) {
+            return; // uninstalled just now
+        }
+        if (!(d instanceof AdaptiveIconDrawable)) {
+            v.setPadding(dp(20), dp(20), dp(20), dp(20));
+        } else {
+            AdaptiveIconDrawable icon = (AdaptiveIconDrawable) d;
+            Drawable mono = icon.getMonochrome();
+            if (mono != null) {
+                mono = mono.mutate();
+                mono.setTint(Color.BLACK);
+            }
+            // Its layers are half as large again as what is meant to be seen
+            d = new InsetDrawable(mono != null ? mono : new LayerDrawable(new Drawable[] {icon.getBackground(), icon.getForeground()}),
+                    -AdaptiveIconDrawable.getExtraInsetFraction());
+            if (mono != null) {
+                v.setImageDrawable(d);
+                return;
+            }
+        }
+        ColorMatrix grey = new ColorMatrix();
+        grey.setSaturation(0);
+        v.setColorFilter(new ColorMatrixColorFilter(grey));
+        v.setImageDrawable(d);
     }
 
-    private View appName(App a) {
-        TextView t = Type.display(text(a.label), 44, 600);
-        t.setMaxLines(1);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setOnClickListener(x -> {
-            if (mSlot >= 0) assign(a);
-            else start(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(a.pkg, a.cls));
-        });
+    private View app(App a) {
+        LinearLayout t = column();
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView icon = new ImageView(this);
+        GradientDrawable edge = new GradientDrawable();
+        edge.setColor(Color.WHITE);
+        edge.setCornerRadius(dp(34));
+        icon.setBackground(edge);
+        icon.setClipToOutline(true);
+        GradientDrawable line = new GradientDrawable();
+        line.setStroke(dp(2) + 1, Color.BLACK);
+        line.setCornerRadius(dp(34));
+        icon.setForeground(line);
+        ink(icon, a);
+        t.addView(icon, new LinearLayout.LayoutParams(dp(120), dp(120)));
+        TextView name = Type.body(text(a.label), 22, 600);
+        name.setSingleLine();
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(dp(8), dp(14), dp(8), 0);
+        t.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        t.setOnClickListener(x -> start(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(a.pkg, a.cls)));
         t.setOnLongClickListener(x -> {
             int root = Root.choice(a.pkg);
             Uri u = Uri.fromParts("package", a.pkg, null);
@@ -892,39 +962,15 @@ public class HomeActivity extends Activity {
         return t;
     }
 
-    /** The apps, to choose the one that a word of the home screen opens. */
-    private void chooseFor(int slot) {
-        mSlot = slot;
-        mLibrary = false;
-        mPage = 0;
-        show();
-    }
-
-    private void assign(App a) {
-        SharedPreferences.Editor e = mPrefs.edit();
-        if (a == null) e.remove("slot" + mSlot).remove("name" + mSlot);
-        else e.putString("slot" + mSlot, a.pkg).putString("name" + mSlot, a.label);
-        e.apply();
-        mSlot = -1;
-        mPage = -1;
-        show();
-    }
-
     // ---- Status ----
 
     private void updateStatus() {
         if (mClock == null) return;
         Date now = new Date(now());
-        if (mSky.setTime(now.getTime())) statusBar();
-        int paper = mSky.night() ? Color.BLACK : Color.WHITE;
-        mClock.setTextColor(mSky.night() ? Color.WHITE : Color.BLACK);
-        mDate.setTextColor(paper);
-        mStatus.setTextColor(paper);
         setIfChanged(mClock, new SimpleDateFormat("H:mm", Locale.getDefault()).format(now));
-        setIfChanged(mDate, Type.date(now));
         BatteryManager b = getSystemService(BatteryManager.class);
         String charge = b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%";
-        setIfChanged(mStatus, b.isCharging() ? getString(R.string.charging, charge) : charge);
+        setIfChanged(mDate, Type.date(now) + "  \u00b7  " + (b.isCharging() ? getString(R.string.charging, charge) : charge));
     }
 
     private static void setIfChanged(TextView v, String s) {

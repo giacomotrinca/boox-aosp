@@ -1,0 +1,109 @@
+diff --git a/bpf/headers/include/bpf/BpfUtils.h b/bpf/headers/include/bpf/BpfUtils.h
+index 965351a..9a1722a 100644
+--- a/bpf/headers/include/bpf/BpfUtils.h
++++ b/bpf/headers/include/bpf/BpfUtils.h
+@@ -166,7 +166,13 @@ static inline int get_api_level_full() {
+     return rv;
+ }
+ 
+-const int api_level_full = get_api_level_full();
++// What the platform really is: decides which maps exist, since the rest of the system expects them.
++const int platform_api_level_full = get_api_level_full();
++
++// Boox Max Lumi 2: the only kernel for this panel is 4.19. Android 15 is the last release whose
++// network programs run there, so on such kernels everything about programs behaves like Android 15.
++const int api_level_full = isAtLeastKernelVersion(5, 4)
++        ? platform_api_level_full : std::min(platform_api_level_full, 3500);
+ 
+ const bool isAtLeastS    = (api_level_full >= 3100);  // 31
+                                                       // 32 is Sv2
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 21c34bc..4a2f3ce 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -357,10 +357,11 @@ static bool prepareLoadMaps(const struct bpf_object* obj, const span<const struc
+             return false;
+         }
+ 
+-        if (api_level_full < md[i].min_api_level_full ||
+-            api_level_full >= md[i].max_api_level_full) {
++        // The system opens the maps of its own release even where the programs using them can't run.
++        if (platform_api_level_full < md[i].min_api_level_full ||
++            platform_api_level_full >= md[i].max_api_level_full) {
+             ALOGD("skipping map %s: api %d is outside required range [%d, %d)",
+-                  md[i].name(), api_level_full,
++                  md[i].name(), platform_api_level_full,
+                   md[i].min_api_level_full, md[i].max_api_level_full);
+             bpf_map__set_autocreate(m, false);
+             continue;
+@@ -1096,7 +1097,9 @@ static int doLoad(char** argv, char * const envp[]) {
+     }
+ 
+     // unreachable before U QPR3
+-    if (exists(uprobestatsBpfLoader)) {
++    // Its programs (diagnostics only) are built on ring buffers, which came with 5.8. A failure there
++    // would stop the boot, so on older kernels go straight to the platform's loader.
++    if (isAtLeastKernelVersion(5, 8) && exists(uprobestatsBpfLoader)) {
+       ALOGI("done, transferring control to uprobestatsbpfload.");
+       const char *args[] = {
+           uprobestatsBpfLoader,
+diff --git a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+index 423b92b..4c5ec45 100644
+--- a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
++++ b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+@@ -72,7 +72,11 @@ static void verifyPerms(const char * const path,
+     char b[255] = {};
+     int v = lgetxattr(path, "security.selinux", &b, sizeof(b));
+     if (v < 0) ALOGF("lgetxattr '%s' errno=%d", path, errno);
+-    if (strncmp(ctxt, b, sizeof(b))) ALOGF("context of '%s' is '%s' != '%s'", path, b, ctxt);
++    // Before 5.4 the kernel cannot label the subdirectories of bpffs: everything there is fs_bpf.
++    const bool unlabeled = !bpf::isAtLeastKernelVersion(5, 4, 0) &&
++            !strncmp(path, "/sys/fs/bpf/", 12) && !strcmp(b, "u:object_r:fs_bpf:s0");
++    if (!unlabeled && strncmp(ctxt, b, sizeof(b)))
++        ALOGF("context of '%s' is '%s' != '%s'", path, b, ctxt);
+ 
+     int fd = -1;
+ 
+diff --git a/service/src/com/android/server/ConnectivityService.java b/service/src/com/android/server/ConnectivityService.java
+index 89e1876..f25a73d 100644
+--- a/service/src/com/android/server/ConnectivityService.java
++++ b/service/src/com/android/server/ConnectivityService.java
+@@ -1978,6 +1978,20 @@ public class ConnectivityService extends IConnectivityManager.Stub
+                 });
+         }
+ 
++        /**
++         * Whether the kernel has BPF ring buffers (5.8+). Without them the events about local
++         * network and loopback access don't exist, and opening their buffer aborts the process.
++         */
++        public boolean hasBpfRingBuffers() {
++            final String[] v = System.getProperty("os.version", "").split("[^0-9]+");
++            try {
++                final int major = Integer.parseInt(v[0]);
++                return major > 5 || (major == 5 && Integer.parseInt(v[1]) >= 8);
++            } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
++                return true;  // Unknown: behave like upstream.
++            }
++        }
++
+         /**
+          * Initialize the loopback access event consumer.
+          */
+@@ -2376,7 +2390,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+                 ? mDeps.makeMultiProxyTracker(mContext, mHandler)
+                 : mDeps.makeProxyTracker(mContext, mHandler);
+ 
+-        if (mDeps.isAtLeast26Q2()) {
++        if (mDeps.isAtLeast26Q2() && mDeps.hasBpfRingBuffers()) {
+             mLocalNetEventListener = mDeps.getLocalNetEventListener(
+                     mContext.getPackageManager(),
+                     mContext.getSystemService(AppOpsManager.class),
+@@ -4828,7 +4842,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+         ConnectivitySampleMetricsHelper.start(mContext, mHandler,
+                 CONNECTIVITY_STATE_SAMPLE, this::sampleConnectivityStateToStatsEvent);
+ 
+-        if (SdkLevel.isAtLeastC()) {
++        if (SdkLevel.isAtLeastC() && mDeps.hasBpfRingBuffers()) {
+             mDeps.initLoopbackEventConsumer();
+         }
+ 

@@ -7,18 +7,17 @@ import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Matrix;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
-import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -27,15 +26,13 @@ import android.widget.TextView;
 
 import org.booxaosp.ui.Type;
 
-import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 
 /**
  * The lock screen: a full page poster above every other window. Asleep, it stays on the unpowered
- * panel with the cover of the book being read; awake, it shows the time and waits for a swipe.
+ * panel, a new picture of the Ising model each time; awake, it adds the time and waits for a swipe.
  * The tablet has no motion sensor: the direction of the swipe tells how it is being held.
  * With a PIN, Android's own lock screen is still underneath and asks for it.
  */
@@ -49,7 +46,7 @@ final class LockScreen {
     private final Handler mMain = new Handler(Looper.getMainLooper());
     private Page mPage;
     private boolean mAsleep;
-    private Bitmap mCover;
+    private Bitmap mArt;
 
     static LockScreen get(Context c) {
         if (sInstance == null) sInstance = new LockScreen(c.getApplicationContext());
@@ -75,19 +72,10 @@ final class LockScreen {
     /** Draws the page to be left on the panel, then calls {@code drawn}: the screen goes off. */
     void sleep(Runnable drawn) {
         new Thread(() -> {
-            // While reading the reader is running and answers at once; if not, the screen does not wait.
-            Thread sync = new Thread(() -> Books.sync(mContext));
-            sync.start();
-            try {
-                sync.join(300);
-            } catch (InterruptedException e) {
-                Log.w("LockScreen", e);
-            }
-            List<File> recent = Books.recent(mContext, 1);
-            Bitmap cover = recent.isEmpty() ? null : Covers.get(mContext, recent.get(0));
+            Bitmap art = Art.walls(mContext);
             mMain.post(() -> {
                 mAsleep = true;
-                mCover = cover;
+                mArt = art;
                 show();
                 mPage.getViewTreeObserver().registerFrameCommitCallback(
                         () -> mMain.postDelayed(drawn, PANEL_MS));
@@ -99,6 +87,7 @@ final class LockScreen {
     private void wake() {
         mAsleep = false;
         show();
+        Art.next(mContext, 5000);
     }
 
     private void show() {
@@ -128,7 +117,7 @@ final class LockScreen {
         Settings.System.putInt(mContext.getContentResolver(), Settings.System.USER_ROTATION, (now + turn) % 4);
         mWindows.removeView(mPage);
         mPage = null;
-        mCover = null;
+        mArt = null;
     }
 
     private final class Page extends FrameLayout {
@@ -153,62 +142,53 @@ final class LockScreen {
 
         private void build() {
             removeAllViews();
-            Date now = new Date();
-            SkyView sky = new SkyView(getContext(), now.getTime());
-            sky.setPines(!mAsleep || mCover == null); // they would stick out from behind the cover
-            int ink = sky.night() ? Color.WHITE : Color.BLACK;
-            int paper = sky.night() ? Color.BLACK : Color.WHITE;
-            addView(sky, new LayoutParams(-1, -1));
-            if (mAsleep) { // no time: it would stand still, and wrong, on the unpowered panel
-                if (mCover != null) addCover();
-                return;
+            setBackgroundColor(Color.WHITE);
+            if (mArt != null) {
+                ImageView art = new ImageView(getContext());
+                boolean tall = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+                Matrix turn = new Matrix();
+                turn.setRotate(90);
+                art.setScaleType(ImageView.ScaleType.FIT_XY);
+                art.setImageBitmap(tall ? mArt : Bitmap.createBitmap(mArt, 0, 0, mArt.getWidth(), mArt.getHeight(), turn, false));
+                addView(art, new LayoutParams(-1, -1));
             }
-            TextView clock = Type.display(new TextView(getContext()), 330, 800);
-            clock.setLetterSpacing(-0.02f);
-            clock.setTextColor(ink);
-            clock.setText(new SimpleDateFormat("H:mm", Locale.getDefault()).format(now));
-            LayoutParams tp = new LayoutParams(-2, -2);
-            tp.leftMargin = dp(52);
-            tp.topMargin = dp(44);
-            addView(clock, tp);
-
-            LinearLayout ground = new LinearLayout(getContext());
-            ground.setGravity(Gravity.CENTER_VERTICAL);
-            ground.setPadding(dp(64), 0, dp(64), 0);
-            TextView left = Type.display(new TextView(getContext()), 44, 600);
-            left.setText(Type.date(now));
-            left.setTextColor(paper);
-            ground.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView right = Type.display(new TextView(getContext()), 44, 600);
-            right.setText(getContext().getSystemService(BatteryManager.class)
-                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%");
-            right.setTextColor(paper);
-            ground.addView(right);
-            addView(ground, new LayoutParams(-1, dp(SkyView.GROUND_DP), Gravity.BOTTOM));
+            // Asleep, no time: it would stand still, and wrong, on the unpowered panel. Awake, the picture stays:
+            // only this plate is drawn over it.
+            if (!mAsleep) addView(plate(), plateAt());
         }
 
-        /** The cover, standing on the ground in front of the Gasometer like a billboard. */
-        private void addCover() {
-            DisplayMetrics m = new DisplayMetrics();
-            mWindows.getDefaultDisplay().getRealMetrics(m);
-            boolean tall = m.heightPixels > m.widthPixels;
-            float maxH = m.heightPixels * (tall ? 0.60f : 0.74f);
-            float maxW = m.widthPixels * (tall ? 0.62f : 0.48f);
-            float k = Math.min(maxW / mCover.getWidth(), maxH / mCover.getHeight());
-            ImageView v = new ImageView(getContext());
-            v.setImageBitmap(mCover);
-            v.setScaleType(ImageView.ScaleType.FIT_XY);
-            ColorMatrix grey = new ColorMatrix();
-            grey.setSaturation(0);
-            v.setColorFilter(new ColorMatrixColorFilter(grey));
-            int edge = dp(6);
-            v.setPadding(edge, edge, edge, edge);
-            v.setBackgroundColor(Color.BLACK);
-            LayoutParams p = new LayoutParams(Math.round(mCover.getWidth() * k),
-                    Math.round(mCover.getHeight() * k), Gravity.BOTTOM | Gravity.START);
-            p.leftMargin = dp(64);
-            p.bottomMargin = dp(SkyView.GROUND_DP);
-            addView(v, p);
+        private View plate() {
+            Date now = new Date();
+            LinearLayout v = new LinearLayout(getContext());
+            v.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable paper = new GradientDrawable();
+            paper.setColor(Color.WHITE);
+            paper.setStroke(dp(3), Color.BLACK);
+            paper.setCornerRadius(dp(44));
+            v.setBackground(paper);
+            v.setPadding(dp(44), dp(10), dp(44), dp(34));
+            TextView clock = Type.display(new TextView(getContext()), 300, 800);
+            clock.setLetterSpacing(-0.02f);
+            clock.setTextColor(Color.BLACK);
+            clock.setText(new SimpleDateFormat("H:mm", Locale.getDefault()).format(now));
+            clock.setFontFeatureSettings("tnum");
+            clock.setSingleLine();
+            v.addView(clock, new LinearLayout.LayoutParams(-2, -2)); // as wide as it needs: the plate follows it
+            TextView day = Type.display(new TextView(getContext()), 44, 600);
+            day.setTextColor(Color.BLACK);
+            day.setText(Type.date(now) + "  \u00b7  " + getContext().getSystemService(BatteryManager.class)
+                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%");
+            LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-2, -2);
+            under.topMargin = -dp(44); // the digits have no tails: the room under them is not needed
+            v.addView(day, under);
+            return v;
+        }
+
+        private LayoutParams plateAt() {
+            LayoutParams p = new LayoutParams(-2, -2);
+            p.leftMargin = dp(52);
+            p.topMargin = dp(72);
+            return p;
         }
 
         @Override

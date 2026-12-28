@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No SIM, no phone calls, no vibration motor: these settings would do nothing here. -->
+<resources>
+    <bool name="config_show_sim_info">false</bool>
+    <bool name="config_show_call_volume">false</bool>
+    <bool name="config_show_premium_sms">false</bool>
+    <bool name="config_show_emergency_settings">false</bool>
+    <bool name="config_show_emergency_gesture_settings">false</bool>
+    <bool name="config_media_vibration_supported">false</bool>
+</resources>

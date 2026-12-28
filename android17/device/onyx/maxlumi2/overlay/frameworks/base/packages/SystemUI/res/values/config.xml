@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="status_bar_icon_drawing_size">22dp</dimen>
+    <dimen name="status_bar_battery_icon_height">20dp</dimen>
+    <dimen name="status_bar_battery_icon_width">12dp</dimen>
+    <dimen name="signal_cluster_battery_padding">12dp</dimen>
+    <dimen name="battery_level_padding_start">6dp</dimen>
+    <!-- Dark icons, those on white: black, not 60% black. Gray text is a dither pattern here. -->
+    <color name="dark_mode_icon_color_dual_tone_fill">#ff000000</color>
+    <item name="status_bar_icon_drawing_alpha" type="dimen">100%</item>
+    <color name="dark_mode_qs_icon_color_single_tone">#ff000000</color>
+    <color name="dark_mode_qs_icon_color_dual_tone_fill">#ff000000</color>
+    <!-- The tiles of Android 17, plus ours. What the tablet has no hardware for hides itself. -->
+    <string name="quick_settings_tiles_default" translatable="false">internet,bt,dnd,custom(org.booxaosp.home/.NoteTile),custom(org.booxaosp.home/.BookTile),custom(org.booxaosp.home/.CleanTile),custom(org.booxaosp.home/.RotateTile),caffeine,custom(org.booxaosp.home/.ShotTile),custom(org.booxaosp.home/.VoiceTile),airplane,cast,battery,alarm,controls,screenrecord,inversion</string>
+    <string name="quick_settings_tiles_default_split" translatable="false">wifi,bt,dnd,custom(org.booxaosp.home/.NoteTile),custom(org.booxaosp.home/.BookTile),custom(org.booxaosp.home/.CleanTile),custom(org.booxaosp.home/.RotateTile),caffeine,custom(org.booxaosp.home/.ShotTile),custom(org.booxaosp.home/.VoiceTile),airplane,cast,battery,alarm,controls,screenrecord,inversion</string>
+    <!-- A tap does what otherwise takes a swipe. -->
+    <bool name="config_statusBarTapToExpandShade">true</bool>
+    <!-- The shade without blur: a white page. -->
+    <color name="shade_panel_fallback">#ffffffff</color>
+    <color name="shade_scrim_background_dark">#ffffffff</color>
+    <color name="notification_scrim_base">#ffffffff</color>
+    <color name="notification_scrim_fallback">#ffffffff</color>
+</resources>

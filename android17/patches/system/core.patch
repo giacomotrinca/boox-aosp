@@ -1,0 +1,191 @@
+diff --git a/libprocessgroup/profiles/cgroups.json b/libprocessgroup/profiles/cgroups.json
+index bb33efa..9f84846 100644
+--- a/libprocessgroup/profiles/cgroups.json
++++ b/libprocessgroup/profiles/cgroups.json
+@@ -20,6 +20,14 @@
+       "Mode": "0755",
+       "UID": "system",
+       "GID": "system"
++    },
++    {
++      "Controller": "schedtune",
++      "Path": "/dev/stune",
++      "Mode": "0755",
++      "UID": "system",
++      "GID": "system",
++      "Optional": true
+     }
+   ],
+   "Cgroups2": {
+diff --git a/libprocessgroup/profiles/task_profiles.json b/libprocessgroup/profiles/task_profiles.json
+index 3805666..8c535c5 100644
+--- a/libprocessgroup/profiles/task_profiles.json
++++ b/libprocessgroup/profiles/task_profiles.json
+@@ -125,6 +125,14 @@
+             "Controller": "cpu",
+             "Path": "background"
+           }
++        },
++        {
++          "Name": "JoinCgroup",
++          "Params":
++          {
++            "Controller": "schedtune",
++            "Path": "background"
++          }
+         }
+       ]
+     },
+@@ -164,6 +172,14 @@
+             "Controller": "cpu",
+             "Path": "system"
+           }
++        },
++        {
++          "Name": "JoinCgroup",
++          "Params":
++          {
++            "Controller": "schedtune",
++            "Path": "foreground"
++          }
+         }
+       ]
+     },
+@@ -177,6 +193,14 @@
+             "Controller": "cpu",
+             "Path": "system-background"
+           }
++        },
++        {
++          "Name": "JoinCgroup",
++          "Params":
++          {
++            "Controller": "schedtune",
++            "Path": "background"
++          }
+         }
+       ]
+     },
+@@ -190,6 +214,14 @@
+             "Controller": "cpu",
+             "Path": "foreground"
+           }
++        },
++        {
++          "Name": "JoinCgroup",
++          "Params":
++          {
++            "Controller": "schedtune",
++            "Path": "foreground"
++          }
+         }
+       ]
+     },
+@@ -203,6 +235,14 @@
+             "Controller": "cpu",
+             "Path": "foreground_window"
+           }
++        },
++        {
++          "Name": "JoinCgroup",
++          "Params":
++          {
++            "Controller": "schedtune",
++            "Path": "foreground"
++          }
+         }
+       ]
+     },
+@@ -216,6 +256,14 @@
+             "Controller": "cpu",
+             "Path": "top-app"
+           }
++        },
++        {
++          "Name": "JoinCgroup",
++          "Params":
++          {
++            "Controller": "schedtune",
++            "Path": "top-app"
++          }
+         }
+       ]
+     },
+@@ -229,6 +277,14 @@
+             "Controller": "cpu",
+             "Path": "rt"
+           }
++        },
++        {
++          "Name": "JoinCgroup",
++          "Params":
++          {
++            "Controller": "schedtune",
++            "Path": "rt"
++          }
+         }
+       ]
+     },
+@@ -281,6 +337,14 @@
+             "Controller": "cpu",
+             "Path": "dex2oat"
+           }
++        },
++        {
++          "Name": "JoinCgroup",
++          "Params":
++          {
++            "Controller": "schedtune",
++            "Path": "background"
++          }
+         }
+       ]
+     },
+diff --git a/libprocessgroup/setup/cgroup_map_write.cpp b/libprocessgroup/setup/cgroup_map_write.cpp
+index e757e01..408e184 100644
+--- a/libprocessgroup/setup/cgroup_map_write.cpp
++++ b/libprocessgroup/setup/cgroup_map_write.cpp
+@@ -142,8 +142,11 @@ static bool MountV2CgroupController(CgroupDescriptor& descriptor) {
+         return false;
+     }
+ 
+-    if (mount("none", controller->path().c_str(), "cgroup2", MS_NODEV | MS_NOEXEC | MS_NOSUID,
+-              "memory_recursiveprot") < 0) {
++    const unsigned long flags = MS_NODEV | MS_NOEXEC | MS_NOSUID;
++    // memory_recursiveprot came with 5.7: an older kernel rejects the whole mount because of it.
++    if (mount("none", controller->path().c_str(), "cgroup2", flags, "memory_recursiveprot") < 0 &&
++        (errno != EINVAL ||
++         mount("none", controller->path().c_str(), "cgroup2", flags, nullptr) < 0)) {
+         PLOG(ERROR) << "Failed to mount cgroup v2";
+         return IsOptionalController(controller);
+     }
+diff --git a/rootdir/ueventd.rc b/rootdir/ueventd.rc
+index 510af97..4003307 100644
+--- a/rootdir/ueventd.rc
++++ b/rootdir/ueventd.rc
+@@ -1,4 +1,6 @@
+ import /vendor/etc/ueventd.rc
++# Where vendor partitions of Android 11 have it
++import /vendor/ueventd.rc
+ import /odm/etc/ueventd.rc
+ 
+ firmware_directories /etc/firmware/ /odm/firmware/ /vendor/firmware/ /firmware/image/
+@@ -63,6 +65,9 @@ priority_subsystems drm
+ # kms driver for drm based gpu
+ /dev/dri/*                0666   root       graphics
+ 
++# ION, the graphic memory of kernels before 5.10
++/dev/ion                  0666   system     system
++
+ # udmabuf driver
+ /dev/udmabuf              0444   root       root
+ 
+@@ -73,6 +78,8 @@ priority_subsystems drm
+ /dev/tty0                 0660   root       system
+ /dev/graphics/*           0660   root       graphics
+ /dev/input/*              0660   root       input
++# Onyx Boox pen: system_server as owner, the Onyx applications as group (see ProcessList)
++/dev/input/event3         0660   system     oem_2970
+ /dev/v4l-touch*           0660   root       input
+ /dev/snd/*                0660   system     audio
+ /dev/bus/usb/*            0660   root       usb

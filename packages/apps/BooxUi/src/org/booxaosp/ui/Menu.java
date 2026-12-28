@@ -80,6 +80,11 @@ public final class Menu {
         return this;
     }
 
+    /** Its right side at x, as the button it comes from. */
+    public void showLeftOf(int x, int y) {
+        show(x - win.getWidth(), y);
+    }
+
     /** As near as possible to this point, without leaving the screen. */
     public void show(int x, int y) {
         mBox.measure(View.MeasureSpec.makeMeasureSpec(win.getWidth() - 2 * dp(2), View.MeasureSpec.EXACTLY), 0);

@@ -1,0 +1,2 @@
+# E-ink front light
+type sysfs_onyx_light, fs_type, sysfs_type;

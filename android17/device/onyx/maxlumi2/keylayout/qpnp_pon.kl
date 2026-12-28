@@ -1,0 +1,3 @@
+# Buttons of the Onyx Boox Max Lumi 2: power on the edge, back under the screen. Back wakes the tablet too.
+key 116   POWER
+key 158   BACK   WAKE

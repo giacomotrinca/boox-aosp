@@ -1,0 +1,984 @@
+diff --git a/java/res/drawable/paper_divider.xml b/java/res/drawable/paper_divider.xml
+new file mode 100644
+index 0000000..40ead78
+--- /dev/null
++++ b/java/res/drawable/paper_divider.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetTop="12dp" android:insetBottom="12dp">
++    <shape><size android:width="1.5dp" /><solid android:color="#000000" /></shape>
++</inset>
+diff --git a/java/res/drawable/paper_ic_delete.xml b/java/res/drawable/paper_ic_delete.xml
+new file mode 100644
+index 0000000..2c6640e
+--- /dev/null
++++ b/java/res/drawable/paper_ic_delete.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M8.5,6 H20.5 V18 H8.5 L3,12 Z M11.5,9.3 L16.9,14.7 M16.9,9.3 L11.5,14.7"
++        android:fillColor="#00000000"
++        android:strokeColor="#000000"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_done.xml b/java/res/drawable/paper_ic_done.xml
+new file mode 100644
+index 0000000..8db5930
+--- /dev/null
++++ b/java/res/drawable/paper_ic_done.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M4.5,12.5 L9.8,17.8 L19.8,6.8"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_enter.xml b/java/res/drawable/paper_ic_enter.xml
+new file mode 100644
+index 0000000..7afcbed
+--- /dev/null
++++ b/java/res/drawable/paper_ic_enter.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M20,6.5 V12.5 H5 M9.5,8 L5,12.5 L9.5,17"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_go.xml b/java/res/drawable/paper_ic_go.xml
+new file mode 100644
+index 0000000..e7992ab
+--- /dev/null
++++ b/java/res/drawable/paper_ic_go.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M4.5,12 H19 M13.5,6.5 L19,12 L13.5,17.5"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_language.xml b/java/res/drawable/paper_ic_language.xml
+new file mode 100644
+index 0000000..e18696d
+--- /dev/null
++++ b/java/res/drawable/paper_ic_language.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M12,3.5 A8.5,8.5 0 1,0 12,20.5 A8.5,8.5 0 1,0 12,3.5 Z M3.5,12 H20.5 M12,3.5 C7.5,8 7.5,16 12,20.5 M12,3.5 C16.5,8 16.5,16 12,20.5"
++        android:fillColor="#00000000"
++        android:strokeColor="#000000"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_next.xml b/java/res/drawable/paper_ic_next.xml
+new file mode 100644
+index 0000000..eca0f2d
+--- /dev/null
++++ b/java/res/drawable/paper_ic_next.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M4.5,12 H16 M11,7 L16,12 L11,17 M19.5,6 V18"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_previous.xml b/java/res/drawable/paper_ic_previous.xml
+new file mode 100644
+index 0000000..29df0a4
+--- /dev/null
++++ b/java/res/drawable/paper_ic_previous.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M19.5,12 H5 M10.5,6.5 L5,12 L10.5,17.5"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_search.xml b/java/res/drawable/paper_ic_search.xml
+new file mode 100644
+index 0000000..c8b6513
+--- /dev/null
++++ b/java/res/drawable/paper_ic_search.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M10.5,4.5 A6,6 0 1,0 10.5,16.5 A6,6 0 1,0 10.5,4.5 Z M15,15 L20,20"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_send.xml b/java/res/drawable/paper_ic_send.xml
+new file mode 100644
+index 0000000..d98d803
+--- /dev/null
++++ b/java/res/drawable/paper_ic_send.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M4,5 L20.5,12 L4,19 L6.2,12 Z M6.2,12 H12.5"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_settings.xml b/java/res/drawable/paper_ic_settings.xml
+new file mode 100644
+index 0000000..2498e63
+--- /dev/null
++++ b/java/res/drawable/paper_ic_settings.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M4,7 H12 M17,7 H20 M4,17 H7 M12,17 H20 M14.5,4.7 A2.3,2.3 0 1,0 14.5,9.3 A2.3,2.3 0 1,0 14.5,4.7 Z M9.5,14.7 A2.3,2.3 0 1,0 9.5,19.3 A2.3,2.3 0 1,0 9.5,14.7 Z"
++        android:fillColor="#00000000"
++        android:strokeColor="#000000"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_shift.xml b/java/res/drawable/paper_ic_shift.xml
+new file mode 100644
+index 0000000..12b60f9
+--- /dev/null
++++ b/java/res/drawable/paper_ic_shift.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M12,4 L20,12.5 H15.8 V19.5 H8.2 V12.5 H4 Z"
++        android:fillColor="#00000000"
++        android:strokeColor="#000000"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_shift_on.xml b/java/res/drawable/paper_ic_shift_on.xml
+new file mode 100644
+index 0000000..8a9a7e5
+--- /dev/null
++++ b/java/res/drawable/paper_ic_shift_on.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M12,4 L20,12.5 H15.8 V19.5 H8.2 V12.5 H4 Z"
++        android:fillColor="#000000"
++        android:strokeColor="#000000"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_smiley.xml b/java/res/drawable/paper_ic_smiley.xml
+new file mode 100644
+index 0000000..09049b6
+--- /dev/null
++++ b/java/res/drawable/paper_ic_smiley.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M12,3.5 A8.5,8.5 0 1,0 12,20.5 A8.5,8.5 0 1,0 12,3.5 Z M8,14 C9.5,17 14.5,17 16,14 M9,9 V10.5 M15,9 V10.5"
++        android:fillColor="#00000000"
++        android:strokeColor="#000000"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_smiley_white.xml b/java/res/drawable/paper_ic_smiley_white.xml
+new file mode 100644
+index 0000000..229c0cf
+--- /dev/null
++++ b/java/res/drawable/paper_ic_smiley_white.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M12,3.5 A8.5,8.5 0 1,0 12,20.5 A8.5,8.5 0 1,0 12,3.5 Z M8,14 C9.5,17 14.5,17 16,14 M9,9 V10.5 M15,9 V10.5"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_space.xml b/java/res/drawable/paper_ic_space.xml
+new file mode 100644
+index 0000000..95acfc5
+--- /dev/null
++++ b/java/res/drawable/paper_ic_space.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M4.5,10 V15 H19.5 V10"
++        android:fillColor="#00000000"
++        android:strokeColor="#000000"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_ic_tab.xml b/java/res/drawable/paper_ic_tab.xml
+new file mode 100644
+index 0000000..790baf3
+--- /dev/null
++++ b/java/res/drawable/paper_ic_tab.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="34dp"
++    android:height="34dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M4,12 H16 M11.5,7.5 L16,12 L11.5,16.5 M19.5,6.5 V17.5"
++        android:fillColor="#00000000"
++        android:strokeColor="#000000"
++        android:strokeWidth="1.7"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/java/res/drawable/paper_key.xml b/java/res/drawable/paper_key.xml
+new file mode 100644
+index 0000000..d6d37cb
+--- /dev/null
++++ b/java/res/drawable/paper_key.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_active="true" android:state_pressed="true" android:drawable="@drawable/paper_key_pressed" />
++    <item android:state_active="true" android:drawable="@drawable/paper_key_black" />
++    <item android:state_checkable="true" android:state_pressed="true" android:drawable="@drawable/paper_key_pressed" />
++    <item android:state_checkable="true" android:state_checked="true" android:drawable="@drawable/paper_key_marked" />
++    <item android:state_checkable="true" android:drawable="@drawable/paper_key_normal" />
++    <item android:state_empty="true" android:drawable="@drawable/paper_key_plain" />
++    <item android:state_pressed="true" android:drawable="@drawable/paper_key_pressed" />
++    <item android:drawable="@drawable/paper_key_normal" />
++</selector>
+diff --git a/java/res/drawable/paper_key_black.xml b/java/res/drawable/paper_key_black.xml
+new file mode 100644
+index 0000000..ab9eeaf
+--- /dev/null
++++ b/java/res/drawable/paper_key_black.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- A key on paper: a line around it, no shades. The margins are not a padding, that would be taken off again. -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:left="3.5dp" android:top="4dp" android:right="3.5dp" android:bottom="4dp">
++        <shape>
++            <solid android:color="#000000" />
++            <stroke android:width="1.5dp" android:color="#000000" />
++            <corners android:radius="11dp" />
++        </shape>
++    </item>
++</layer-list>
+diff --git a/java/res/drawable/paper_key_marked.xml b/java/res/drawable/paper_key_marked.xml
+new file mode 100644
+index 0000000..cc89f8d
+--- /dev/null
++++ b/java/res/drawable/paper_key_marked.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- A key on paper: a line around it, no shades. The margins are not a padding, that would be taken off again. -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:left="3.5dp" android:top="4dp" android:right="3.5dp" android:bottom="4dp">
++        <shape>
++            <solid android:color="#FFFFFF" />
++            <stroke android:width="1.5dp" android:color="#000000" />
++            <corners android:radius="11dp" />
++        </shape>
++    </item>
++    <item android:left="22dp" android:right="22dp" android:bottom="11dp" android:height="4dp" android:gravity="bottom">
++        <shape><solid android:color="#000000" /></shape>
++    </item>
++</layer-list>
+diff --git a/java/res/drawable/paper_key_normal.xml b/java/res/drawable/paper_key_normal.xml
+new file mode 100644
+index 0000000..27cf981
+--- /dev/null
++++ b/java/res/drawable/paper_key_normal.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- A key on paper: a line around it, no shades. The margins are not a padding, that would be taken off again. -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:left="3.5dp" android:top="4dp" android:right="3.5dp" android:bottom="4dp">
++        <shape>
++            <solid android:color="#FFFFFF" />
++            <stroke android:width="1.5dp" android:color="#000000" />
++            <corners android:radius="11dp" />
++        </shape>
++    </item>
++</layer-list>
+diff --git a/java/res/drawable/paper_key_plain.xml b/java/res/drawable/paper_key_plain.xml
+new file mode 100644
+index 0000000..272d2d5
+--- /dev/null
++++ b/java/res/drawable/paper_key_plain.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- A key on paper: a line around it, no shades. The margins are not a padding, that would be taken off again. -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:left="3.5dp" android:top="4dp" android:right="3.5dp" android:bottom="4dp">
++        <shape>
++            <solid android:color="#FFFFFF" />
++            <corners android:radius="11dp" />
++        </shape>
++    </item>
++</layer-list>
+diff --git a/java/res/drawable/paper_key_popup.xml b/java/res/drawable/paper_key_popup.xml
+new file mode 100644
+index 0000000..cfb751b
+--- /dev/null
++++ b/java/res/drawable/paper_key_popup.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_pressed="true" android:drawable="@drawable/paper_key_pressed" />
++    <item android:drawable="@drawable/paper_key_plain" />
++</selector>
+diff --git a/java/res/drawable/paper_key_popup_action.xml b/java/res/drawable/paper_key_popup_action.xml
+new file mode 100644
+index 0000000..b8749de
+--- /dev/null
++++ b/java/res/drawable/paper_key_popup_action.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_pressed="true" android:drawable="@drawable/paper_key_pressed" />
++    <item android:drawable="@drawable/paper_key_black" />
++</selector>
+diff --git a/java/res/drawable/paper_key_pressed.xml b/java/res/drawable/paper_key_pressed.xml
+new file mode 100644
+index 0000000..09b759a
+--- /dev/null
++++ b/java/res/drawable/paper_key_pressed.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- A key on paper: a line around it, no shades. The margins are not a padding, that would be taken off again. -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:left="3.5dp" android:top="4dp" android:right="3.5dp" android:bottom="4dp">
++        <shape>
++            <solid android:color="#C8C8C8" />
++            <stroke android:width="1.5dp" android:color="#000000" />
++            <corners android:radius="11dp" />
++        </shape>
++    </item>
++</layer-list>
+diff --git a/java/res/drawable/paper_popup.xml b/java/res/drawable/paper_popup.xml
+new file mode 100644
+index 0000000..bd74cf3
+--- /dev/null
++++ b/java/res/drawable/paper_popup.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="#FFFFFF" />
++    <stroke android:width="2.5dp" android:color="#000000" />
++    <corners android:radius="16dp" />
++    <padding android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp" />
++</shape>
+diff --git a/java/res/drawable/paper_strip.xml b/java/res/drawable/paper_strip.xml
+new file mode 100644
+index 0000000..13d9f22
+--- /dev/null
++++ b/java/res/drawable/paper_strip.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item><shape><solid android:color="#FFFFFF" /></shape></item>
++    <item android:height="1.5dp" android:gravity="top"><shape><solid android:color="#000000" /></shape></item>
++</layer-list>
+diff --git a/java/res/drawable/paper_word.xml b/java/res/drawable/paper_word.xml
+new file mode 100644
+index 0000000..0daf4f0
+--- /dev/null
++++ b/java/res/drawable/paper_word.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_pressed="true" android:drawable="@drawable/paper_word_pressed" />
++    <item android:drawable="@drawable/paper_word_normal" />
++</selector>
+diff --git a/java/res/drawable/paper_word_normal.xml b/java/res/drawable/paper_word_normal.xml
+new file mode 100644
+index 0000000..151b48c
+--- /dev/null
++++ b/java/res/drawable/paper_word_normal.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#00FFFFFF" /></shape>
+diff --git a/java/res/drawable/paper_word_pressed.xml b/java/res/drawable/paper_word_pressed.xml
+new file mode 100644
+index 0000000..e9a96d9
+--- /dev/null
++++ b/java/res/drawable/paper_word_pressed.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#C8C8C8" /></shape>
+diff --git a/java/res/drawable/paper_word_white.xml b/java/res/drawable/paper_word_white.xml
+new file mode 100644
+index 0000000..f76842a
+--- /dev/null
++++ b/java/res/drawable/paper_word_white.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#FFFFFF" /></shape>
+diff --git a/java/res/values-sw768dp/config-per-form-factor.xml b/java/res/values-sw768dp/config-per-form-factor.xml
+index b90fbae..45ff0b1 100644
+--- a/java/res/values-sw768dp/config-per-form-factor.xml
++++ b/java/res/values-sw768dp/config-per-form-factor.xml
+@@ -23,7 +23,7 @@
+     <bool name="config_enable_show_key_preview_popup_option">false</bool>
+     <!-- Whether or not Popup on key press is enabled by default -->
+     <bool name="config_default_key_preview_popup">false</bool>
+-    <bool name="config_default_sound_enabled">true</bool>
++    <bool name="config_default_sound_enabled">false</bool>
+     <bool name="config_enable_show_voice_key_option">false</bool>
+     <bool name="config_key_selection_by_dragging_finger">false</bool>
+     <!-- Showing more keys keyboard, just above the touched point if true, aligned to the key if
+diff --git a/java/res/values-sw768dp/config.xml b/java/res/values-sw768dp/config.xml
+index 13be6be..88f25fa 100644
+--- a/java/res/values-sw768dp/config.xml
++++ b/java/res/values-sw768dp/config.xml
+@@ -53,7 +53,7 @@
+     <fraction name="config_key_shifted_letter_hint_ratio_holo">26%</fraction>
+     <fraction name="config_key_shifted_letter_hint_ratio_lxx">26%</fraction>
+     <fraction name="config_language_on_spacebar_text_ratio">29.03%</fraction>
+-    <dimen name="config_key_hint_letter_padding">3dp</dimen>
++    <dimen name="config_key_hint_letter_padding">13dp</dimen>
+     <dimen name="config_key_shifted_letter_hint_padding">3dp</dimen>
+ 
+     <!-- For 5-row keyboard -->
+diff --git a/java/res/values/colors.xml b/java/res/values/colors.xml
+index 5453d51..d056464 100644
+--- a/java/res/values/colors.xml
++++ b/java/res/values/colors.xml
+@@ -42,22 +42,22 @@
+     <color name="highlight_translucent_color_klp">#99E0E0E0</color>
+     <!-- Color resources for LXX_Light theme.
+          15%:0x26 70%:0xB3 75%:0xC0 80%:0xCC 85%:0xD9 90%:0xE6 -->
+-    <color name="key_text_color_lxx_light">#37474F</color>
+-    <color name="key_functional_text_color_lxx_light">#CC37474F</color>
+-    <color name="key_text_inactive_color_lxx_light">#B337474F</color>
+-    <color name="key_hint_letter_color_lxx_light">#B337474F</color>
+-    <color name="language_on_spacebar_text_color_lxx_light">#B337474F</color>
+-    <color name="highlight_color_lxx_light">#4DB6AC</color>
+-    <color name="auto_correct_color_lxx_light">#37474F</color>
+-    <color name="typed_word_color_lxx_light">#D937474F</color>
+-    <color name="suggested_word_color_lxx_light">#B337474F</color>
+-    <color name="gesture_trail_color_lxx_light">#4DB6AC</color>
+-    <color name="sliding_key_input_preview_color_lxx_light">#B34DB6AC</color>
+-    <color name="key_background_lxx_light">#ECEFF1</color>
+-    <color name="key_background_pressed_lxx_light">#2637474F</color>
+-    <color name="suggested_word_background_selected_lxx_light">#2637474F</color>
+-    <color name="gesture_floating_preview_color_lxx_light">#E6ECEFF1</color>
+-    <color name="emoji_tab_page_indicator_background_lxx_light">#E4E7E9</color>
++    <color name="key_text_color_lxx_light">#000000</color>
++    <color name="key_functional_text_color_lxx_light">#000000</color>
++    <color name="key_text_inactive_color_lxx_light">#000000</color>
++    <color name="key_hint_letter_color_lxx_light">#000000</color>
++    <color name="language_on_spacebar_text_color_lxx_light">#000000</color>
++    <color name="highlight_color_lxx_light">#000000</color>
++    <color name="auto_correct_color_lxx_light">#000000</color>
++    <color name="typed_word_color_lxx_light">#000000</color>
++    <color name="suggested_word_color_lxx_light">#000000</color>
++    <color name="gesture_trail_color_lxx_light">#000000</color>
++    <color name="sliding_key_input_preview_color_lxx_light">#000000</color>
++    <color name="key_background_lxx_light">#FFFFFF</color>
++    <color name="key_background_pressed_lxx_light">#C8C8C8</color>
++    <color name="suggested_word_background_selected_lxx_light">#C8C8C8</color>
++    <color name="gesture_floating_preview_color_lxx_light">#FFFFFF</color>
++    <color name="emoji_tab_page_indicator_background_lxx_light">#FFFFFF</color>
+     <!-- Color resources for LXX_Dark theme.
+          10%:0x19 50%:0x80 70%:0xB3 75%:0xC0 80%:0xCC 85%:0xD9 90%:0xE6  -->
+     <color name="key_text_color_lxx_dark">#CCFFFFFF</color>
+diff --git a/java/res/values/config-common.xml b/java/res/values/config-common.xml
+index fb20f7c..2d9836c 100644
+--- a/java/res/values/config-common.xml
++++ b/java/res/values/config-common.xml
+@@ -19,6 +19,8 @@
+ -->
+ 
+ <resources>
++    <!-- The line above the keys belongs to the words, not to questions -->
++    <bool name="config_suggest_contacts_notice">false</bool>
+     <bool name="config_block_potentially_offensive">true</bool>
+     <!-- Default value for next word prediction: after entering a word and a space only, should we
+          look at input history to suggest a hopefully helpful suggestions for the next word? -->
+@@ -32,8 +34,8 @@
+ 
+     <integer name="config_ignore_alt_code_key_timeout">350</integer>
+ 
+-    <integer name="config_key_preview_show_up_duration">17</integer>
+-    <integer name="config_key_preview_dismiss_duration">53</integer>
++    <integer name="config_key_preview_show_up_duration">0</integer>
++    <integer name="config_key_preview_dismiss_duration">0</integer>
+     <fraction name="config_key_preview_show_up_start_scale">98%</fraction>
+     <fraction name="config_key_preview_dismiss_end_scale">94%</fraction>
+     <!-- TODO: consolidate key preview linger timeout with the above animation parameters. -->
+@@ -41,7 +43,7 @@
+     <!-- Suppress showing key preview duration after batch input in millisecond -->
+     <integer name="config_suppress_key_preview_after_batch_input_duration">1000</integer>
+ 
+-    <bool name="config_default_vibration_enabled">true</bool>
++    <bool name="config_default_vibration_enabled">false</bool>
+     <integer name="config_max_vibration_duration">100</integer>
+ 
+     <integer name="config_default_longpress_key_timeout">300</integer>
+@@ -51,7 +53,7 @@
+     <integer name="config_accessibility_long_press_key_timeout">3000</integer>
+     <integer name="config_max_more_keys_column">5</integer>
+     <integer name="config_more_keys_keyboard_fadein_anim_time">0</integer>
+-    <integer name="config_more_keys_keyboard_fadeout_anim_time">100</integer>
++    <integer name="config_more_keys_keyboard_fadeout_anim_time">0</integer>
+ 
+     <!-- Long pressing shift will invoke caps-lock if > 0, never invoke caps-lock if == 0 -->
+     <integer name="config_longpress_shift_lock_timeout">1200</integer>
+@@ -65,7 +67,7 @@
+     <integer name="config_sliding_key_input_preview_shadow_ratio">-1</integer>
+     <dimen name="config_key_hysteresis_distance_for_sliding_modifier">8.0dp</dimen>
+ 
+-    <integer name="config_language_on_spacebar_final_alpha">128</integer>
++    <integer name="config_language_on_spacebar_final_alpha">255</integer>
+     <dimen name="config_language_on_spacebar_horizontal_margin">1dp</dimen>
+ 
+     <integer name="config_gesture_floating_preview_text_linger_timeout">200</integer>
+diff --git a/java/res/values/keyboard-icons-lxx-light.xml b/java/res/values/keyboard-icons-lxx-light.xml
+index 099a706..2474afd 100644
+--- a/java/res/values/keyboard-icons-lxx-light.xml
++++ b/java/res/values/keyboard-icons-lxx-light.xml
+@@ -21,28 +21,28 @@
+ <resources xmlns:android="http://schemas.android.com/apk/res/android">
+     <style name="KeyboardIcons.LXX_Light">
+         <!-- Keyboard icons -->
+-        <item name="iconShiftKey">@drawable/sym_keyboard_shift_lxx_light</item>
+-        <item name="iconDeleteKey">@drawable/sym_keyboard_delete_lxx_light</item>
+-        <item name="iconSettingsKey">@drawable/sym_keyboard_settings_lxx_light</item>
++        <item name="iconShiftKey">@drawable/paper_ic_shift</item>
++        <item name="iconDeleteKey">@drawable/paper_ic_delete</item>
++        <item name="iconSettingsKey">@drawable/paper_ic_settings</item>
+         <item name="iconSpaceKey">@null</item>
+-        <item name="iconEnterKey">@drawable/sym_keyboard_return_lxx_light</item>
+-        <item name="iconGoKey">@drawable/sym_keyboard_go_lxx_light</item>
+-        <item name="iconSearchKey">@drawable/sym_keyboard_search_lxx_light</item>
+-        <item name="iconSendKey">@drawable/sym_keyboard_send_lxx_light</item>
+-        <item name="iconNextKey">@drawable/sym_keyboard_next_lxx_light</item>
+-        <item name="iconDoneKey">@drawable/sym_keyboard_done_lxx_light</item>
+-        <item name="iconPreviousKey">@drawable/sym_keyboard_previous_lxx_light</item>
+-        <item name="iconTabKey">@drawable/sym_keyboard_tab_lxx_light</item>
++        <item name="iconEnterKey">@drawable/paper_ic_enter</item>
++        <item name="iconGoKey">@drawable/paper_ic_go</item>
++        <item name="iconSearchKey">@drawable/paper_ic_search</item>
++        <item name="iconSendKey">@drawable/paper_ic_send</item>
++        <item name="iconNextKey">@drawable/paper_ic_next</item>
++        <item name="iconDoneKey">@drawable/paper_ic_done</item>
++        <item name="iconPreviousKey">@drawable/paper_ic_previous</item>
++        <item name="iconTabKey">@drawable/paper_ic_tab</item>
+         <item name="iconShortcutKey">@drawable/sym_keyboard_voice_lxx_light</item>
+-        <item name="iconSpaceKeyForNumberLayout">@drawable/sym_keyboard_space_lxx_light</item>
+-        <item name="iconShiftKeyShifted">@drawable/sym_keyboard_shift_locked_lxx_light</item>
++        <item name="iconSpaceKeyForNumberLayout">@drawable/paper_ic_space</item>
++        <item name="iconShiftKeyShifted">@drawable/paper_ic_shift_on</item>
+         <item name="iconShortcutKeyDisabled">@drawable/sym_keyboard_voice_off_lxx_light</item>
+-        <item name="iconLanguageSwitchKey">@drawable/sym_keyboard_language_switch_lxx_light</item>
++        <item name="iconLanguageSwitchKey">@drawable/paper_ic_language</item>
+         <item name="iconZwnjKey">@drawable/sym_keyboard_zwnj_lxx_light</item>
+         <item name="iconZwjKey">@drawable/sym_keyboard_zwj_lxx_light</item>
+         <!-- Use white emoji icon (for lxx_dark) because an action key has green/dark color background. -->
+-        <item name="iconEmojiActionKey">@drawable/sym_keyboard_smiley_lxx_dark</item>
++        <item name="iconEmojiActionKey">@drawable/paper_ic_smiley_white</item>
+         <!-- Use dark green emoji icon (for lxx_light) because a normal key has white color background. -->
+-        <item name="iconEmojiNormalKey">@drawable/sym_keyboard_smiley_lxx_light</item>
++        <item name="iconEmojiNormalKey">@drawable/paper_ic_smiley</item>
+     </style>
+ </resources>
+diff --git a/java/res/values/themes-lxx-light.xml b/java/res/values/themes-lxx-light.xml
+index eecd191..f472fb1 100644
+--- a/java/res/values/themes-lxx-light.xml
++++ b/java/res/values/themes-lxx-light.xml
+@@ -42,10 +42,10 @@
+         name="KeyboardView.LXX_Light"
+         parent="KeyboardView.LXX"
+     >
+-        <item name="android:background">@drawable/keyboard_background_lxx_light</item>
+-        <item name="keyBackground">@drawable/btn_keyboard_key_lxx_light</item>
+-        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_lxx_light</item>
+-        <item name="spacebarBackground">@drawable/btn_keyboard_spacebar_lxx_light</item>
++        <item name="android:background">@drawable/paper_word_white</item>
++        <item name="keyBackground">@drawable/paper_key</item>
++        <item name="functionalKeyBackground">@drawable/paper_key</item>
++        <item name="spacebarBackground">@drawable/paper_key</item>
+         <item name="keyTextColor">@color/key_text_color_lxx_light</item>
+         <item name="keyTextInactivatedColor">@color/key_text_inactive_color_lxx_light</item>
+         <item name="functionalTextColor">@color/key_functional_text_color_lxx_light</item>
+@@ -115,8 +115,8 @@
+         name="MoreKeysKeyboardView.LXX_Light"
+         parent="KeyboardView.LXX_Light"
+     >
+-        <item name="android:background">@drawable/keyboard_popup_panel_background_lxx_light</item>
+-        <item name="keyBackground">@drawable/btn_keyboard_key_popup_lxx_light</item>
++        <item name="android:background">@drawable/paper_popup</item>
++        <item name="keyBackground">@drawable/paper_key_popup</item>
+         <item name="divider">@drawable/more_keys_divider</item>
+         <item name="keyTypeface">normal</item>
+         <item name="verticalCorrection">@dimen/config_more_keys_keyboard_vertical_correction_holo</item>
+@@ -126,9 +126,8 @@
+         parent="MoreKeysKeyboardView.LXX_Light"
+     >
+         <item name="android:background">@android:color/transparent</item>
+-        <item name="keyBackground">@drawable/btn_keyboard_key_popup_action_lxx_light</item>
++        <item name="keyBackground">@drawable/paper_key_popup_action</item>
+         <item name="divider">@null</item>
+-        <item name="keyLabelFlags">keepBackgroundAspectRatio</item>
+     </style>
+     <style
+         name="SuggestionStripView.LXX_Light"
+@@ -138,8 +137,8 @@
+         <item name="centerSuggestionPercentile">@fraction/config_center_suggestion_percentile</item>
+         <item name="maxMoreSuggestionsRow">@integer/config_max_more_suggestions_row</item>
+         <item name="minMoreSuggestionsWidth">@fraction/config_min_more_suggestions_width</item>
+-        <item name="android:background">@drawable/keyboard_suggest_strip_lxx_light</item>
+-        <item name="android:src">@drawable/suggestions_strip_divider_lxx_light</item>
++        <item name="android:background">@drawable/paper_strip</item>
++        <item name="android:src">@drawable/paper_divider</item>
+         <item name="suggestionStripOptions">autoCorrectBold|validTypedWordBold</item>
+         <item name="colorValidTypedWord">@color/typed_word_color_lxx_light</item>
+         <item name="colorTypedWord">@color/typed_word_color_lxx_light</item>
+@@ -151,7 +150,7 @@
+         name="SuggestionWord.LXX_Light"
+         parent="SuggestionWord"
+     >
+-        <item name="android:background">@drawable/btn_suggestion_lxx_light</item>
++        <item name="android:background">@drawable/paper_word</item>
+         <item name="android:textColor">@color/highlight_color_lxx_light</item>
+     </style>
+ </resources>
+diff --git a/java/res/xml-sw600dp/key_styles_enter.xml b/java/res/xml-sw600dp/key_styles_enter.xml
+index 63ef2f8..eac4d30 100644
+--- a/java/res/xml-sw600dp/key_styles_enter.xml
++++ b/java/res/xml-sw600dp/key_styles_enter.xml
+@@ -95,7 +95,7 @@
+             <key-style
+                 latin:styleName="defaultEnterKeyStyle"
+                 latin:keySpec="!icon/enter_key|!code/key_enter"
+-                latin:keyLabelFlags="preserveCase|autoXScale|followKeyLabelRatio|followFunctionalTextColor|keepBackgroundAspectRatio"
++                latin:keyLabelFlags="preserveCase|autoXScale|followKeyLabelRatio|followFunctionalTextColor"
+                 latin:keyActionFlags="noKeyPreview"
+                 latin:backgroundType="action"
+                 latin:parentStyle="navigateMoreKeysStyle" />
+diff --git a/java/res/xml/key_styles_common.xml b/java/res/xml/key_styles_common.xml
+index fbc44da..7e1544b 100644
+--- a/java/res/xml/key_styles_common.xml
++++ b/java/res/xml/key_styles_common.xml
+@@ -90,7 +90,6 @@
+             <key-style
+                 latin:styleName="emojiKeyStyle"
+                 latin:keySpec="!icon/emoji_action_key|!code/key_emoji"
+-                latin:keyLabelFlags="keepBackgroundAspectRatio"
+                 latin:keyActionFlags="noKeyPreview"
+                 latin:backgroundType="action" />
+         </default>
+diff --git a/java/res/xml/key_styles_enter.xml b/java/res/xml/key_styles_enter.xml
+index 564f465..716cc03 100644
+--- a/java/res/xml/key_styles_enter.xml
++++ b/java/res/xml/key_styles_enter.xml
+@@ -227,7 +227,7 @@
+             <key-style
+                 latin:styleName="defaultEnterKeyStyle"
+                 latin:keySpec="!icon/enter_key|!code/key_enter"
+-                latin:keyLabelFlags="preserveCase|autoXScale|followKeyLabelRatio|followFunctionalTextColor|keepBackgroundAspectRatio"
++                latin:keyLabelFlags="preserveCase|autoXScale|followKeyLabelRatio|followFunctionalTextColor"
+                 latin:keyActionFlags="noKeyPreview"
+                 latin:backgroundType="action"
+                 latin:parentStyle="navigateMoreKeysStyle" />
+diff --git a/java/src/com/android/inputmethod/keyboard/KeyboardSwitcher.java b/java/src/com/android/inputmethod/keyboard/KeyboardSwitcher.java
+index d398ab8..81c871f 100644
+--- a/java/src/com/android/inputmethod/keyboard/KeyboardSwitcher.java
++++ b/java/src/com/android/inputmethod/keyboard/KeyboardSwitcher.java
+@@ -478,6 +478,8 @@ public final class KeyboardSwitcher implements KeyboardState.SwitchActions {
+         mEmojiPalettesView.setHardwareAcceleratedDrawingEnabled(
+                 isHardwareAcceleratedDrawingEnabled);
+         mEmojiPalettesView.setKeyboardActionListener(mLatinIME);
++        // Shown only on request: a view without keys yet must not look like the emoji page
++        mEmojiPalettesView.setVisibility(View.GONE);
+         return mCurrentInputView;
+     }
+ 
+diff --git a/java/src/com/android/inputmethod/keyboard/KeyboardView.java b/java/src/com/android/inputmethod/keyboard/KeyboardView.java
+index a421084..ecb96de 100644
+--- a/java/src/com/android/inputmethod/keyboard/KeyboardView.java
++++ b/java/src/com/android/inputmethod/keyboard/KeyboardView.java
+@@ -449,7 +449,7 @@ public class KeyboardView extends View {
+             paint.setTextSize(key.selectHintTextSize(params));
+             paint.setColor(key.selectHintTextColor(params));
+             // TODO: Should add a way to specify type face for hint letters
+-            paint.setTypeface(Typeface.DEFAULT_BOLD);
++            paint.setTypeface(params.mTypeface);
+             blendAlpha(paint, params.mAnimAlpha);
+             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
+             final float labelCharWidth = TypefaceUtils.getReferenceCharWidth(paint);
+@@ -476,7 +476,7 @@ public class KeyboardView extends View {
+                 final float hintLabelWidth = TypefaceUtils.getStringWidth(hintLabel, paint);
+                 hintX = keyWidth - mKeyHintLetterPadding
+                         - Math.max(hintDigitWidth, hintLabelWidth) / 2.0f;
+-                hintBaseline = -paint.ascent();
++                hintBaseline = -paint.ascent() + mKeyHintLetterPadding * 0.4f; // inside the line of the key
+                 paint.setTextAlign(Align.CENTER);
+             }
+             final float adjustmentY = params.mHintLabelVerticalAdjustment * labelCharHeight;
+diff --git a/java/src/com/android/inputmethod/keyboard/MainKeyboardView.java b/java/src/com/android/inputmethod/keyboard/MainKeyboardView.java
+index fc8744e..83fbd60 100644
+--- a/java/src/com/android/inputmethod/keyboard/MainKeyboardView.java
++++ b/java/src/com/android/inputmethod/keyboard/MainKeyboardView.java
+@@ -867,7 +867,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
+         final int width = key.getWidth();
+         final int height = key.getHeight();
+         paint.setTextAlign(Align.CENTER);
+-        paint.setTypeface(Typeface.DEFAULT);
++        paint.setTypeface(getResources().getFont(R.font.sofia));
+         paint.setTextSize(mLanguageOnSpacebarTextSize);
+         final String language = layoutLanguageOnSpacebar(paint, keyboard.mId.mSubtype, width);
+         // Draw language text with shadow
+diff --git a/java/src/com/android/inputmethod/keyboard/internal/KeyVisualAttributes.java b/java/src/com/android/inputmethod/keyboard/internal/KeyVisualAttributes.java
+index 6f000d2..20b8c28 100644
+--- a/java/src/com/android/inputmethod/keyboard/internal/KeyVisualAttributes.java
++++ b/java/src/com/android/inputmethod/keyboard/internal/KeyVisualAttributes.java
+@@ -100,8 +100,7 @@ public final class KeyVisualAttributes {
+ 
+     private KeyVisualAttributes(@Nonnull final TypedArray keyAttr) {
+         if (keyAttr.hasValue(R.styleable.Keyboard_Key_keyTypeface)) {
+-            mTypeface = Typeface.defaultFromStyle(
+-                    keyAttr.getInt(R.styleable.Keyboard_Key_keyTypeface, Typeface.NORMAL));
++            mTypeface = keyAttr.getResources().getFont(R.font.sofia);
+         } else {
+             mTypeface = null;
+         }
+diff --git a/java/src/com/android/inputmethod/keyboard/internal/KeyboardTextsTable.java b/java/src/com/android/inputmethod/keyboard/internal/KeyboardTextsTable.java
+index 7dfb532..3d46d63 100644
+--- a/java/src/com/android/inputmethod/keyboard/internal/KeyboardTextsTable.java
++++ b/java/src/com/android/inputmethod/keyboard/internal/KeyboardTextsTable.java
+@@ -2185,7 +2185,7 @@ public final class KeyboardTextsTable {
+         // U+00F8: "ø" LATIN SMALL LETTER O WITH STROKE
+         // U+014D: "ō" LATIN SMALL LETTER O WITH MACRON
+         // U+00BA: "º" MASCULINE ORDINAL INDICATOR
+-        /* morekeys_o */ "\u00F2,\u00F3,\u00F4,\u00F6,\u00F5,\u0153,\u00F8,\u014D,\u00BA",
++        /* morekeys_o */ "\u00F2,%,\u00F3,\u00F4,\u00F6,\u00F5,\u0153,\u00F8,\u014D,\u00BA",
+         // U+00E8: "è" LATIN SMALL LETTER E WITH GRAVE
+         // U+00E9: "é" LATIN SMALL LETTER E WITH ACUTE
+         // U+00EA: "ê" LATIN SMALL LETTER E WITH CIRCUMFLEX
+@@ -2193,13 +2193,13 @@ public final class KeyboardTextsTable {
+         // U+0119: "ę" LATIN SMALL LETTER E WITH OGONEK
+         // U+0117: "ė" LATIN SMALL LETTER E WITH DOT ABOVE
+         // U+0113: "ē" LATIN SMALL LETTER E WITH MACRON
+-        /* morekeys_e */ "\u00E8,\u00E9,\u00EA,\u00EB,\u0119,\u0117,\u0113",
++        /* morekeys_e */ "\u00E8,%,\u00E9,\u00EA,\u00EB,\u0119,\u0117,\u0113",
+         // U+00F9: "ù" LATIN SMALL LETTER U WITH GRAVE
+         // U+00FA: "ú" LATIN SMALL LETTER U WITH ACUTE
+         // U+00FB: "û" LATIN SMALL LETTER U WITH CIRCUMFLEX
+         // U+00FC: "ü" LATIN SMALL LETTER U WITH DIAERESIS
+         // U+016B: "ū" LATIN SMALL LETTER U WITH MACRON
+-        /* morekeys_u */ "\u00F9,\u00FA,\u00FB,\u00FC,\u016B",
++        /* morekeys_u */ "\u00F9,%,\u00FA,\u00FB,\u00FC,\u016B",
+         /* keylabel_to_alpha */ null,
+         // U+00EC: "ì" LATIN SMALL LETTER I WITH GRAVE
+         // U+00ED: "í" LATIN SMALL LETTER I WITH ACUTE
+@@ -2207,7 +2207,7 @@ public final class KeyboardTextsTable {
+         // U+00EF: "ï" LATIN SMALL LETTER I WITH DIAERESIS
+         // U+012F: "į" LATIN SMALL LETTER I WITH OGONEK
+         // U+012B: "ī" LATIN SMALL LETTER I WITH MACRON
+-        /* morekeys_i */ "\u00EC,\u00ED,\u00EE,\u00EF,\u012F,\u012B",
++        /* morekeys_i */ "\u00EC,%,\u00ED,\u00EE,\u00EF,\u012F,\u012B",
+         /* morekeys_n ~ */
+         null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+         null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+diff --git a/java/src/com/android/inputmethod/latin/LatinIME.java b/java/src/com/android/inputmethod/latin/LatinIME.java
+index e68b43b..29f81a0 100644
+--- a/java/src/com/android/inputmethod/latin/LatinIME.java
++++ b/java/src/com/android/inputmethod/latin/LatinIME.java
+@@ -985,7 +985,10 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+         }
+ 
+         final boolean inputTypeChanged = !currentSettingsValues.isSameInputType(editorInfo);
+-        final boolean isDifferentTextField = !restarting || inputTypeChanged;
++        // The input view can be created again between two starts of the same text field (the
++        // resources of the display context changed): the new view has no keys until they are loaded.
++        final boolean isDifferentTextField = !restarting || inputTypeChanged
++                || switcher.getKeyboard() == null;
+ 
+         StatsUtils.onStartInputView(editorInfo.inputType,
+                 Settings.getInstance().getCurrent().mDisplayOrientation,
+@@ -2026,8 +2029,11 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+         if (BuildCompatUtils.EFFECTIVE_SDK_INT > Build.VERSION_CODES.M) {
+             // For N and later, IMEs can specify Color.TRANSPARENT to make the navigation bar
+             // transparent.  For other colors the system uses the default color.
+-            getWindow().getWindow().setNavigationBarColor(
+-                    visible ? Color.BLACK : Color.TRANSPARENT);
++            final android.view.Window window = getWindow().getWindow();
++            window.setNavigationBarColor(visible ? Color.WHITE : Color.TRANSPARENT);
++            final View decor = window.getDecorView();
++            decor.setSystemUiVisibility(decor.getSystemUiVisibility()
++                    | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+         }
+     }
+ }
+diff --git a/java/src/com/android/inputmethod/latin/suggestions/SuggestionStripView.java b/java/src/com/android/inputmethod/latin/suggestions/SuggestionStripView.java
+index 5dba492..6a7a5ef 100644
+--- a/java/src/com/android/inputmethod/latin/suggestions/SuggestionStripView.java
++++ b/java/src/com/android/inputmethod/latin/suggestions/SuggestionStripView.java
+@@ -147,6 +147,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
+         for (int pos = 0; pos < SuggestedWords.MAX_SUGGESTIONS; pos++) {
+             final TextView word = new TextView(context, null, R.attr.suggestionWordStyle);
+             word.setContentDescription(getResources().getString(R.string.spoken_empty_suggestion));
++            word.setTypeface(getResources().getFont(R.font.sofia));
+             word.setOnClickListener(this);
+             word.setOnLongClickListener(this);
+             mWordViews.add(word);
+@@ -192,8 +193,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
+     public void updateVisibility(final boolean shouldBeVisible, final boolean isFullscreenMode) {
+         final int visibility = shouldBeVisible ? VISIBLE : (isFullscreenMode ? GONE : INVISIBLE);
+         setVisibility(visibility);
+-        final SettingsValues currentSettingsValues = Settings.getInstance().getCurrent();
+-        mVoiceKey.setVisibility(currentSettingsValues.mShowsVoiceInputKey ? VISIBLE : INVISIBLE);
++        mVoiceKey.setVisibility(INVISIBLE); // there is no voice typing to call
+     }
+ 
+     public void setSuggestions(final SuggestedWords suggestedWords, final boolean isRtlLanguage) {
+diff --git a/java/src/com/android/inputmethod/latin/utils/ImportantNoticeUtils.java b/java/src/com/android/inputmethod/latin/utils/ImportantNoticeUtils.java
+index cea263b..791c16c 100644
+--- a/java/src/com/android/inputmethod/latin/utils/ImportantNoticeUtils.java
++++ b/java/src/com/android/inputmethod/latin/utils/ImportantNoticeUtils.java
+@@ -82,6 +82,7 @@ public final class ImportantNoticeUtils {
+ 
+     public static boolean shouldShowImportantNotice(final Context context,
+             final SettingsValues settingsValues) {
++        if (!context.getResources().getBoolean(R.bool.config_suggest_contacts_notice)) return false;
+         // Check to see whether "Use Contacts" is enabled by the user.
+         if (!settingsValues.mUseContactsDict) {
+             return false;
+diff --git a/tools/make-keyboard-text/res/values-it/donottranslate-more-keys.xml b/tools/make-keyboard-text/res/values-it/donottranslate-more-keys.xml
+index e809f48..0f5245b 100644
+--- a/tools/make-keyboard-text/res/values-it/donottranslate-more-keys.xml
++++ b/tools/make-keyboard-text/res/values-it/donottranslate-more-keys.xml
+@@ -35,14 +35,14 @@
+          U+0119: "ę" LATIN SMALL LETTER E WITH OGONEK
+          U+0117: "ė" LATIN SMALL LETTER E WITH DOT ABOVE
+          U+0113: "ē" LATIN SMALL LETTER E WITH MACRON -->
+-    <string name="morekeys_e">&#x00E8;,&#x00E9;,&#x00EA;,&#x00EB;,&#x0119;,&#x0117;,&#x0113;</string>
++    <string name="morekeys_e">&#x00E8;,%,&#x00E9;,&#x00EA;,&#x00EB;,&#x0119;,&#x0117;,&#x0113;</string>
+     <!-- U+00EC: "ì" LATIN SMALL LETTER I WITH GRAVE
+          U+00ED: "í" LATIN SMALL LETTER I WITH ACUTE
+          U+00EE: "î" LATIN SMALL LETTER I WITH CIRCUMFLEX
+          U+00EF: "ï" LATIN SMALL LETTER I WITH DIAERESIS
+          U+012F: "į" LATIN SMALL LETTER I WITH OGONEK
+          U+012B: "ī" LATIN SMALL LETTER I WITH MACRON -->
+-    <string name="morekeys_i">&#x00EC;,&#x00ED;,&#x00EE;,&#x00EF;,&#x012F;,&#x012B;</string>
++    <string name="morekeys_i">&#x00EC;,%,&#x00ED;,&#x00EE;,&#x00EF;,&#x012F;,&#x012B;</string>
+     <!-- U+00F2: "ò" LATIN SMALL LETTER O WITH GRAVE
+          U+00F3: "ó" LATIN SMALL LETTER O WITH ACUTE
+          U+00F4: "ô" LATIN SMALL LETTER O WITH CIRCUMFLEX
+@@ -52,13 +52,13 @@
+          U+00F8: "ø" LATIN SMALL LETTER O WITH STROKE
+          U+014D: "ō" LATIN SMALL LETTER O WITH MACRON
+          U+00BA: "º" MASCULINE ORDINAL INDICATOR -->
+-    <string name="morekeys_o">&#x00F2;,&#x00F3;,&#x00F4;,&#x00F6;,&#x00F5;,&#x0153;,&#x00F8;,&#x014D;,&#x00BA;</string>
++    <string name="morekeys_o">&#x00F2;,%,&#x00F3;,&#x00F4;,&#x00F6;,&#x00F5;,&#x0153;,&#x00F8;,&#x014D;,&#x00BA;</string>
+     <!-- U+00F9: "ù" LATIN SMALL LETTER U WITH GRAVE
+          U+00FA: "ú" LATIN SMALL LETTER U WITH ACUTE
+          U+00FB: "û" LATIN SMALL LETTER U WITH CIRCUMFLEX
+          U+00FC: "ü" LATIN SMALL LETTER U WITH DIAERESIS
+          U+016B: "ū" LATIN SMALL LETTER U WITH MACRON -->
+-    <string name="morekeys_u">&#x00F9;,&#x00FA;,&#x00FB;,&#x00FC;,&#x016B;</string>
++    <string name="morekeys_u">&#x00F9;,%,&#x00FA;,&#x00FB;,&#x00FC;,&#x016B;</string>
+     <!-- U+00FC: "ü" LATIN SMALL LETTER U WITH DIAERESIS -->
+     <string name="keyspec_swiss_row1_11">&#x00FC;</string>
+     <!-- U+00E8: "è" LATIN SMALL LETTER E WITH GRAVE -->

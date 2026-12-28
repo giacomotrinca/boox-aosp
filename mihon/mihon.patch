@@ -4341,6 +4341,62 @@ index 8232cbd..ad07402 100644
          )
      }
  
+diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt
+index c896926..63d8511 100644
+--- a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt
++++ b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt
+@@ -78,6 +78,7 @@ import kotlinx.coroutines.sync.withLock
+ import kotlinx.coroutines.withContext
+ import logcat.LogPriority
+ import mihon.core.metro.AppCoroutineScope
++import org.json.JSONObject
+ import tachiyomi.core.common.preference.toggle
+ import tachiyomi.core.common.util.system.logcat
+ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+@@ -95,6 +96,8 @@ import tachiyomi.domain.manga.model.Manga
+ import tachiyomi.domain.source.service.SourceManager
+ import tachiyomi.source.local.image.LocalCoverManager
+ import tachiyomi.source.local.isLocal
++import java.io.File
++import java.io.IOException
+ import kotlin.time.Clock
+ import kotlin.time.Duration.Companion.seconds
+ import kotlin.time.Instant
+@@ -755,6 +758,34 @@ class ReaderViewModel(
+             chapterReadStartTime = null
+ 
+             upsertHistory.await(HistoryUpdate(chapterId, endTime, sessionReadDuration))
++            withContext(Dispatchers.IO) { writeLastRead(readerChapter) }
++        }
++    }
++
++    /**
++     * Leaves what is being read where the home screen of the tablet can see it, to go on from there.
++     */
++    private fun writeLastRead(readerChapter: ReaderChapter) {
++        val manga = manga ?: return
++        val dir = context.getExternalFilesDir(null) ?: return
++        val chapter = readerChapter.chapter
++        val cover = coverCache.getCustomCoverFile(manga.id).takeIf { it.exists() }
++            ?: coverCache.getCoverFile(manga.thumbnailUrl)?.takeIf { it.exists() }
++        try {
++            val picture = File(dir, "last.cover")
++            if (cover != null) cover.copyTo(picture, overwrite = true) else picture.delete()
++            val next = File(dir, "last.json.new")
++            next.writeText(
++                JSONObject()
++                    .put("manga", manga.id)
++                    .put("id", chapter.id)
++                    .put("title", manga.title)
++                    .put("chapter", chapter.name)
++                    .toString(),
++            )
++            next.renameTo(File(dir, "last.json"))
++        } catch (e: IOException) {
++            logcat(LogPriority.WARN, e) { "Last read manga not written" }
+         }
+     }
+ 
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/setting/ReaderPreferences.kt b/app/src/main/java/eu/kanade/tachiyomi/ui/reader/setting/ReaderPreferences.kt
 index 6270c96..90da904 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/ui/reader/setting/ReaderPreferences.kt

@@ -1,0 +1,1 @@
+genfscon sysfs /devices/platform/soc/soc:onyx_bl  u:object_r:sysfs_onyx_light:s0

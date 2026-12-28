@@ -133,6 +133,8 @@ If you have another Boox, notes on how its panel differs are welcome in the issu
 
 ## License
 
-[Apache 2.0](LICENSE), like the Android sources it patches. The [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) fonts are under the [SIL Open Font License](packages/apps/BooxUi/OFL.txt).
+[Apache 2.0](LICENSE), like the Android sources it patches. The [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) fonts are under the [SIL Open Font License](packages/apps/BooxUi/OFL.txt). So is [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex), used by the Android 17 build ([license](android17/device/onyx/maxlumi2/fonts/OFL.txt)).
+
+The Android 17 build takes the "keep awake" tile, the quieter screenshots and a few small fixes from [Paranoid Android](https://github.com/AOSPA) (Apache 2.0; the tile comes from CyanogenMod and LineageOS before that).
 
 This is an independent project, not affiliated with Onyx International or Google. Boox and Android are trademarks of their owners.

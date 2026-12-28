@@ -4,8 +4,6 @@
     <string name="write">Notes</string>
     <string name="read">Books</string>
     <string name="manga">Manga</string>
-    <string name="news">News</string>
-    <string name="web">Web</string>
     <string name="all_apps">All apps</string>
     <string name="rotate">Rotate</string>
     <string name="wifi">Wi‑Fi</string>
@@ -20,8 +18,6 @@
     <string name="cannot_share">Cannot share it</string>
     <string name="app_info">App info</string>
     <string name="uninstall">Uninstall</string>
-    <string name="restore">Restore: %1$s</string>
-    <string name="choose_app">App for this entry</string>
     <string name="charging">%1$s charging</string>
     <string name="not_installed">App not installed</string>
     <string name="cannot_open">Cannot open it</string>
@@ -53,4 +49,5 @@
     <string name="shot">Screenshot</string>
     <string name="telegram" translatable="false">Telegram</string>
     <string name="cannot_open_file">I cannot open it</string>
+    <string name="last_note">Last note</string>
 </resources>

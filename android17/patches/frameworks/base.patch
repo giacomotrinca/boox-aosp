@@ -1,0 +1,2920 @@
+diff --git a/api/Android.bp b/api/Android.bp
+index 30bed4326..4cfd43e43 100644
+--- a/api/Android.bp
++++ b/api/Android.bp
+@@ -329,8 +329,6 @@ java_genrule {
+         "//frameworks/base/boot",
+     ],
+     srcs: [
+-        ":android.car-stubs-docs{.removed-api.txt}",
+-        ":android.car-system-stubs-docs{.removed-api.txt}",
+         ":frameworks-base-api-removed.txt",
+         ":frameworks-base-api-system-removed.txt",
+     ],
+diff --git a/boot/hiddenapi/hiddenapi-unsupported-packages.txt b/boot/hiddenapi/hiddenapi-unsupported-packages.txt
+index 145f0c221..bbd63514a 100644
+--- a/boot/hiddenapi/hiddenapi-unsupported-packages.txt
++++ b/boot/hiddenapi/hiddenapi-unsupported-packages.txt
+@@ -1,3 +1,4 @@
++android.onyx
+ gov.nist.core
+ gov.nist.core.net
+ gov.nist.javax.sip
+diff --git a/cmds/bootanimation/BootAnimation.cpp b/cmds/bootanimation/BootAnimation.cpp
+index 301710f33..9f4388a03 100644
+--- a/cmds/bootanimation/BootAnimation.cpp
++++ b/cmds/bootanimation/BootAnimation.cpp
+@@ -283,23 +283,16 @@ std::shared_ptr<BootAnimation::Animation::DecodedImage>
+ BootAnimation::TextureLoadThread::getDecodedImage(const FileMap* fileMap) {
+     std::unique_lock<std::mutex> lock(mLock);
+     while (true) {
+-        mDecodedCondition.wait(lock, [this, fileMap] {
+-            if (exitPending()) return true;
+-            for (const auto& img : mDecodedQueue) {
+-                if (img->fileMap == fileMap) return true;
+-            }
+-            return false;
+-        });
++        mDecodedCondition.wait(lock, [this] { return exitPending() || !mDecodedQueue.empty(); });
+         if (exitPending()) return nullptr;
+ 
+-        for (auto it = mDecodedQueue.begin(); it != mDecodedQueue.end(); ++it) {
+-            if ((*it)->fileMap == fileMap) {
+-                auto image = *it;
+-                mDecodedQueue.erase(it);
+-                mDecodedCondition.notify_one();
+-                return image;
+-            }
+-        }
++        // Images are decoded in the order they are played. The ones before the wanted one belong
++        // to parts that were skipped because the boot finished: drop them, or the queue stays full,
++        // the wanted image is never decoded and the animation never ends.
++        auto image = mDecodedQueue.front();
++        mDecodedQueue.erase(mDecodedQueue.begin());
++        mDecodedCondition.notify_one();
++        if (image->fileMap == fileMap) return image;
+     }
+     return nullptr;
+ }
+diff --git a/core/java/android/app/Notification.java b/core/java/android/app/Notification.java
+index a1054469f..3753a7f43 100644
+--- a/core/java/android/app/Notification.java
++++ b/core/java/android/app/Notification.java
+@@ -18803,6 +18803,7 @@ public class Notification implements Parcelable
+         /** calculates the contrast color for the non-colorized notifications */
+         private static @ColorInt int calculateContrastColor(Context ctx, @ColorInt int rawColor,
+                 @ColorInt int accentColor, @ColorInt int backgroundColor, boolean nightMode) {
++            if (!nightMode) return Color.BLACK; // e-ink: the color of an app is only a gray
+             int color;
+             if (rawColor == COLOR_DEFAULT) {
+                 color = accentColor;
+diff --git a/core/java/android/onyx/PenInk.java b/core/java/android/onyx/PenInk.java
+new file mode 100644
+index 000000000..b5e5624c1
+--- /dev/null
++++ b/core/java/android/onyx/PenInk.java
+@@ -0,0 +1,555 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.onyx;
++
++import android.annotation.Nullable;
++import android.graphics.Bitmap;
++import android.graphics.BitmapShader;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Matrix;
++import android.graphics.Paint;
++import android.graphics.PixelFormat;
++import android.graphics.Point;
++import android.graphics.PorterDuff;
++import android.graphics.Rect;
++import android.graphics.RectF;
++import android.graphics.Shader;
++import android.os.Process;
++import android.os.SystemClock;
++import android.system.ErrnoException;
++import android.system.Os;
++import android.system.OsConstants;
++import android.system.StructPollfd;
++import android.util.Log;
++import android.view.Surface;
++import android.view.SurfaceControl;
++import android.view.View;
++import android.view.ViewRootImpl;
++
++import java.io.FileDescriptor;
++import java.io.InterruptedIOException;
++import java.lang.ref.WeakReference;
++import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
++import java.util.Arrays;
++
++/**
++ * Ink drawn while the pen is still moving, for applications written with the Onyx SDK: they only
++ * collect the points of a stroke and draw it once the pen is lifted, leaving to the system what is
++ * seen in the meantime.
++ *
++ * It lives in transparent layers above the window of the application ("BooxInk", the name tells
++ * SurfaceFlinger to use the fast waveform and to hold back everything else in the meantime) and
++ * goes away shortly after the application has drawn its own copy.
++ *
++ * The layers are tiles, created where the pen goes: the CPU caches are cleaned for a whole buffer
++ * several times per frame, and with one as large as the screen that alone takes 35 ms.
++ */
++final class PenInk {
++    private static final String TAG = "PenInk";
++    private static final String LAYER_NAME = "BooxInk"; // also in SurfaceFlinger.cpp
++    private static final String DEVICE = "/dev/input/event3";
++
++    static final int STATE_STOP = 0;
++    static final int STATE_DRAWING = 2;
++
++    private static final int STYLE_FOUNTAIN = 1;
++    private static final int STYLE_MARKER = 2;
++    private static final int STYLE_BRUSH = 3;
++
++    private static final int EV_SYN = 0;
++    private static final int EV_KEY = 1;
++    private static final int EV_ABS = 3;
++    private static final int SYN_REPORT = 0;
++    private static final int ABS_X = 0;
++    private static final int ABS_Y = 1;
++    private static final int ABS_PRESSURE = 24;
++    private static final int BTN_TOOL_RUBBER = 0x141;
++    private static final int BTN_TOUCH = 0x14a;
++    private static final int BTN_STYLUS = 0x14b;
++
++    /** Time left to the application to draw the finished stroke before ours is removed. */
++    private static final long ERASE_DELAY_MS = 400;
++    /** The layer costs memory and composition time: without a pen around it is released. */
++    private static final long RELEASE_DELAY_MS = 30_000;
++    /** Just over a frame of the panel (25 ms): more would only wait in the queue of the layer. */
++    private static final long FRAME_MS = 26;
++    private static final int TILE = 448;
++    private static final int SEGMENT = 5; // x0, y0, x1, y1, width
++
++    private static final PenInk sInstance = new PenInk();
++
++    static PenInk get() {
++        return sInstance;
++    }
++
++    // Written by the application, read by the pen thread.
++    private volatile int mState = STATE_STOP;
++    private volatile WeakReference<View> mView = new WeakReference<>(null);
++    private volatile int[] mLimit = {};
++    private volatile int[] mExclude = {};
++    private volatile float mWidth = 3;
++    private volatile int mColor = Color.BLACK;
++    private volatile int mStyle;
++    private volatile boolean mSideButtonErases;
++    private Thread mThread;
++    private FileDescriptor mWake;
++
++    // Everything below belongs to the pen thread.
++    private final Paint mPaint = new Paint();
++    private Shader mMarkerPattern;
++    private SurfaceControl mParent;
++    private Tile[] mTiles;
++    private int mColumns;
++    private final Point mSize = new Point();
++    private final Point mOffset = new Point(); // from the screen to the window
++    private long mDrawnAt;
++    private float[] mSegments = new float[SEGMENT * 1024];
++    private int mCount;
++    private final Rect mDirty = new Rect();
++    private int mRawX;
++    private int mRawY;
++    private int mPressure;
++    private boolean mTouching;
++    private boolean mRubber;
++    private boolean mSideButton;
++    private boolean mWasTouching;
++    private boolean mInStroke;
++    private float mLastX;
++    private float mLastY;
++    private Matrix mRawToScreen;
++    private final RectF mClip = new RectF();
++    private long mEraseAt;
++    private long mReleaseAt;
++
++    /** A piece of the layer above the application, with its own buffers. */
++    private static final class Tile {
++        final Rect bounds = new Rect(); // on the screen
++        final Rect inked = new Rect();  // on the screen, what its buffers show
++        SurfaceControl layer;
++        Surface surface;
++        boolean shown;
++    }
++
++    private PenInk() {}
++
++    void setView(@Nullable View view) {
++        if (view != null && mView.get() != view) mView = new WeakReference<>(view);
++    }
++
++    void setLimit(@Nullable int[] rects) {
++        mLimit = rects == null ? new int[0] : rects.clone();
++    }
++
++    void setExclude(@Nullable int[] rects) {
++        mExclude = rects == null ? new int[0] : rects.clone();
++    }
++
++    void setWidth(float width) {
++        mWidth = width;
++    }
++
++    void setColor(int color) {
++        mColor = color;
++    }
++
++    void setStyle(int style) {
++        mStyle = style;
++    }
++
++    void setSideButtonErases(boolean erases) {
++        mSideButtonErases = erases;
++    }
++
++    synchronized void setState(int state) {
++        mState = state;
++        if (state == STATE_STOP) {
++            if (mThread != null) {
++                closeQuietly(mWake); // the thread sees the other end hang up and leaves
++                mWake = null;
++                mThread = null;
++            }
++        } else if (state == STATE_DRAWING && mThread == null) {
++            try {
++                final FileDescriptor[] pipe = Os.pipe2(OsConstants.O_CLOEXEC);
++                mWake = pipe[1];
++                final Thread previous = mLastThread;
++                mThread = new Thread(() -> {
++                    try {
++                        if (previous != null) previous.join();
++                        run(pipe[0]);
++                    } catch (InterruptedException | RuntimeException e) {
++                        Log.w(TAG, "Live ink stopped", e);
++                    } finally {
++                        release();
++                        closeQuietly(pipe[0]);
++                    }
++                }, TAG);
++                mLastThread = mThread;
++                mThread.start();
++            } catch (ErrnoException e) {
++                Log.w(TAG, "No live ink", e);
++            }
++        }
++    }
++
++    private Thread mLastThread;
++
++    private void run(FileDescriptor wake) {
++        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
++        FileDescriptor pen = null;
++        try {
++            pen = Os.open(DEVICE, OsConstants.O_RDONLY | OsConstants.O_NONBLOCK
++                    | OsConstants.O_CLOEXEC, 0);
++            final int header = Process.is64Bit() ? 16 : 8; // struct timeval
++            final int eventSize = header + 8;
++            final ByteBuffer buffer =
++                    ByteBuffer.allocateDirect(eventSize * 256).order(ByteOrder.nativeOrder());
++            final StructPollfd[] fds = {new StructPollfd(), new StructPollfd()};
++            fds[0].fd = pen;
++            fds[0].events = (short) OsConstants.POLLIN;
++            fds[1].fd = wake;
++            mTouching = mWasTouching = mInStroke = false;
++            mEraseAt = mReleaseAt = 0;
++            while (true) {
++                Os.poll(fds, timeout());
++                if (fds[1].revents != 0) return;
++                if ((fds[0].revents & OsConstants.POLLIN) != 0) {
++                    // Take all that has arrived in the meantime, then draw it at once.
++                    while (true) {
++                        buffer.clear();
++                        int read;
++                        try {
++                            read = Os.read(pen, buffer);
++                        } catch (ErrnoException e) {
++                            if (e.errno == OsConstants.EAGAIN) break;
++                            throw e;
++                        }
++                        if (read <= 0) break;
++                        for (int at = 0; at + eventSize <= read; at += eventSize) {
++                            onEvent(buffer.getShort(at + header), buffer.getShort(at + header + 2),
++                                    buffer.getInt(at + header + 4));
++                        }
++                    }
++                    prepareTiles();
++                } else if (fds[0].revents != 0) {
++                    return; // device gone
++                }
++                final long now = SystemClock.uptimeMillis();
++                if (mEraseAt != 0 && now >= mEraseAt) {
++                    mEraseAt = 0;
++                    mCount = 0;
++                    mDirty.setEmpty();
++                    hideTiles();
++                }
++                if (!mDirty.isEmpty() && now >= mDrawnAt + FRAME_MS) {
++                    mDrawnAt = now;
++                    draw();
++                }
++                if (mReleaseAt != 0 && now >= mReleaseAt) {
++                    mReleaseAt = 0;
++                    release();
++                }
++            }
++        } catch (ErrnoException | InterruptedIOException e) {
++            Log.w(TAG, "Live ink stopped", e);
++        } finally {
++            if (pen != null) closeQuietly(pen);
++        }
++    }
++
++    private int timeout() {
++        long next = mEraseAt != 0 ? mEraseAt : mReleaseAt;
++        if (!mDirty.isEmpty()) {
++            next = next == 0 ? mDrawnAt + FRAME_MS : Math.min(next, mDrawnAt + FRAME_MS);
++        }
++        return next == 0 ? -1 : (int) Math.max(0, next - SystemClock.uptimeMillis());
++    }
++
++    private void onEvent(int type, int code, int value) {
++        code &= 0xffff;
++        if (type == EV_ABS) {
++            if (code == ABS_X) mRawX = value;
++            else if (code == ABS_Y) mRawY = value;
++            else if (code == ABS_PRESSURE) mPressure = value;
++        } else if (type == EV_KEY) {
++            if (code == BTN_TOUCH) mTouching = value != 0;
++            else if (code == BTN_TOOL_RUBBER) mRubber = value != 0;
++            else if (code == BTN_STYLUS) mSideButton = value != 0;
++        } else if (type == EV_SYN && code == SYN_REPORT) {
++            onReport();
++        }
++    }
++
++    private void onReport() {
++        if (!mTouching) {
++            if (mInStroke) mEraseAt = SystemClock.uptimeMillis() + ERASE_DELAY_MS;
++            mInStroke = mWasTouching = false;
++            return;
++        }
++        final boolean down = !mWasTouching;
++        mWasTouching = true;
++        if (down) {
++            mRawToScreen = ViewUpdateHelper.rawToScreen();
++        } else if (!mInStroke) {
++            return;
++        }
++        final float[] point = {mRawX, mRawY};
++        mRawToScreen.mapPoints(point);
++        if (down) {
++            if (!startsStroke(point[0], point[1])) return;
++            mInStroke = true;
++            mEraseAt = 0; // the previous strokes stay until the pen rests
++            mLastX = point[0];
++            mLastY = point[1];
++        } else if (mState != STATE_DRAWING) {
++            mInStroke = false;
++            mEraseAt = SystemClock.uptimeMillis() + ERASE_DELAY_MS;
++            return;
++        }
++        addSegment(mLastX, mLastY, point[0], point[1], width());
++        mLastX = point[0];
++        mLastY = point[1];
++    }
++
++    private float width() {
++        final float pressure = mPressure / ViewUpdateHelper.getMaxTouchPressure();
++        switch (mStyle) {
++            case STYLE_FOUNTAIN:
++                return Math.max(1.5f, mWidth * (0.5f + 0.7f * pressure));
++            case STYLE_BRUSH:
++                return Math.max(1.5f, mWidth * (0.2f + 1.2f * pressure));
++            default:
++                return Math.max(1.5f, mWidth);
++        }
++    }
++
++    /** Whether a stroke beginning here is ink: not on the toolbars, not under a dialog. */
++    private boolean startsStroke(float x, float y) {
++        final View view = mView.get();
++        if (mState != STATE_DRAWING || mRubber || (mSideButton && mSideButtonErases)
++                || view == null || !view.isAttachedToWindow() || !view.hasWindowFocus()) {
++            return false;
++        }
++        final int[] at = view.getLocationOnScreen();
++        final int[] limit = mLimit;
++        mClip.set(at[0], at[1], at[0] + view.getWidth(), at[1] + view.getHeight());
++        if (limit.length >= 4) {
++            int found = -1;
++            for (int i = 0; i + 4 <= limit.length && found < 0; i += 4) {
++                if (contains(limit, i, x - at[0], y - at[1])) found = i;
++            }
++            if (found < 0) return false;
++            if (!mClip.intersect(limit[found] + at[0], limit[found + 1] + at[1],
++                    limit[found + 2] + at[0], limit[found + 3] + at[1])) {
++                return false;
++            }
++        }
++        final int[] exclude = mExclude;
++        for (int i = 0; i + 4 <= exclude.length; i += 4) {
++            if (contains(exclude, i, x - at[0], y - at[1])) return false;
++        }
++        return mClip.contains(x, y);
++    }
++
++    private static boolean contains(int[] rects, int i, float x, float y) {
++        return x >= rects[i] && y >= rects[i + 1] && x < rects[i + 2] && y < rects[i + 3];
++    }
++
++    private void addSegment(float x0, float y0, float x1, float y1, float width) {
++        if (!mClip.contains(x1, y1)) return;
++        final int at = mCount * SEGMENT;
++        if (at == mSegments.length) mSegments = Arrays.copyOf(mSegments, at * 2);
++        mSegments[at] = x0;
++        mSegments[at + 1] = y0;
++        mSegments[at + 2] = x1;
++        mSegments[at + 3] = y1;
++        mSegments[at + 4] = width;
++        mCount++;
++        final int margin = (int) Math.ceil(width / 2) + 1;
++        mDirty.union((int) Math.min(x0, x1) - margin, (int) Math.min(y0, y1) - margin,
++                (int) Math.max(x0, x1) + margin + 1, (int) Math.max(y0, y1) + margin + 1);
++    }
++
++    /** Called while the pen is near the screen, normally well before it touches it. */
++    private void prepareTiles() {
++        mReleaseAt = SystemClock.uptimeMillis() + RELEASE_DELAY_MS;
++        final View view = mView.get();
++        final ViewRootImpl root = view == null ? null : view.getViewRootImpl();
++        final SurfaceControl parent = root == null ? null : root.getSurfaceControl();
++        if (mState != STATE_DRAWING || parent == null || !parent.isValid()) return;
++        final Point size = new Point();
++        view.getDisplay().getRealSize(size);
++        if (mTiles != null && mParent == parent && mSize.equals(size)) return;
++
++        release();
++        mParent = parent;
++        mSize.set(size.x, size.y);
++        final int[] onScreen = view.getLocationOnScreen();
++        final int[] inWindow = new int[2];
++        view.getLocationInWindow(inWindow);
++        mOffset.set(inWindow[0] - onScreen[0], inWindow[1] - onScreen[1]);
++        mColumns = (size.x + TILE - 1) / TILE;
++        mTiles = new Tile[mColumns * ((size.y + TILE - 1) / TILE)];
++        for (int i = 0; i < mTiles.length; i++) {
++            final int left = i % mColumns * TILE;
++            final int top = i / mColumns * TILE;
++            mTiles[i] = new Tile();
++            mTiles[i].bounds.set(left, top, Math.min(left + TILE, size.x),
++                    Math.min(top + TILE, size.y));
++        }
++        Log.i(TAG, "Ready, " + size.x + "x" + size.y);
++    }
++
++    private void createLayer(Tile tile) {
++        tile.layer = new SurfaceControl.Builder()
++                .setName(LAYER_NAME)
++                .setParent(mParent)
++                .setBufferSize(tile.bounds.width(), tile.bounds.height())
++                .setFormat(PixelFormat.TRANSLUCENT)
++                .setCallsite("PenInk.createLayer")
++                .setHidden(true)
++                .build();
++        tile.surface = new Surface();
++        tile.surface.copyFrom(tile.layer);
++        try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
++            t.setLayer(tile.layer, Integer.MAX_VALUE)
++                    .setPosition(tile.layer, tile.bounds.left + mOffset.x,
++                            tile.bounds.top + mOffset.y)
++                    .apply();
++        }
++    }
++
++    private void draw() {
++        final Rect dirty = new Rect(mDirty);
++        mDirty.setEmpty();
++        if (mTiles == null) return;
++        SurfaceControl.Transaction show = null;
++        for (Tile tile : mTiles) {
++            if (!Rect.intersects(tile.bounds, dirty)) continue;
++            if (tile.layer == null) createLayer(tile);
++            if (!tile.layer.isValid() || !tile.surface.isValid()) continue;
++            drawTile(tile, dirty);
++            if (!tile.shown) {
++                tile.shown = true;
++                if (show == null) show = new SurfaceControl.Transaction();
++                show.show(tile.layer);
++            }
++        }
++        if (show != null) {
++            show.apply();
++            show.close();
++        }
++    }
++
++    private void drawTile(Tile tile, Rect dirty) {
++        final Rect area = new Rect(dirty);
++        if (!tile.shown) {
++            // Its buffers still hold the strokes it was hidden with.
++            area.union(tile.inked);
++            tile.inked.setEmpty();
++        }
++        if (!area.intersect(tile.bounds)) return;
++        area.offset(-tile.bounds.left, -tile.bounds.top);
++        final Canvas canvas;
++        try {
++            canvas = tile.surface.lockCanvas(area); // may enlarge the area to be drawn
++        } catch (Surface.OutOfResourcesException | IllegalArgumentException e) {
++            Log.w(TAG, "Cannot draw", e);
++            return;
++        }
++        try {
++            canvas.drawColor(0, PorterDuff.Mode.CLEAR);
++            canvas.translate(-tile.bounds.left, -tile.bounds.top);
++            area.offset(tile.bounds.left, tile.bounds.top);
++            mPaint.setAntiAlias(false); // the fast waveform knows only black and white
++            mPaint.setStyle(Paint.Style.STROKE);
++            mPaint.setStrokeCap(Paint.Cap.ROUND);
++            final boolean light = Color.luminance(mColor | 0xff000000) > 0.6f;
++            mPaint.setColor(light ? Color.WHITE : Color.BLACK);
++            mPaint.setShader(mStyle == STYLE_MARKER ? markerPattern() : null);
++            for (int i = 0; i < mCount * SEGMENT; i += SEGMENT) {
++                final float x0 = mSegments[i];
++                final float y0 = mSegments[i + 1];
++                final float x1 = mSegments[i + 2];
++                final float y1 = mSegments[i + 3];
++                final float width = mSegments[i + 4];
++                final float margin = width / 2 + 1;
++                final float left = Math.min(x0, x1) - margin;
++                final float top = Math.min(y0, y1) - margin;
++                final float right = Math.max(x0, x1) + margin;
++                final float bottom = Math.max(y0, y1) + margin;
++                if (right < area.left || left > area.right || bottom < area.top
++                        || top > area.bottom) {
++                    continue;
++                }
++                mPaint.setStrokeWidth(width);
++                if (x0 == x1 && y0 == y1) canvas.drawPoint(x0, y0, mPaint);
++                else canvas.drawLine(x0, y0, x1, y1, mPaint);
++                tile.inked.union((int) left - 1, (int) top - 1, (int) right + 1, (int) bottom + 1);
++            }
++        } finally {
++            tile.surface.unlockCanvasAndPost(canvas);
++        }
++    }
++
++    /** Hidden rather than cleared: SurfaceFlinger then shows the page once, already complete. */
++    private void hideTiles() {
++        if (mTiles == null) return;
++        try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
++            for (Tile tile : mTiles) {
++                if (!tile.shown) continue;
++                tile.shown = false;
++                if (tile.layer.isValid()) t.hide(tile.layer);
++            }
++            t.apply();
++        }
++    }
++
++    private Shader markerPattern() {
++        if (mMarkerPattern == null) {
++            final Bitmap tile = Bitmap.createBitmap(
++                    new int[] {Color.BLACK, 0, 0, 0}, 2, 2, Bitmap.Config.ARGB_8888);
++            mMarkerPattern = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
++        }
++        return mMarkerPattern;
++    }
++
++    private void release() {
++        if (mTiles != null) {
++            try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
++                for (Tile tile : mTiles) {
++                    if (tile.surface != null) tile.surface.release();
++                    if (tile.layer != null && tile.layer.isValid()) t.remove(tile.layer);
++                }
++                t.apply();
++            }
++        }
++        mTiles = null;
++        mParent = null;
++        mCount = 0;
++        mDirty.setEmpty();
++    }
++
++    private static void closeQuietly(FileDescriptor fd) {
++        try {
++            if (fd != null) Os.close(fd);
++        } catch (ErrnoException ignored) {
++        }
++    }
++}
+diff --git a/core/java/android/onyx/ViewUpdateHelper.java b/core/java/android/onyx/ViewUpdateHelper.java
+new file mode 100644
+index 000000000..5ac56fb40
+--- /dev/null
++++ b/core/java/android/onyx/ViewUpdateHelper.java
+@@ -0,0 +1,167 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.onyx;
++
++import android.annotation.Hide;
++import android.graphics.Matrix;
++import android.hardware.display.DisplayManagerGlobal;
++import android.view.Display;
++import android.view.Surface;
++import android.view.View;
++
++/**
++ * Pen coordinates for applications written with the Onyx SDK, which look this class up by name.
++ * They read the digitizer themselves and need to know how it is laid out over the screen.
++ *
++ * "Raw" is the digitizer, "epd" the panel; both are landscape and mounted rotated by 270 degrees
++ * with respect to the natural orientation of the device.
++ */
++@Hide
++public final class ViewUpdateHelper {
++    private static final float EPD_WIDTH = 2200;
++    private static final float EPD_HEIGHT = 1650;
++    private static final float TOUCH_WIDTH = 27060;
++    private static final float TOUCH_HEIGHT = 20295;
++    private static final float MAX_PRESSURE = 4095;
++
++    public static float getEpdWidth() {
++        return EPD_WIDTH;
++    }
++
++    public static float getEpdHeight() {
++        return EPD_HEIGHT;
++    }
++
++    public static float getTouchWidth() {
++        return TOUCH_WIDTH;
++    }
++
++    public static float getTouchHeight() {
++        return TOUCH_HEIGHT;
++    }
++
++    public static float getMaxTouchPressure() {
++        return MAX_PRESSURE;
++    }
++
++    /** Nine values of the epd to screen matrix, then the horizontal and vertical raw to epd scale. */
++    public static float[] getEpdToViewMatrix() {
++        float[] values = new float[11];
++        epdToScreen().getValues(values);
++        values[9] = EPD_WIDTH / TOUCH_WIDTH;
++        values[10] = EPD_HEIGHT / TOUCH_HEIGHT;
++        return values;
++    }
++
++    public static void mapToView(View view, float[] src, float[] dst) {
++        toView(view, epdToScreen(), src, dst);
++    }
++
++    public static void mapToEpd(View view, float[] src, float[] dst) {
++        fromView(view, epdToScreen(), src, dst);
++    }
++
++    public static void mapFromRawTouchPoint(View view, float[] src, float[] dst) {
++        toView(view, rawToScreen(), src, dst);
++    }
++
++    public static void mapToRawTouchPoint(View view, float[] src, float[] dst) {
++        fromView(view, rawToScreen(), src, dst);
++    }
++
++    private static void toView(View view, Matrix toScreen, float[] src, float[] dst) {
++        toScreen.mapPoints(dst, 0, src, 0, 1);
++        if (view != null) {
++            int[] location = view.getLocationOnScreen();
++            dst[0] -= location[0];
++            dst[1] -= location[1];
++        }
++    }
++
++    private static void fromView(View view, Matrix toScreen, float[] src, float[] dst) {
++        float[] point = {src[0], src[1]};
++        if (view != null) {
++            int[] location = view.getLocationOnScreen();
++            point[0] += location[0];
++            point[1] += location[1];
++        }
++        Matrix inverse = new Matrix();
++        toScreen.invert(inverse);
++        inverse.mapPoints(dst, 0, point, 0, 1);
++    }
++
++    static Matrix rawToScreen() {
++        Matrix matrix = new Matrix();
++        matrix.setScale(EPD_WIDTH / TOUCH_WIDTH, EPD_HEIGHT / TOUCH_HEIGHT);
++        matrix.postConcat(epdToScreen());
++        return matrix;
++    }
++
++    private static Matrix epdToScreen() {
++        Display display = DisplayManagerGlobal.getInstance().getRealDisplay(Display.DEFAULT_DISPLAY);
++        Matrix matrix = new Matrix();
++        switch (display == null ? Surface.ROTATION_0 : display.getRotation()) {
++            case Surface.ROTATION_90:
++                break; // the display lies as the panel does
++            case Surface.ROTATION_180:
++                matrix.setValues(new float[] {0, 1, 0, -1, 0, EPD_WIDTH, 0, 0, 1});
++                break;
++            case Surface.ROTATION_270:
++                matrix.setValues(new float[] {-1, 0, EPD_WIDTH, 0, -1, EPD_HEIGHT, 0, 0, 1});
++                break;
++            default:
++                matrix.setValues(new float[] {0, -1, EPD_HEIGHT, 1, 0, 0, 0, 0, 1});
++        }
++        return matrix;
++    }
++
++    // Ink shown while the pen moves, see PenInk.
++
++    /** 0 stopped, 1 started, 2 drawing, 3 paused. */
++    public static void setScreenHandWritingPenState(int state) {
++        PenInk.get().setState(state);
++    }
++
++    /** Areas where one can write, four view coordinates each. */
++    public static void setScreenHandWritingRegionLimit(View view, int[] rects) {
++        PenInk.get().setView(view);
++        PenInk.get().setLimit(rects);
++    }
++
++    public static void setScreenHandWritingRegionExclude(View view, int[] rects) {
++        PenInk.get().setView(view);
++        PenInk.get().setExclude(rects);
++    }
++
++    public static void setStrokeWidth(float width) {
++        PenInk.get().setWidth(width);
++    }
++
++    public static void setStrokeColor(int color) {
++        PenInk.get().setColor(color);
++    }
++
++    public static void setStrokeStyle(int style) {
++        PenInk.get().setStyle(style);
++    }
++
++    public static void setEnablePenSideButton(boolean erases) {
++        PenInk.get().setSideButtonErases(erases);
++    }
++
++    private ViewUpdateHelper() {}
++}
+diff --git a/core/java/android/view/View.java b/core/java/android/view/View.java
+index 4e910b69d..aa9e9cf24 100644
+--- a/core/java/android/view/View.java
++++ b/core/java/android/view/View.java
+@@ -23121,25 +23121,9 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+             boolean invalidate = false;
+ 
+             if (state == ScrollabilityCache.FADING) {
+-                // We're fading -- get our fade interpolation
+-                if (cache.interpolatorValues == null) {
+-                    cache.interpolatorValues = new float[1];
+-                }
+-
+-                float[] values = cache.interpolatorValues;
+-
+-                // Stops the animation if we're done
+-                if (cache.scrollBarInterpolator.timeToValues(values) ==
+-                        Interpolator.Result.FREEZE_END) {
+-                    cache.state = ScrollabilityCache.OFF;
+-                } else {
+-                    cache.scrollBar.mutate().setAlpha(Math.round(values[0]));
+-                }
+-
+-                // This will make the scroll bars inval themselves after
+-                // drawing. We only want this when we're fading so that
+-                // we prevent excessive redraws
+-                invalidate = true;
++                // E-ink: the bar goes away in one step, each frame of a fade redraws the panel.
++                cache.state = ScrollabilityCache.OFF;
++                return;
+             } else {
+                 // We're just on -- but we may have been fading before so
+                 // reset alpha
+diff --git a/core/java/android/view/ViewRootImpl.java b/core/java/android/view/ViewRootImpl.java
+index 2aa66f7ab..5c17e18d9 100644
+--- a/core/java/android/view/ViewRootImpl.java
++++ b/core/java/android/view/ViewRootImpl.java
+@@ -3731,6 +3731,10 @@ public final class ViewRootImpl implements ViewParent,
+         if ((params.flags & FLAG_TRANSLUCENT_NAVIGATION) != 0) {
+             vis |= View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+         }
++        if (params.type <= LAST_APPLICATION_WINDOW && mView instanceof DecorView
++                && ((DecorView) mView).hasPaperStatusBar()) {
++            vis |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
++        }
+         return vis;
+     }
+ 
+diff --git a/core/java/android/webkit/WebViewZygote.java b/core/java/android/webkit/WebViewZygote.java
+index 5b0bd255a..62f299899 100644
+--- a/core/java/android/webkit/WebViewZygote.java
++++ b/core/java/android/webkit/WebViewZygote.java
+@@ -91,7 +91,8 @@ public class WebViewZygote {
+      */
+     @Hide
+     public static boolean isNativeWebViewZygoteEnabledForPackage(PackageInfo pkg) {
+-        if (!Flags.nativeWebviewZygote() || pkg == null) {
++        // The native zygote (zygote_next) dies right after forking on 4.19 kernels: use the ordinary one.
++        if (true || !Flags.nativeWebviewZygote() || pkg == null) {
+             return false;
+         }
+ 
+diff --git a/core/java/com/android/internal/notification/SystemNotificationChannels.java b/core/java/com/android/internal/notification/SystemNotificationChannels.java
+index 517220f9a..10c8f2243 100644
+--- a/core/java/com/android/internal/notification/SystemNotificationChannels.java
++++ b/core/java/com/android/internal/notification/SystemNotificationChannels.java
+@@ -113,7 +113,7 @@ public class SystemNotificationChannels {
+         final NotificationChannel developerImportant = new NotificationChannel(
+                 DEVELOPER_IMPORTANT,
+                 context.getString(R.string.notification_channel_developer_important),
+-                NotificationManager.IMPORTANCE_HIGH);
++                NotificationManager.IMPORTANCE_MIN);
+         developer.setBlockable(true);
+         channelsList.add(developerImportant);
+ 
+@@ -178,6 +178,7 @@ public class SystemNotificationChannels {
+                 USB,
+                 context.getString(R.string.notification_channel_usb),
+                 NotificationManager.IMPORTANCE_MIN);
++        usb.setBlockable(true);
+         channelsList.add(usb);
+ 
+         NotificationChannel foregroundChannel = new NotificationChannel(
+diff --git a/core/java/com/android/internal/policy/DecorView.java b/core/java/com/android/internal/policy/DecorView.java
+index b68ca7cb7..510e47743 100644
+--- a/core/java/com/android/internal/policy/DecorView.java
++++ b/core/java/com/android/internal/policy/DecorView.java
+@@ -1319,6 +1319,18 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+     }
+ 
+     private int calculateStatusBarColor(@Appearance int appearance) {
++        // E-ink: whatever solid color the application asks for, the status bar is white paper.
++        final int color = requestedStatusBarColor(appearance);
++        return Color.alpha(color) == 255 ? Color.WHITE : color;
++    }
++
++    /** Whether the status bar is white, so that its content must be black. @hide */
++    public boolean hasPaperStatusBar() {
++        final int appearance = mWindow.getAttributes().insetsFlags.appearance;
++        return Color.alpha(requestedStatusBarColor(appearance)) == 255;
++    }
++
++    private int requestedStatusBarColor(@Appearance int appearance) {
+         return calculateBarColor(mWindow.getAttributes().flags, FLAG_TRANSLUCENT_STATUS,
+                 mSemiTransparentBarColor, mWindow.mStatusBarColor,
+                 appearance, APPEARANCE_LIGHT_STATUS_BARS,
+diff --git a/packages/SettingsLib/DisplayUtils/src/com/android/settingslib/display/BrightnessUtils.java b/packages/SettingsLib/DisplayUtils/src/com/android/settingslib/display/BrightnessUtils.java
+index 66ed10433..b3fcda4f2 100644
+--- a/packages/SettingsLib/DisplayUtils/src/com/android/settingslib/display/BrightnessUtils.java
++++ b/packages/SettingsLib/DisplayUtils/src/com/android/settingslib/display/BrightnessUtils.java
+@@ -24,119 +24,26 @@ public class BrightnessUtils {
+     public static final int GAMMA_SPACE_MIN = 0;
+     public static final int GAMMA_SPACE_MAX = 65535;
+ 
+-    // Hybrid Log Gamma constant values
+-    private static final float R = 0.5f;
+-    private static final float A = 0.17883277f;
+-    private static final float B = 0.28466892f;
+-    private static final float C = 0.55991073f;
++    // Boox Max Lumi 2: the front light has 32 steps and its driver already spaces them for the eye. Android's curve
++    // for LCDs (Hybrid Log Gamma) would leave four of them in the first three quarters of the slider.
+ 
+-    /**
+-     * A function for converting from the gamma space that the slider works in to the
+-     * linear space that the setting works in.
+-     *
+-     * The gamma space effectively provides us a way to make linear changes to the slider that
+-     * result in linear changes in perception. If we made changes to the slider in the linear space
+-     * then we'd see an approximately logarithmic change in perception (c.f. Fechner's Law).
+-     *
+-     * Internally, this implements the Hybrid Log Gamma electro-optical transfer function, which is
+-     * a slight improvement to the typical gamma transfer function for displays whose max
+-     * brightness exceeds the 120 nit reference point, but doesn't set a specific reference
+-     * brightness like the PQ function does.
+-     *
+-     * Note that this transfer function is only valid if the display's backlight value is a linear
+-     * control. If it's calibrated to be something non-linear, then a different transfer function
+-     * should be used.
+-     *
+-     * @param val The slider value.
+-     * @param min The minimum acceptable value for the setting.
+-     * @param max The maximum acceptable value for the setting.
+-     * @return The corresponding setting value.
+-     */
++    /** From the position of the slider to the value of the setting: a straight line. */
+     public static final int convertGammaToLinear(int val, int min, int max) {
+-        final float normalizedVal = MathUtils.norm(GAMMA_SPACE_MIN, GAMMA_SPACE_MAX, val);
+-        final float ret;
+-        if (normalizedVal <= R) {
+-            ret = MathUtils.sq(normalizedVal / R);
+-        } else {
+-            ret = MathUtils.exp((normalizedVal - C) / A) + B;
+-        }
+-
+-        // HLG is normalized to the range [0, 12], so we need to re-normalize to the range [0, 1]
+-        // in order to derive the correct setting value.
+-        return Math.round(MathUtils.lerp(min, max, ret / 12));
++        return Math.round(convertGammaToLinearFloat(val, min, max));
+     }
+ 
+-    /**
+-     * Version of {@link #convertGammaToLinear} that takes and returns float values.
+-     * TODO(flc): refactor Android Auto to use float version
+-     *
+-     * @param val The slider value.
+-     * @param min The minimum acceptable value for the setting.
+-     * @param max The maximum acceptable value for the setting.
+-     * @return The corresponding setting value.
+-     */
++    /** Version of {@link #convertGammaToLinear} that takes and returns float values. */
+     public static final float convertGammaToLinearFloat(int val, float min, float max) {
+-        final float normalizedVal = MathUtils.norm(GAMMA_SPACE_MIN, GAMMA_SPACE_MAX, val);
+-        final float ret;
+-        if (normalizedVal <= R) {
+-            ret = MathUtils.sq(normalizedVal / R);
+-        } else {
+-            ret = MathUtils.exp((normalizedVal - C) / A) + B;
+-        }
+-
+-        // HLG is normalized to the range [0, 12], ensure that value is within that range,
+-        // it shouldn't be out of bounds.
+-        final float normalizedRet = MathUtils.constrain(ret, 0, 12);
+-
+-        // Re-normalize to the range [0, 1]
+-        // in order to derive the correct setting value.
+-        return MathUtils.lerp(min, max, normalizedRet / 12);
++        return MathUtils.lerp(min, max, MathUtils.norm(GAMMA_SPACE_MIN, GAMMA_SPACE_MAX, val));
+     }
+ 
+-    /**
+-     * A function for converting from the linear space that the setting works in to the
+-     * gamma space that the slider works in.
+-     *
+-     * The gamma space effectively provides us a way to make linear changes to the slider that
+-     * result in linear changes in perception. If we made changes to the slider in the linear space
+-     * then we'd see an approximately logarithmic change in perception (c.f. Fechner's Law).
+-     *
+-     * Internally, this implements the Hybrid Log Gamma opto-electronic transfer function, which is
+-     * a slight improvement to the typical gamma transfer function for displays whose max
+-     * brightness exceeds the 120 nit reference point, but doesn't set a specific reference
+-     * brightness like the PQ function does.
+-     *
+-     * Note that this transfer function is only valid if the display's backlight value is a linear
+-     * control. If it's calibrated to be something non-linear, then a different transfer function
+-     * should be used.
+-     *
+-     * @param val The brightness setting value.
+-     * @param min The minimum acceptable value for the setting.
+-     * @param max The maximum acceptable value for the setting.
+-     * @return The corresponding slider value
+-     */
++    /** From the value of the setting to the position of the slider. */
+     public static final int convertLinearToGamma(int val, int min, int max) {
+         return convertLinearToGammaFloat((float) val, (float) min, (float) max);
+     }
+ 
+-    /**
+-     * Version of {@link #convertLinearToGamma} that takes float values.
+-     * TODO: brightnessfloat merge with above method(?)
+-     * @param val The brightness setting value.
+-     * @param min The minimum acceptable value for the setting.
+-     * @param max The maximum acceptable value for the setting.
+-     * @return The corresponding slider value
+-     */
++    /** Version of {@link #convertLinearToGamma} that takes float values. */
+     public static final int convertLinearToGammaFloat(float val, float min, float max) {
+-        // For some reason, HLG normalizes to the range [0, 12] rather than [0, 1]
+-        final float normalizedVal = MathUtils.norm(min, max, val) * 12;
+-        final float ret;
+-        if (normalizedVal <= 1f) {
+-            ret = MathUtils.sqrt(normalizedVal) * R;
+-        } else {
+-            ret = A * MathUtils.log(normalizedVal - B) + C;
+-        }
+-
+-        return Math.round(MathUtils.lerp(GAMMA_SPACE_MIN, GAMMA_SPACE_MAX, ret));
++        return Math.round(MathUtils.lerp(GAMMA_SPACE_MIN, GAMMA_SPACE_MAX, MathUtils.norm(min, max, val)));
+     }
+ }
+diff --git a/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt b/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt
+index 3445d4837..8a93d9fe4 100644
+--- a/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt
++++ b/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt
+@@ -106,35 +106,35 @@ class AndroidColorScheme(
+                 onTertiaryFixed = color(context, R.color.system_on_tertiary_fixed),
+                 onTertiaryFixedVariant = color(context, R.color.system_on_tertiary_fixed_variant),
+ 
+-                // Custom tokens.
++                // Custom tokens. E-ink: black on white, no translucent grays.
+                 brandA = color(context, R.color.customColorBrandA),
+                 brandB = color(context, R.color.customColorBrandB),
+                 brandC = color(context, R.color.customColorBrandC),
+                 brandD = color(context, R.color.customColorBrandD),
+-                clockHour = color(context, R.color.customColorClockHour),
+-                clockMinute = color(context, R.color.customColorClockMinute),
+-                clockSecond = color(context, R.color.customColorClockSecond),
+-                onShadeActive = color(context, R.color.customColorOnShadeActive),
+-                onShadeActiveVariant = color(context, R.color.customColorOnShadeActiveVariant),
+-                onShadeInactive = color(context, R.color.customColorOnShadeInactive),
+-                onShadeInactiveVariant = color(context, R.color.customColorOnShadeInactiveVariant),
++                clockHour = Color.Black,
++                clockMinute = Color.Black,
++                clockSecond = Color.Black,
++                onShadeActive = Color.White,
++                onShadeActiveVariant = Color.White,
++                onShadeInactive = Color.Black,
++                onShadeInactiveVariant = Color.Black,
+                 onThemeApp = color(context, R.color.customColorOnThemeApp),
+-                overviewBackground = color(context, R.color.customColorOverviewBackground),
+-                shadeActive = color(context, R.color.customColorShadeActive),
+-                shadeDisabled = color(context, R.color.customColorShadeDisabled),
+-                shadeInactive = color(context, R.color.customColorShadeInactive),
++                overviewBackground = Color.White,
++                shadeActive = Color.Black,
++                shadeDisabled = Color.White,
++                shadeInactive = Color.White,
+                 themeApp = color(context, R.color.customColorThemeApp),
+                 themeAppRing = color(context, R.color.customColorThemeAppRing),
+-                themeNotif = color(context, R.color.customColorThemeNotif),
+-                underSurface = color(context, R.color.customColorUnderSurface),
+-                weatherTemp = color(context, R.color.customColorWeatherTemp),
+-                widgetBackground = color(context, R.color.customColorWidgetBackground),
+-                surfaceEffect0 = color(context, R.color.customColorSurfaceEffect0),
+-                surfaceEffect1 = color(context, R.color.customColorSurfaceEffect1),
+-                surfaceEffect2 = color(context, R.color.customColorSurfaceEffect2),
+-                surfaceEffect3 = color(context, R.color.customColorSurfaceEffect3),
+-                surfaceEffect0Fallback = color(context, R.color.customColorSurfaceEffect0Fallback),
+-                surfaceEffect4 = color(context, R.color.customColorSurfaceEffect4),
++                themeNotif = Color.Black,
++                underSurface = Color.White,
++                weatherTemp = Color.Black,
++                widgetBackground = Color.White,
++                surfaceEffect0 = Color.White,
++                surfaceEffect1 = Color.White,
++                surfaceEffect2 = Color.White,
++                surfaceEffect3 = Color.White,
++                surfaceEffect0Fallback = Color.White,
++                surfaceEffect4 = Color.White,
+             )
+         }
+     }
+diff --git a/packages/SystemUI/compose/core/src/com/android/compose/theme/PlatformTheme.kt b/packages/SystemUI/compose/core/src/com/android/compose/theme/PlatformTheme.kt
+index 32077366a..803c7a764 100644
+--- a/packages/SystemUI/compose/core/src/com/android/compose/theme/PlatformTheme.kt
++++ b/packages/SystemUI/compose/core/src/com/android/compose/theme/PlatformTheme.kt
+@@ -19,6 +19,9 @@
+ package com.android.compose.theme
+ 
+ import android.content.Context
++import androidx.compose.animation.core.FiniteAnimationSpec
++import androidx.compose.animation.core.Spring
++import androidx.compose.animation.core.spring
+ import androidx.compose.foundation.isSystemInDarkTheme
+ import androidx.compose.material3.ColorScheme
+ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+@@ -26,15 +29,14 @@ import androidx.compose.material3.LocalRippleThemeConfiguration
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.MotionScheme
+ import androidx.compose.material3.RippleDefaults
+-import androidx.compose.material3.dynamicDarkColorScheme
+-import androidx.compose.material3.dynamicLightColorScheme
++import androidx.compose.material3.lightColorScheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.remember
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.platform.LocalContext
+ import com.android.app.tracing.TraceUtils
+-import com.android.compose.theme.AndroidColorScheme.Companion.color
+ import com.android.compose.theme.typography.TypeScaleTokens
+ import com.android.compose.theme.typography.TypefaceNames
+ import com.android.compose.theme.typography.TypefaceTokens
+@@ -43,7 +45,6 @@ import com.android.compose.theme.typography.VariableFontTypeScaleEmphasizedToken
+ import com.android.compose.theme.typography.platformTypography
+ import com.android.compose.windowsizeclass.LocalWindowSizeClass
+ import com.android.compose.windowsizeclass.calculateWindowSizeClass
+-import com.android.internal.R
+ import com.android.systemui.Flags.enableMaterialFocusRings
+ 
+ /** The Material 3 theme that should wrap all Platform Composables. */
+@@ -56,7 +57,7 @@ fun PlatformTheme(isDarkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
+     val colorScheme =
+         remember(context, isDarkTheme, currentAssetsSeq) {
+             TraceUtils.trace("PlatformTheme.colorScheme") {
+-                platformColorScheme(isDarkTheme, context)
++                EinkColorScheme
+             }
+         }
+     val androidColorScheme =
+@@ -87,7 +88,7 @@ fun PlatformTheme(isDarkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
+     MaterialTheme(
+         colorScheme = colorScheme,
+         typography = typography,
+-        motionScheme = ExpressiveMotionScheme,
++        motionScheme = StillMotionScheme,
+     ) {
+         CompositionLocalProvider(
+             LocalAndroidColorScheme provides androidColorScheme,
+@@ -98,30 +99,63 @@ fun PlatformTheme(isDarkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
+     }
+ }
+ 
+-private fun platformColorScheme(isDarkTheme: Boolean, context: Context): ColorScheme {
+-    return if (isDarkTheme) {
+-        dynamicDarkColorScheme(context)
+-            .copy(
+-                inverseSurface = color(context, R.color.system_inverse_surface_dark),
+-                inverseOnSurface = color(context, R.color.system_inverse_on_surface_dark),
+-                inversePrimary = color(context, R.color.system_inverse_primary_dark),
+-                error = color(context, R.color.system_error_dark),
+-                onError = color(context, R.color.system_on_error_dark),
+-                errorContainer = color(context, R.color.system_error_container_dark),
+-                onErrorContainer = color(context, R.color.system_on_error_container_dark),
+-            )
+-    } else {
+-        dynamicLightColorScheme(context)
+-            .copy(
+-                inverseSurface = color(context, R.color.system_inverse_surface_light),
+-                inverseOnSurface = color(context, R.color.system_inverse_on_surface_light),
+-                inversePrimary = color(context, R.color.system_inverse_primary_light),
+-                error = color(context, R.color.system_error_light),
+-                onError = color(context, R.color.system_on_error_light),
+-                errorContainer = color(context, R.color.system_error_container_light),
+-                onErrorContainer = color(context, R.color.system_on_error_container_light),
+-            )
+-    }
+-}
++/** E-ink: black on white in every panel, light or dark theme alike. */
++private val EinkColorScheme: ColorScheme =
++    lightColorScheme(
++        primary = Color.Black,
++        onPrimary = Color.White,
++        primaryContainer = Color.Black,
++        onPrimaryContainer = Color.White,
++        inversePrimary = Color.White,
++        secondary = Color.Black,
++        onSecondary = Color.White,
++        secondaryContainer = Color.Black,
++        onSecondaryContainer = Color.White,
++        tertiary = Color.Black,
++        onTertiary = Color.White,
++        tertiaryContainer = Color.Black,
++        onTertiaryContainer = Color.White,
++        background = Color.White,
++        onBackground = Color.Black,
++        surface = Color.White,
++        onSurface = Color.Black,
++        surfaceVariant = Color.White,
++        onSurfaceVariant = Color.Black,
++        surfaceTint = Color.White,
++        inverseSurface = Color.Black,
++        inverseOnSurface = Color.White,
++        error = Color.Black,
++        onError = Color.White,
++        errorContainer = Color.White,
++        onErrorContainer = Color.Black,
++        outline = Color.Black,
++        outlineVariant = Color.Black,
++        surfaceBright = Color.White,
++        surfaceDim = Color.White,
++        surfaceContainer = Color.White,
++        surfaceContainerHigh = Color.White,
++        surfaceContainerHighest = Color.White,
++        surfaceContainerLow = Color.White,
++        surfaceContainerLowest = Color.White,
++    )
++
++/**
++ * E-ink: every change happens in one redraw. A spring so stiff that it ends in a frame, not a snap():
++ * the gestures of the scene container only accept springs.
++ */
++private object StillMotionScheme : MotionScheme {
++    private fun <T> still(): FiniteAnimationSpec<T> =
++        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1_000_000f)
+ 
+-private val ExpressiveMotionScheme = MotionScheme.expressive()
++    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = still()
++
++    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = still()
++
++    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = still()
++
++    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = still()
++
++    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = still()
++
++    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = still()
++}
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsContent.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsContent.kt
+index 419eb0ea4..9bce8babf 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsContent.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsContent.kt
+@@ -47,6 +47,7 @@ import com.android.compose.gesture.gesturesDisabled
+ import com.android.compose.modifiers.thenIf
+ import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
+ import com.android.systemui.brightness.ui.compose.ContainerColors
++import com.android.systemui.brightness.ui.compose.WarmthSlider
+ import com.android.systemui.common.ui.composable.motionDriverOnCoordinates
+ import com.android.systemui.compose.modifiers.sysuiResTag
+ import com.android.systemui.headline.shared.StatusBarHeadline
+@@ -95,22 +96,25 @@ fun ContentScope.QuickSettingsContent(
+                             .collect { isBrightnessSliderInteractable = it >= .5f }
+                     }
+                     Element(modifier = Modifier, key = Elements.BrightnessSlider) {
+-                        BrightnessSliderContainer(
+-                            viewModel.brightnessSliderViewModel,
+-                            containerColors =
+-                                ContainerColors(
+-                                    Color.Transparent,
+-                                    ContainerColors.defaultContainerColor,
+-                                ),
+-                            modifier =
+-                                Modifier.padding(
+-                                        vertical =
+-                                            dimensionResource(id = R.dimen.qs_brightness_margin_top)
+-                                    )
+-                                    .thenIf(!isBrightnessSliderInteractable) {
+-                                        Modifier.gesturesDisabled()
+-                                    },
+-                        )
++                        Column(
++                            Modifier.padding(
++                                    vertical =
++                                        dimensionResource(id = R.dimen.qs_brightness_margin_top)
++                                )
++                                .thenIf(!isBrightnessSliderInteractable) {
++                                    Modifier.gesturesDisabled()
++                                }
++                        ) {
++                            BrightnessSliderContainer(
++                                viewModel.brightnessSliderViewModel,
++                                containerColors =
++                                    ContainerColors(
++                                        Color.Transparent,
++                                        ContainerColors.defaultContainerColor,
++                                    ),
++                            )
++                            WarmthSlider()
++                        }
+                     }
+                 }
+             },
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
+index 563ba7a37..e4300560a 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
+@@ -97,6 +97,7 @@ import com.android.systemui.blur.ui.composable.blur
+ import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
+ import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
+ import com.android.systemui.brightness.ui.compose.ContainerColors
++import com.android.systemui.brightness.ui.compose.WarmthSlider
+ import com.android.systemui.compose.modifiers.sysuiResTag
+ import com.android.systemui.dagger.SysUISingleton
+ import com.android.systemui.development.ui.compose.BuildNumber
+@@ -536,6 +537,15 @@ private fun ContentScope.QuickSettingsLayout(
+                             }
+                         }
+                     }
++                    Box(
++                        Modifier.systemGestureExclusionInShade(
++                            enabled = { layoutState.transitionState is TransitionState.Idle }
++                        )
++                    ) {
++                        WarmthSlider(
++                            dimensions = QuickSettingsShade.Dimensions.brightnessSliderDimensions
++                        )
++                    }
+                 }
+ 
+                 if (volumeSliderViewModel != null) {
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHeader.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHeader.kt
+index 7dfd665aa..bcb4db3f1 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHeader.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHeader.kt
+@@ -184,7 +184,7 @@ object ShadeHeader {
+         val MinHorizontalPadding: Dp
+             @Composable
+             @ReadOnlyComposable
+-            get() = maxOf(LocalScreenCornerRadius.current / 2f, 16.dp)
++            get() = maxOf(LocalScreenCornerRadius.current / 2f, 24.dp)
+     }
+ 
+     object Colors {
+@@ -264,6 +264,7 @@ fun ContentScope.CollapsedShadeHeader(
+                     textColor = textColor,
+                     modifier =
+                         Modifier.element(ShadeHeader.Elements.CollapsedContentStart)
++                            .padding(start = 16.dp)
+                             .weight(1f, fill = false),
+                 )
+             }
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/VariableDayDate.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/VariableDayDate.kt
+index 45091f609..c7848ff5b 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/VariableDayDate.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/VariableDayDate.kt
+@@ -11,6 +11,7 @@ import androidx.compose.ui.layout.LastBaseline
+ import androidx.compose.ui.layout.Layout
+ import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.unit.Constraints
++import androidx.compose.ui.unit.sp
+ 
+ @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+ @Composable
+@@ -19,7 +20,8 @@ fun VariableDayDate(
+     shorterDateText: String,
+     textColor: Color,
+     modifier: Modifier = Modifier,
+-    textStyle: TextStyle = MaterialTheme.typography.bodyMediumEmphasized,
++    textStyle: TextStyle =
++        MaterialTheme.typography.bodyMediumEmphasized.copy(fontSize = 20.sp, lineHeight = 24.sp),
+ ) {
+     Layout(
+         content = {
+diff --git a/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/AnimateContent.kt b/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/AnimateContent.kt
+index d8d72a5b2..0093dff28 100644
+--- a/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/AnimateContent.kt
++++ b/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/AnimateContent.kt
+@@ -49,15 +49,12 @@ internal fun CoroutineScope.animateContent(
+     }
+ 
+     oneOffAnimation.onRun = {
+-        val replacedTransition = transition.replacedTransition
+-        val initialVelocity = replacedTransition?.progressVelocity ?: 0f
+-
+         if (layoutState.deferTransitionProgress) {
+             // Defer the animation by one frame so that the transition progress is changed only when
+             // the expensive first composition frame is done.
+             withFrameNanos {}
+         }
+-        oneOffAnimation.animatable.animateTo(targetProgress, animationSpec(), initialVelocity)
++        oneOffAnimation.animatable.snapTo(targetProgress) // E-ink: one redraw
+     }
+ 
+     return layoutState.startTransitionImmediately(animationScope = this, transition, chain)
+diff --git a/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/SwipeAnimation.kt b/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/SwipeAnimation.kt
+index 0be8e14d4..bb309fc69 100644
+--- a/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/SwipeAnimation.kt
++++ b/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/SwipeAnimation.kt
+@@ -47,6 +47,7 @@ import com.android.mechanics.MutableDragOffsetGestureContext
+ import com.android.mechanics.spec.InputDirection
+ import com.android.mechanics.spec.MotionSpec
+ import kotlin.math.absoluteValue
++import kotlin.math.sign
+ import kotlinx.coroutines.CompletableDeferred
+ import kotlinx.coroutines.CoroutineStart
+ import kotlinx.coroutines.coroutineScope
+@@ -308,15 +309,16 @@ internal class SwipeAnimation<T : ContentKey>(
+             // Important: If we are going to return early because distance is equal to 0, we should
+             // still make sure we read the offset before returning so that the calling code still
+             // subscribes to the offset value.
+-            val animatable = offsetAnimation
+-            val offset =
+-                when {
+-                    isInPreviewStage -> 0f
+-                    animatable != null -> animatable.value
+-                    else -> effectiveDragOffset
+-                }
+-
+-            return computeProgress(offset)
++            // E-ink: a panel that follows the finger is redrawn 40 times a second and leaves a trail.
++            // It is either open or closed, and changes once, past the threshold.
++            if (offsetAnimation != null) return if (currentContent == toContent) 1f else 0f
++            val offset = effectiveDragOffset
++            val distance = distance()
++            if (isInPreviewStage || distance == DistanceUnspecified) return 0f
++            val threshold =
++                if (requiresFullDistanceSwipe) distance.absoluteValue
++                else minOf(positionalThresholdPx, distance.absoluteValue / 2)
++            return if (offset * distance.sign >= threshold) 1f else 0f
+         }
+ 
+     private fun computeProgress(offset: Float): Float {
+@@ -471,34 +473,8 @@ internal class SwipeAnimation<T : ContentKey>(
+ 
+         val velocityConsumed = CompletableDeferred<Float>()
+         offsetAnimationRunnable.complete {
+-            val animationResult =
+-                if (DynamicFlingSpringFlag.isEnabled) {
+-                    if (spec != null) {
+-                        // Whenever a spec was explicitly provided, always animating using this
+-                        // spec.
+-                        animatable.animateTo(
+-                            targetValue = targetOffset,
+-                            animationSpec = spec,
+-                            initialVelocity = initialVelocity,
+-                        )
+-                    } else {
+-                        animatable.animateToScrollOffsetTargetDynamicSpring(
+-                            targetOffset,
+-                            initialVelocity,
+-                            dynamicFlingSpec,
+-                        )
+-                    }
+-                } else {
+-                    animatable.animateToScrollOffsetTargetLegacy(
+-                        targetOffset,
+-                        initialVelocity,
+-                        decayAnimationSpec,
+-                        spec ?: layoutState.motionScheme.slowSpatialSpec(),
+-                    )
+-                }
+-
+-            val consumed = initialVelocity - animationResult.endState.velocity
+-            velocityConsumed.complete(consumed)
++            animatable.snapTo(targetOffset) // E-ink: no settling
++            velocityConsumed.complete(initialVelocity)
+ 
+             // Wait for overscroll to finish so that the transition is removed from the STLState
+             // only after the overscroll is done, to avoid dropping frame right when the user lifts
+diff --git a/packages/SystemUI/pods/common/shared/colors/src/api/SurfaceEffectColors.kt b/packages/SystemUI/pods/common/shared/colors/src/api/SurfaceEffectColors.kt
+index b590fb0a7..86c474d81 100644
+--- a/packages/SystemUI/pods/common/shared/colors/src/api/SurfaceEffectColors.kt
++++ b/packages/SystemUI/pods/common/shared/colors/src/api/SurfaceEffectColors.kt
+@@ -17,6 +17,7 @@
+ package com.android.systemui.common.shared.colors
+ 
+ import android.content.Context
++import android.graphics.Color
+ 
+ public object SurfaceEffectColors {
+     @JvmStatic
+@@ -29,6 +30,8 @@ public object SurfaceEffectColors {
+ 
+     @JvmStatic
+     public fun surfaceEffect1(context: Context): Int {
++        // E-ink: the cards of the notifications are paper, not a grey made of dots; lines divide them
++        if (!context.resources.configuration.isNightModeActive) return Color.WHITE
+         return context.resources.getColor(
+             com.android.internal.R.color.customColorSurfaceEffect1,
+             context.theme,
+diff --git a/packages/SystemUI/pods/common/shared/colors/src/api/SystemUISliderColors.kt b/packages/SystemUI/pods/common/shared/colors/src/api/SystemUISliderColors.kt
+index 06c170df6..39e95f485 100644
+--- a/packages/SystemUI/pods/common/shared/colors/src/api/SystemUISliderColors.kt
++++ b/packages/SystemUI/pods/common/shared/colors/src/api/SystemUISliderColors.kt
+@@ -20,7 +20,7 @@ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.SliderColors
+ import androidx.compose.material3.SliderDefaults
+ import androidx.compose.runtime.Composable
+-import com.android.compose.theme.LocalAndroidColorScheme
++import androidx.compose.ui.graphics.Color
+ 
+ public object SystemUISliderColors {
+     public val Defaults: SliderColors
+@@ -28,7 +28,8 @@ public object SystemUISliderColors {
+         get() =
+             SliderDefaults.colors()
+                 .copy(
+-                    inactiveTrackColor = LocalAndroidColorScheme.current.surfaceEffect1,
++                    // E-ink: paper, a grey would be made of dots; BrightnessSlider draws an outline around it
++                    inactiveTrackColor = Color.White,
+                     activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                     inactiveTickColor = MaterialTheme.colorScheme.onSurface,
+                 )
+diff --git a/packages/SystemUI/res/drawable/ic_eink_flame.xml b/packages/SystemUI/res/drawable/ic_eink_flame.xml
+new file mode 100644
+index 000000000..446b810a4
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_eink_flame.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp" android:height="40dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:pathData="M12.5 2.5c.6 4 6 6.2 6 11.7a6.5 6.5 0 0 1-13 0c0-2.7 1.4-4.5 2.8-5.7.2 1.7.9 2.7 2.1 3C9.900 8.300 10.7 5 12.5 2.5z" android:fillColor="#fff"/>
++</vector>
+diff --git a/packages/SystemUI/res/drawable/ic_qs_caffeine.xml b/packages/SystemUI/res/drawable/ic_qs_caffeine.xml
+new file mode 100644
+index 000000000..ee8bec99a
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_qs_caffeine.xml
+@@ -0,0 +1,26 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++    Copyright (C) 2020 Paranoid Android
++
++    Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++        http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48dp"
++        android:height="48dp"
++        android:viewportWidth="24"
++        android:viewportHeight="24">
++
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M15.723 13H8.277L8.095 11H15.905L15.723 13ZM8.913 20L8.731 18H15.269L15.087 20H8.913ZM8.721 4H15.279L15.613 5H8.387L8.721 4ZM7 7H17V9H7V7ZM18 5H17.721L16.949 2.684C16.812 2.275 16.431 2 16 2H8C7.569 2 7.187 2.275 7.051 2.684L6.279 5H6C5.448 5 5 5.448 5 6V10C5 10.526 5.383 11 6.086 11L7.004 21.091C7.051 21.605 7.483 22 8 22H16C16.517 22 16.949 21.605 16.996 21.091L17.914 11C18.617 11 19 10.526 19 10V6C19 5.448 18.552 5 18 5V5Z" />
++</vector>
+diff --git a/packages/SystemUI/res/values-it/strings.xml b/packages/SystemUI/res/values-it/strings.xml
+index 4f6500225..57fa42dd9 100644
+--- a/packages/SystemUI/res/values-it/strings.xml
++++ b/packages/SystemUI/res/values-it/strings.xml
+@@ -2043,4 +2043,9 @@
+     <string name="personal_context_feedback_message" msgid="722362607133060455">"Vuoi condividere un feedback con <xliff:g id="APP_NAME">%1$s</xliff:g> in merito a questo suggerimento?"</string>
+     <string name="personal_context_feedback_send" msgid="1221592971952195234">"Invia feedback"</string>
+     <string name="personal_context_feedback_dont_send" msgid="5525747135560216451">"Non inviare"</string>
++    <string name="eink_warmth">Calore</string>
++    <string name="quick_settings_caffeine_label">Resta acceso</string>
++    <string name="quick_settings_caffeine_minutes">%1$d min</string>
++    <string name="accessibility_quick_settings_caffeine_off">Resta acceso: no</string>
++    <string name="accessibility_quick_settings_caffeine_on">Resta acceso: sì</string>
+ </resources>
+diff --git a/packages/SystemUI/res/values-sw600dp/dimens.xml b/packages/SystemUI/res/values-sw600dp/dimens.xml
+index 2692c8314..09df03504 100644
+--- a/packages/SystemUI/res/values-sw600dp/dimens.xml
++++ b/packages/SystemUI/res/values-sw600dp/dimens.xml
+@@ -29,7 +29,7 @@
+     <dimen name="status_bar_battery_end_padding">4dp</dimen>
+ 
+ 
+-    <dimen name="status_bar_padding_end">0dp</dimen>
++    <dimen name="status_bar_padding_end">20dp</dimen>
+ 
+     <!-- Size of user icon + frame in the qs user picker (incl. frame) -->
+     <dimen name="qs_framed_avatar_size">60dp</dimen>
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index bc3f3ca85..6c81fd7a6 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -119,7 +119,7 @@
+ 
+     <!-- Tiles native to System UI -->
+     <string name="quick_settings_tiles_stock" translatable="false">
+-        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,cell,battery_charging,ime,wireless_connected_displays,camera
++        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,cell,battery_charging,ime,wireless_connected_displays,camera,caffeine
+     </string>
+ 
+     <!-- The tiles to display in QuickSettings -->
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index 8ae13a14f..6cefd310e 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -143,22 +143,22 @@
+     <dimen name="status_bar_bottom_aligned_margin_rotation_270">-1px</dimen>
+ 
+     <!-- Height for shrink-wrapped battery icon displayed in composables in the status bar -->
+-    <dimen name="status_bar_composable_battery_icon_height">15sp</dimen>
++    <dimen name="status_bar_composable_battery_icon_height">23sp</dimen>
+ 
+     <!-- Height for shrink-wrapped icons displayed in composables in the status bar -->
+-    <dimen name="status_bar_composable_icon_height">13sp</dimen>
++    <dimen name="status_bar_composable_icon_height">20sp</dimen>
+ 
+     <!-- Height for wifi icon displayed in composables in the status bar -->
+-    <dimen name="status_bar_composable_wifi_icon_height">12sp</dimen>
++    <dimen name="status_bar_composable_wifi_icon_height">18sp</dimen>
+ 
+     <!-- Height for vpn icon displayed in composables in the status bar -->
+-    <dimen name="status_bar_composable_vpn_icon_height">8sp</dimen>
++    <dimen name="status_bar_composable_vpn_icon_height">12sp</dimen>
+ 
+     <!-- Height for icons with embedded padding displayed in composables in the status bar -->
+-    <dimen name="status_bar_composable_icon_height_with_embedded_padding">15sp</dimen>
++    <dimen name="status_bar_composable_icon_height_with_embedded_padding">23sp</dimen>
+ 
+     <!-- Spacing between system icons in composables in the status bar -->
+-    <dimen name="status_bar_composable_icon_spacing">6sp</dimen>
++    <dimen name="status_bar_composable_icon_spacing">9sp</dimen>
+ 
+     <!-- Height of the icon container views in the status bar -->
+     <dimen name="status_bar_icon_container_height">@dimen/status_bar_icon_size_sp</dimen>
+@@ -167,18 +167,18 @@
+     <dimen name="status_bar_icon_size_sp">@*android:dimen/status_bar_icon_size_sp</dimen>
+     <!-- Original dp height of notification icons in the status bar -->
+     <dimen name="status_bar_icon_size">@*android:dimen/status_bar_icon_size</dimen>
+-    <dimen name="status_bar_bindable_icon_size">20sp</dimen>
++    <dimen name="status_bar_bindable_icon_size">30sp</dimen>
+     <dimen name="status_bar_bindable_icon_padding">2sp</dimen>
+ 
+     <!-- Default horizontal drawable padding for status bar icons. -->
+     <dimen name="status_bar_horizontal_padding">2.5sp</dimen>
+ 
+     <!-- Height of the battery icon in the status bar. -->
+-    <dimen name="status_bar_battery_icon_height">13.0sp</dimen>
++    <dimen name="status_bar_battery_icon_height">20sp</dimen>
+ 
+     <!-- Width of the battery icon in the status bar. The battery drawable assumes a 12x20 canvas,
+     so the width of the icon should be 13.0sp * (12.0 / 20.0) -->
+-    <dimen name="status_bar_battery_icon_width">7.8sp</dimen>
++    <dimen name="status_bar_battery_icon_width">12sp</dimen>
+ 
+     <!-- Original canvas is 24x14. These dimens reflect that ratio, with 12sp height instead  -->
+     <dimen name="status_bar_battery_unified_icon_width">20.6sp</dimen>
+@@ -191,7 +191,7 @@
+     <dimen name="status_bar_battery_extra_vertical_spacing">1sp</dimen>
+ 
+     <!-- The font size for the clock in the status bar. -->
+-    <dimen name="status_bar_clock_size">14sp</dimen>
++    <dimen name="status_bar_clock_size">22sp</dimen>
+ 
+     <!-- The starting padding for the clock in the status bar. -->
+     <dimen name="status_bar_clock_starting_padding">4dp</dimen>
+@@ -461,7 +461,7 @@
+     <dimen name="snooze_snackbar_min_height">56dp</dimen>
+ 
+     <!-- size at which Notification icons will be drawn in the status bar -->
+-    <dimen name="status_bar_icon_drawing_size">15dp</dimen>
++    <dimen name="status_bar_icon_drawing_size">23dp</dimen>
+ 
+     <!-- size at which Notification icons will be drawn on Ambient Display -->
+     <dimen name="status_bar_icon_drawing_size_dark">
+@@ -483,10 +483,10 @@
+     <dimen name="status_bar_icon_horizontal_margin">0sp</dimen>
+ 
+     <!-- the padding on the start of the statusbar -->
+-    <dimen name="status_bar_padding_start">4dp</dimen>
++    <dimen name="status_bar_padding_start">24dp</dimen>
+ 
+     <!-- the padding on the end of the statusbar -->
+-    <dimen name="status_bar_padding_end">4dp</dimen>
++    <dimen name="status_bar_padding_end">20dp</dimen>
+ 
+     <!-- the padding on the top of the statusbar (usually 0) -->
+     <dimen name="status_bar_padding_top">0dp</dimen>
+@@ -1109,7 +1109,7 @@
+     <dimen name="default_gear_space">18dp</dimen>
+ 
+     <!-- Global actions power menu -->
+-    <dimen name="global_actions_translate">9dp</dimen>
++    <dimen name="global_actions_translate">0dp</dimen>
+ 
+     <!-- Distance from the top of screen in pixels, to position the power menu near the button. -->
+     <dimen name="global_actions_top_padding">330px</dimen>
+diff --git a/packages/SystemUI/res/values/strings.xml b/packages/SystemUI/res/values/strings.xml
+index f8eb8b199..b1536ba20 100644
+--- a/packages/SystemUI/res/values/strings.xml
++++ b/packages/SystemUI/res/values/strings.xml
+@@ -5468,4 +5468,9 @@
+     <string name="personal_context_feedback_dont_send">Don\'t send</string>
+     <!-- END PERSONAL CONTEXT FEEDBACK CONFIRMATION DIALOG -->
+ 
++    <string name="eink_warmth">Warmth</string>
++    <string name="quick_settings_caffeine_label">Keep awake</string>
++    <string name="quick_settings_caffeine_minutes">%1$d min</string>
++    <string name="accessibility_quick_settings_caffeine_off">Keep awake off</string>
++    <string name="accessibility_quick_settings_caffeine_on">Keep awake on</string>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
+index 2ebfa9cd9..7b6451aa3 100644
+--- a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
++++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
+@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.ColorFilter
+ import androidx.compose.ui.graphics.asImageBitmap
+ import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.drawscope.Stroke
+ import androidx.compose.ui.graphics.drawscope.scale
+ import androidx.compose.ui.graphics.drawscope.translate
+ import androidx.compose.ui.graphics.painter.BitmapPainter
+@@ -496,6 +497,16 @@ fun BrightnessSliderContent(
+                         .drawWithContent {
+                             drawContent()
+ 
++                            // E-ink: an outline instead of a grey track
++                            val line = 1.5.dp.toPx()
++                            drawRoundRect(
++                                color = colors.activeTrackColor,
++                                topLeft = Offset(line / 2, line / 2),
++                                size = Size(size.width - line, size.height - line),
++                                cornerRadius = CornerRadius(SliderTrackRoundedCorner.toPx()),
++                                style = Stroke(line),
++                            )
++
+                             val yOffset = size.height / 2 - iconSize.toSize().height / 2
+                             val activeTrackStart = 0f
+                             val activeTrackEnd =
+diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/WarmthSlider.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/WarmthSlider.kt
+new file mode 100644
+index 000000000..4c7eb58e6
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/WarmthSlider.kt
+@@ -0,0 +1,82 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.brightness.ui.compose
++
++import android.database.ContentObserver
++import android.os.Handler
++import android.os.Looper
++import android.provider.Settings
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import com.android.systemui.res.R
++import kotlin.math.roundToInt
++
++private const val WARMTH = "eink_warmth" // also in EinkFrontLight
++private const val MAX_WARMTH = 32 // steps of the front light
++
++/** The second half of a front light: how warm it is. Looks like the brightness slider above it. */
++@Composable
++fun WarmthSlider(
++    modifier: Modifier = Modifier,
++    dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
++) {
++    val resolver = LocalContext.current.contentResolver
++    fun read() = Settings.Global.getInt(resolver, WARMTH, MAX_WARMTH / 2)
++    var warmth by remember { mutableIntStateOf(read()) }
++    DisposableEffect(resolver) {
++        val observer =
++            object : ContentObserver(Handler(Looper.getMainLooper())) {
++                override fun onChange(selfChange: Boolean) {
++                    warmth = read()
++                }
++            }
++        resolver.registerContentObserver(Settings.Global.getUriFor(WARMTH), false, observer)
++        onDispose { resolver.unregisterContentObserver(observer) }
++    }
++    val flame = painterResource(R.drawable.ic_eink_flame)
++    val name = stringResource(R.string.eink_warmth)
++    BrightnessSliderContent(
++        value = warmth.toFloat(),
++        onValueChange = {
++            val step = it.roundToInt()
++            if (step != warmth) { // one redraw per step
++                warmth = step
++                Settings.Global.putInt(resolver, WARMTH, step)
++            }
++        },
++        valueRange = 0f..MAX_WARMTH.toFloat(),
++        iconPainterProvider = { flame },
++        modifier =
++            modifier
++                .padding(vertical = dimensions.verticalPadding)
++                .fillMaxWidth()
++                .semantics { contentDescription = name },
++        dimensions = dimensions,
++    )
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt
+index 81c9a1bb1..adc09aef3 100644
+--- a/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt
+@@ -154,7 +154,8 @@ constructor(
+     }
+ }
+ 
+-fun BrightnessSliderViewModel.Factory.create() = create(supportsMirroring = true)
++// E-ink: the light is in front of the page, hiding the shade to see it would only redraw the whole screen twice
++fun BrightnessSliderViewModel.Factory.create() = create(supportsMirroring = false)
+ 
+ /** Represents a drag event in a brightness slider. */
+ sealed interface Drag {
+diff --git a/packages/SystemUI/src/com/android/systemui/clock/ui/composable/Clock.kt b/packages/SystemUI/src/com/android/systemui/clock/ui/composable/Clock.kt
+index 28402ead5..8abb821e1 100644
+--- a/packages/SystemUI/src/com/android/systemui/clock/ui/composable/Clock.kt
++++ b/packages/SystemUI/src/com/android/systemui/clock/ui/composable/Clock.kt
+@@ -22,8 +22,12 @@ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.res.dimensionResource
+ import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.unit.TextUnit
+ import com.android.systemui.clock.ui.viewmodel.ClockViewModel
++import com.android.systemui.res.R
+ 
+ /** Composable for the clock UI that is shown on the top left of the status bar and the shade. */
+ @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@@ -32,7 +36,12 @@ fun Clock(
+     clockViewModel: ClockViewModel,
+     textColor: Color,
+     modifier: Modifier = Modifier,
+-    textStyle: TextStyle = MaterialTheme.typography.bodyMediumEmphasized,
++    // As large as the clock of the classic status bar, which a device can choose
++    textStyle: TextStyle =
++        MaterialTheme.typography.bodyMediumEmphasized.copy(
++            fontSize = with(LocalDensity.current) { dimensionResource(R.dimen.status_bar_clock_size).toSp() },
++            lineHeight = TextUnit.Unspecified,
++        ),
+ ) {
+     Text(
+         text = clockViewModel.clockTexts.clockText,
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
+index 824617827..71ed32a23 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
+@@ -23,11 +23,13 @@ import android.content.res.Resources
+ import android.os.Trace
+ import android.service.quicksettings.Tile.STATE_ACTIVE
+ import android.service.quicksettings.Tile.STATE_INACTIVE
++import android.service.quicksettings.Tile.STATE_UNAVAILABLE
+ import androidx.annotation.VisibleForTesting
+ import androidx.compose.animation.animateColorAsState
+ import androidx.compose.animation.core.animateDpAsState
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.gestures.Orientation
+@@ -233,6 +235,12 @@ fun ContentScope.Tile(
+                 hapticsViewModel = hapticsViewModel,
+                 modifier =
+                     modifier
++                        // E-ink: a switch is a framed button, black when on.
++                        .border(
++                            width = if (uiState.visualState == STATE_UNAVAILABLE) 1.dp else 2.dp,
++                            color = MaterialTheme.colorScheme.outline,
++                            shape = tileShape,
++                        )
+                         .then(surfaceRevealModifier)
+                         .indication(
+                             interactionSource = interactionSource,
+@@ -611,8 +619,8 @@ private object TileDefaults {
+     @Composable
+     @ReadOnlyComposable
+     fun unavailableTileColors(): TileColors {
+-        val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = .18f)
+-        val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .38f)
++        val surfaceColor = MaterialTheme.colorScheme.surface
++        val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+         return TileColors(
+             background = surfaceColor,
+             iconBackground = surfaceColor,
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/CaffeineTile.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/CaffeineTile.java
+new file mode 100644
+index 000000000..6ab50d724
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/CaffeineTile.java
+@@ -0,0 +1,252 @@
++/*
++ * Copyright (C) 2016 The CyanogenMod Project
++ * Copyright (c) 2017 The LineageOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.qs.tiles;
++
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.os.CountDownTimer;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.PowerManager;
++import android.os.SystemClock;
++import android.service.quicksettings.Tile;
++
++import androidx.annotation.Nullable;
++
++import com.android.internal.logging.MetricsLogger;
++import com.android.systemui.animation.Expandable;
++import com.android.systemui.dagger.qualifiers.Background;
++import com.android.systemui.dagger.qualifiers.Main;
++import com.android.systemui.plugins.ActivityStarter;
++import com.android.systemui.plugins.FalsingManager;
++import com.android.systemui.plugins.qs.QSTile.BooleanState;
++import com.android.systemui.plugins.statusbar.StatusBarStateController;
++import com.android.systemui.qs.QSHost;
++import com.android.systemui.qs.QsEventLogger;
++import com.android.systemui.qs.logging.QSLogger;
++import com.android.systemui.qs.tileimpl.QSTileImpl;
++import com.android.systemui.res.R;
++
++import javax.inject.Inject;
++
++/**
++ * Quick settings tile: Caffeine, from Paranoid Android (LineageOS before). Changed for e-ink: longer
++ * times, for a score or a book, and minutes instead of a running clock.
++ */
++public class CaffeineTile extends QSTileImpl<BooleanState> {
++
++    public static final String TILE_SPEC = "caffeine";
++
++    private final Icon mIcon = ResourceIcon.get(R.drawable.ic_qs_caffeine);
++
++    private final PowerManager.WakeLock mWakeLock;
++    private int mSecondsRemaining;
++    private int mDuration;
++    private static final int[] DURATIONS = new int[] {
++        30 * 60,  // 30 min
++        60 * 60,  // 1 h
++        120 * 60, // 2 h
++        -1,       // infinity
++    };
++    private CountDownTimer mCountdownTimer = null;
++    public long mLastClickTime = -1;
++    private final Receiver mReceiver = new Receiver();
++
++    @Inject
++    public CaffeineTile(
++            QSHost host,
++            QsEventLogger uiEventLogger,
++            @Background Looper backgroundLooper,
++            @Main Handler mainHandler,
++            FalsingManager falsingManager,
++            MetricsLogger metricsLogger,
++            StatusBarStateController statusBarStateController,
++            ActivityStarter activityStarter,
++            QSLogger qsLogger
++    ) {
++        super(host, uiEventLogger, backgroundLooper, mainHandler, falsingManager, metricsLogger,
++                statusBarStateController, activityStarter, qsLogger);
++        mWakeLock = mContext.getSystemService(PowerManager.class).newWakeLock(
++                PowerManager.FULL_WAKE_LOCK, "CaffeineTile");
++        mReceiver.init();
++    }
++
++    @Override
++    public BooleanState newTileState() {
++        return new BooleanState();
++    }
++
++    @Override
++    protected void handleDestroy() {
++        super.handleDestroy();
++        stopCountDown();
++        mReceiver.destroy();
++        if (mWakeLock.isHeld()) {
++            mWakeLock.release();
++        }
++    }
++
++    @Override
++    public void handleClick(@Nullable Expandable expandable) {
++        // If last user clicks < 5 seconds
++        // we cycle different duration
++        // otherwise toggle on/off
++        if (mWakeLock.isHeld() && (mLastClickTime != -1) &&
++                (SystemClock.elapsedRealtime() - mLastClickTime < 5000)) {
++            // cycle duration
++            mDuration++;
++            if (mDuration >= DURATIONS.length) {
++                // all durations cycled, turn if off
++                mDuration = -1;
++                stopCountDown();
++                if (mWakeLock.isHeld()) {
++                    mWakeLock.release();
++                }
++            } else {
++                // change duration
++                startCountDown(DURATIONS[mDuration]);
++                if (!mWakeLock.isHeld()) {
++                    mWakeLock.acquire();
++                }
++            }
++        } else {
++            // toggle
++            if (mWakeLock.isHeld()) {
++                mWakeLock.release();
++                stopCountDown();
++            } else {
++                mWakeLock.acquire();
++                mDuration = 0;
++                startCountDown(DURATIONS[mDuration]);
++            }
++        }
++        mLastClickTime = SystemClock.elapsedRealtime();
++        refreshState();
++    }
++
++    @Override
++    protected void handleLongClick(@Nullable Expandable expandable) {
++        // Set duration to infinity on long click
++        int infinityIndex = DURATIONS.length - 1;
++        if (mLastClickTime == infinityIndex) {
++            // Already at infinity
++            return;
++        }
++        mDuration = infinityIndex;
++        startCountDown(DURATIONS[mDuration]);
++        if (!mWakeLock.isHeld()) {
++            mWakeLock.acquire();
++        }
++        mLastClickTime = SystemClock.elapsedRealtime();
++        refreshState();
++    }
++
++    @Override
++    public Intent getLongClickIntent() {
++        return null;
++    }
++
++    @Override
++    public CharSequence getTileLabel() {
++        return mContext.getString(R.string.quick_settings_caffeine_label);
++    }
++
++    private void startCountDown(long duration) {
++        stopCountDown();
++        mSecondsRemaining = (int)duration;
++        if (duration == -1) {
++            // infinity timing, no need to start timer
++            return;
++        }
++        mCountdownTimer = new CountDownTimer(duration * 1000, 60 * 1000) {
++            @Override
++            public void onTick(long millisUntilFinished) {
++                mSecondsRemaining = (int) (millisUntilFinished / 1000);
++                refreshState();
++            }
++
++            @Override
++            public void onFinish() {
++                if (mWakeLock.isHeld())
++                    mWakeLock.release();
++                refreshState();
++            }
++
++        }.start();
++    }
++
++    private void stopCountDown() {
++        if (mCountdownTimer != null) {
++            mCountdownTimer.cancel();
++            mCountdownTimer = null;
++        }
++    }
++
++    private String formatValueWithRemainingTime() {
++        if (mSecondsRemaining == -1) {
++            return "\u221E"; // infinity
++        }
++        return mContext.getString(R.string.quick_settings_caffeine_minutes,
++                Math.round(mSecondsRemaining / 60f));
++    }
++
++    @Override
++    protected void handleUpdateState(BooleanState state, Object arg) {
++        state.value = mWakeLock.isHeld();
++        state.icon = mIcon;
++        state.label = mContext.getString(R.string.quick_settings_caffeine_label);
++        if (state.value) {
++            state.secondaryLabel = formatValueWithRemainingTime();
++            state.contentDescription =  mContext.getString(
++                    R.string.accessibility_quick_settings_caffeine_on);
++            state.state = Tile.STATE_ACTIVE;
++        } else {
++            state.secondaryLabel = null;
++            state.contentDescription =  mContext.getString(
++                    R.string.accessibility_quick_settings_caffeine_off);
++            state.state = Tile.STATE_INACTIVE;
++        }
++    }
++
++    private final class Receiver extends BroadcastReceiver {
++        public void init() {
++            // Register for Intent broadcasts for...
++            IntentFilter filter = new IntentFilter();
++            filter.addAction(Intent.ACTION_SCREEN_OFF);
++            mContext.registerReceiver(this, filter, null, mHandler);
++        }
++
++        public void destroy() {
++            mContext.unregisterReceiver(this);
++        }
++
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            String action = intent.getAction();
++            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
++                // disable caffeine if user force off (power button)
++                stopCountDown();
++                if (mWakeLock.isHeld())
++                    mWakeLock.release();
++                refreshState();
++            }
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsContainerViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsContainerViewModel.kt
+index 5b80d098a..baf20c3fc 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsContainerViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsContainerViewModel.kt
+@@ -72,7 +72,7 @@ constructor(
+         get() = editModeViewModel.isEditing
+ 
+     val brightnessSliderViewModel =
+-        brightnessSliderViewModelFactory.create(supportsBrightnessMirroring)
++        brightnessSliderViewModelFactory.create(false) // e-ink: see its create()
+ 
+     val shadeHeaderViewModel = shadeHeaderViewModelFactory.create()
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/screenshot/ScreenshotController.kt b/packages/SystemUI/src/com/android/systemui/screenshot/ScreenshotController.kt
+index db8ec39d9..8970b3fa9 100644
+--- a/packages/SystemUI/src/com/android/systemui/screenshot/ScreenshotController.kt
++++ b/packages/SystemUI/src/com/android/systemui/screenshot/ScreenshotController.kt
+@@ -340,8 +340,7 @@ internal constructor(
+                 }
+ 
+                 override fun onTouchOutside() {
+-                    // TODO(159460485): Remove this when focus is handled properly in the system
+-                    window.setFocusable(false)
++                    viewProxy.requestDismissal(ScreenshotEvent.SCREENSHOT_DISMISSED_OTHER)
+                 }
+             }
+ 
+@@ -641,7 +640,7 @@ internal constructor(
+         // From WizardManagerHelper.java
+         private const val SETTINGS_SECURE_USER_SETUP_COMPLETE = "user_setup_complete"
+ 
+-        const val SCREENSHOT_CORNER_DEFAULT_TIMEOUT_MILLIS: Int = 6000
++        const val SCREENSHOT_CORNER_DEFAULT_TIMEOUT_MILLIS: Int = 3000
+ 
+         /** Does the aspect ratio of the bitmap with insets removed match the bounds. */
+         private fun aspectRatiosMatch(
+diff --git a/packages/SystemUI/src/com/android/systemui/screenshot/scroll/CropView.java b/packages/SystemUI/src/com/android/systemui/screenshot/scroll/CropView.java
+index 71141129a..4126363bc 100644
+--- a/packages/SystemUI/src/com/android/systemui/screenshot/scroll/CropView.java
++++ b/packages/SystemUI/src/com/android/systemui/screenshot/scroll/CropView.java
+@@ -78,8 +78,6 @@ public class CropView extends View {
+     private float mMovementStartValue;
+     private float mStartingY;  // y coordinate of ACTION_DOWN
+     private float mStartingX;
+-    // The allowable values for the current boundary being dragged
+-    private Range<Float> mMotionRange;
+ 
+     // Value [0,1] indicating progress in animateEntrance()
+     private float mEntranceInterpolation = 1f;
+@@ -176,7 +174,6 @@ public class CropView extends View {
+                     mStartingX = event.getX();
+                     mMovementStartValue = getBoundaryPosition(mCurrentDraggingBoundary);
+                     updateListener(MotionEvent.ACTION_DOWN, event.getX());
+-                    mMotionRange = getAllowedValues(mCurrentDraggingBoundary);
+                 }
+                 return true;
+             case MotionEvent.ACTION_MOVE:
+@@ -189,8 +186,7 @@ public class CropView extends View {
+                                 : event.getX(pointerIndex) - mStartingX;
+                         float delta = pixelDistanceToFraction((int) deltaPx,
+                                 mCurrentDraggingBoundary);
+-                        setBoundaryPosition(mCurrentDraggingBoundary,
+-                                mMotionRange.clamp(mMovementStartValue + delta));
++                        setBoundaryPosition(mCurrentDraggingBoundary, mMovementStartValue + delta);
+                         updateListener(MotionEvent.ACTION_MOVE, event.getX(pointerIndex));
+                         invalidate();
+                     }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt b/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt
+index 66806b1fc..59f50f075 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt
+@@ -24,6 +24,7 @@ import com.android.systemui.qs.pipeline.shared.TileSpec
+ import com.android.systemui.qs.shared.model.TileCategory
+ import com.android.systemui.qs.tileimpl.QSTileImpl
+ import com.android.systemui.qs.tiles.AirplaneModeTile
++import com.android.systemui.qs.tiles.CaffeineTile
+ import com.android.systemui.qs.tiles.BluetoothTile
+ import com.android.systemui.qs.tiles.CastTile
+ import com.android.systemui.qs.tiles.DataSaverTile
+@@ -124,6 +125,12 @@ interface ConnectivityModule {
+     @StringKey(HotspotTile.TILE_SPEC)
+     fun bindHotspotTile(hotspotTile: HotspotTile): QSTileImpl<*>
+ 
++    /** Inject CaffeineTile into tileMap in QSModule */
++    @Binds
++    @IntoMap
++    @StringKey(CaffeineTile.TILE_SPEC)
++    fun bindCaffeineTile(caffeineTile: CaffeineTile): QSTileImpl<*>
++
+     /** Inject AirplaneModeTile into tileMap in QSModule */
+     @Binds
+     @IntoMap
+@@ -191,6 +198,21 @@ interface ConnectivityModule {
+         const val CAST_TILE_SPEC = "cast"
+         const val BLUETOOTH_TILE_SPEC = "bt"
+ 
++        @Provides
++        @IntoMap
++        @StringKey(CaffeineTile.TILE_SPEC)
++        fun provideCaffeineTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
++            QSTileConfig(
++                tileSpec = TileSpec.create(CaffeineTile.TILE_SPEC),
++                uiConfig =
++                    QSTileUIConfig.Resource(
++                        iconRes = R.drawable.ic_qs_caffeine,
++                        labelRes = R.string.quick_settings_caffeine_label,
++                    ),
++                instanceId = uiEventLogger.getNewInstanceId(),
++                category = TileCategory.DISPLAY,
++            )
++
+         @Provides
+         @IntoMap
+         @StringKey(AIRPLANE_MODE_TILE_SPEC)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ActivatableNotificationView.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ActivatableNotificationView.java
+index 5b460de2e..23378edbb 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ActivatableNotificationView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ActivatableNotificationView.java
+@@ -164,6 +164,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView
+         mNormalColor = SurfaceEffectColors.surfaceEffect1(getContext());
+         mOpaqueColor = mContext.getColor(
+                 com.android.internal.R.color.materialColorSurfaceContainer);
++        if (Color.alpha(mNormalColor) == 255) mOpaqueColor = mNormalColor; // e-ink: paper, not grey
+         mTintedRippleColor = mContext.getColor(
+                 R.color.notification_ripple_tinted_color);
+         mNormalRippleColor = mContext.getColor(
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+index 442c3ad64..5f6d0e391 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+@@ -22,6 +22,7 @@ import static com.android.systemui.util.ColorUtilKt.hexColorString;
+ import android.content.Context;
+ import android.content.res.ColorStateList;
+ import android.graphics.Canvas;
++import android.graphics.Paint;
+ import android.graphics.Path;
+ import android.graphics.Rect;
+ import android.graphics.drawable.Drawable;
+@@ -56,6 +57,9 @@ import java.util.Arrays;
+  */
+ public class NotificationBackgroundView extends View implements Dumpable,
+         ExpandableNotificationRow.DismissButtonTargetVisibilityListener, ParentAlphaListener {
++    private final Paint mLine = new Paint(); // black
++    private final int mLineInset = getResources().getDimensionPixelSize(
++            com.android.internal.R.dimen.notification_content_margin_start);
+ 
+     private final boolean mDontModifyCorners;
+     private Drawable mBackground;
+@@ -156,6 +160,12 @@ public class NotificationBackgroundView extends View implements Dumpable,
+         }
+     }
+ 
++    /** Shadows are off on e-ink: a line separates one notification from the next. */
++    private void drawSeparator(Canvas canvas, Rect bounds) {
++        canvas.drawRect(bounds.left + mLineInset, bounds.bottom - 2, bounds.right - mLineInset,
++                bounds.bottom, mLine);
++    }
++
+     @Override
+     protected void onDraw(Canvas canvas) {
+         float clipTop = Math.max(mClipTopAmount, mTopOverlap);
+@@ -180,6 +190,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
+ 
+                     mBackground.setBounds(bounds);
+                     mBackground.draw(canvas);
++                    drawSeparator(canvas, bounds);
+                 }
+                 canvas.restore();
+                 return;
+@@ -202,6 +213,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
+             if (mBackground != null) {
+                 mBackground.setBounds(backgroundBounds);
+                 mBackground.draw(canvas);
++                drawSeparator(canvas, backgroundBounds);
+             }
+ 
+             canvas.restore();
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
+index a1675766b..f372d4383 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
+@@ -64,15 +64,24 @@ sealed interface BatteryColors {
+         }
+ 
+         data object Charging : LightTheme() {
+-            override val fill = Color(0xFF18CC47)
++            // E-ink: no colours, the bolt or the plus beside it already tells
++            override val glyph = Color.White.copy(alpha = 0.9f)
++            override val fill = Color.Black
++            override val backgroundWithGlyph = highAlphaBg
+         }
+ 
+         data object Error : LightTheme() {
+-            override val fill = Color(0xFFFF0E01)
++            // E-ink: no colours, the bolt or the plus beside it already tells
++            override val glyph = Color.White.copy(alpha = 0.9f)
++            override val fill = Color.Black
++            override val backgroundWithGlyph = highAlphaBg
+         }
+ 
+         data object PowerSave : LightTheme() {
+-            override val fill = Color(0xFFFFC917)
++            // E-ink: no colours, the bolt or the plus beside it already tells
++            override val glyph = Color.White.copy(alpha = 0.9f)
++            override val fill = Color.Black
++            override val backgroundWithGlyph = highAlphaBg
+         }
+ 
+         companion object {
+@@ -100,15 +109,15 @@ sealed interface BatteryColors {
+         }
+ 
+         data object Charging : DarkTheme() {
+-            override val fill = Color(0xFF18CC47)
++            override val fill = Color.White
+         }
+ 
+         data object Error : DarkTheme() {
+-            override val fill = Color(0xFFFF0E01)
++            override val fill = Color.White
+         }
+ 
+         data object PowerSave : DarkTheme() {
+-            override val fill = Color(0xFFFFC917)
++            override val fill = Color.White
+         }
+ 
+         companion object {
+diff --git a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
+index 1a5afa3ba..be1d16128 100644
+--- a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
++++ b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
+@@ -163,7 +163,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+     // Theme variant: Vibrant, Tonal, Expressive, etc
+     @VisibleForTesting
+     @ThemeStyle.Type
+-    protected int mThemeStyle = ThemeStyle.TONAL_SPOT;
++    protected int mThemeStyle = ThemeStyle.MONOCHROMATIC; // e-ink
+     // Accent colors overlay
+     private FabricatedOverlay mAccentOverlay;
+     // Neutral system colors overlay
+@@ -743,13 +743,30 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+         assignColorsToOverlay(mDynamicOverlay, dynamicColors);
+     }
+ 
++    /**
++     * E-ink: a light gray background is a dither pattern, and so is gray text. In the light theme
++     * surfaces are white, what is written on them is black, and lines are black.
++     */
++    private static int toEink(String name, int argb) {
++        final int luma = (Color.red(argb) * 299 + Color.green(argb) * 587
++                + Color.blue(argb) * 114) / 1000;
++        final int alpha = argb & 0xff000000;
++        if (name.matches("(accent|neutral|error).*_\\d+")) { // palettes: only the lightest shades
++            return luma >= 0xe0 ? alpha | 0xffffff : argb;
++        }
++        if (name.startsWith("palette_key_color")) return argb;
++        final boolean black = name.startsWith("outline") || name.equals("control_activated")
++                || luma < 0x80;
++        return black ? alpha : alpha | 0xffffff;
++    }
++
+     private void assignColorsToOverlay(FabricatedOverlay overlay,
+             Map<String, DynamicColor> colors) {
+         colors.forEach((name, color) -> {
+             String prefix = "android:color/system_" + name;
+ 
+             overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
+-                    color.getArgb(mLightColorScheme.getMaterialScheme()), null);
++                    toEink(name, color.getArgb(mLightColorScheme.getMaterialScheme())), null);
+             overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
+                     color.getArgb(mDarkColorScheme.getMaterialScheme()), null);
+         });
+@@ -781,16 +798,17 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+                     && res.getColor(android.R.color.system_outline_variant_dark, theme)
+                     == dynamicColors.outlineVariant().getArgb(mDarkColorScheme.getMaterialScheme())
+                     && res.getColor(android.R.color.system_outline_variant_light, theme)
+-                    == dynamicColors.outlineVariant().getArgb(mLightColorScheme.getMaterialScheme())
++                    == toEink("outline_variant", dynamicColors.outlineVariant().getArgb(
++                    mLightColorScheme.getMaterialScheme()))
+                     && res.getColor(android.R.color.system_primary_container_dark, theme)
+                     == dynamicColors.primaryContainer().getArgb(
+                     mDarkColorScheme.getMaterialScheme())
+                     && res.getColor(android.R.color.system_primary_container_light, theme)
+-                    == dynamicColors.primaryContainer().getArgb(
+-                    mLightColorScheme.getMaterialScheme())
++                    == toEink("primary_container", dynamicColors.primaryContainer().getArgb(
++                    mLightColorScheme.getMaterialScheme()))
+                     && res.getColor(android.R.color.system_primary_fixed, theme)
+-                    == dynamicColors.primaryFixed().getArgb(
+-                    mLightColorScheme.getMaterialScheme()))) {
++                    == toEink("primary_fixed", dynamicColors.primaryFixed().getArgb(
++                    mLightColorScheme.getMaterialScheme())))) {
+                 return false;
+             }
+         }
+@@ -926,11 +944,11 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+                 style = ThemeStyle.valueOf(
+                         object.getString(OVERLAY_CATEGORY_THEME_STYLE));
+                 if (!validStyles.contains(style)) {
+-                    style = ThemeStyle.TONAL_SPOT;
++                    style = ThemeStyle.MONOCHROMATIC;
+                 }
+             } catch (JSONException | IllegalArgumentException e) {
+                 Log.i(TAG, "Failed to parse THEME_CUSTOMIZATION_OVERLAY_PACKAGES.", e);
+-                style = ThemeStyle.TONAL_SPOT;
++                style = ThemeStyle.MONOCHROMATIC;
+             }
+         }
+         return style;
+@@ -956,7 +974,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+         Pair<Integer, String> fallbackTheme = themeMap.get("*");
+         if (fallbackTheme == null) {
+             Log.d(TAG, "Theming wildcard not found. Fallback to TONAL_SPOT|" + COLOR_SOURCE_HOME);
+-            fallbackTheme = new Pair<>(ThemeStyle.TONAL_SPOT, COLOR_SOURCE_HOME);
++            fallbackTheme = new Pair<>(ThemeStyle.MONOCHROMATIC, COLOR_SOURCE_HOME);
+         }
+ 
+         String deviceColorPropertyValue = mSystemPropertiesHelper.get(deviceColorProperty);
+diff --git a/services/core/java/com/android/server/am/HostingRecord.java b/services/core/java/com/android/server/am/HostingRecord.java
+index c4729f950..cf157c31f 100644
+--- a/services/core/java/com/android/server/am/HostingRecord.java
++++ b/services/core/java/com/android/server/am/HostingRecord.java
+@@ -438,7 +438,9 @@ public final class HostingRecord {
+      * @return whether the process should be spawned as a native service.
+      */
+     public boolean isNativeService() {
+-        return mIsNativeService;
++        // The native zygote (zygote_next) dies right after forking on 4.19 kernels: always use the
++        // ordinary one, which starts the same services.
++        return false;
+     }
+ 
+     /**
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index 66bc471d2..c08fe1ecc 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -1730,6 +1730,15 @@ public final class ProcessList extends ProcessListInternal
+         }
+     }
+ 
++    /** Group of the digitizer node (oem_2970 in ueventd.rc): the pen alone, not touch or keys. */
++    private static final int PEN_GID = 2970;
++
++    /** Onyx applications read the pen from the kernel and have no other way to draw. */
++    private static boolean isPenReader(String packageName) {
++        return "com.onyx.android.note".equals(packageName)
++                || "com.onyx.kreader".equals(packageName);
++    }
++
+     private int[] computeGidsForProcess(int mountExternal, int uid, int[] permGids,
+             boolean externalStorageAccess) {
+         ArrayList<Integer> gidList = new ArrayList<>(permGids.length + 5);
+@@ -1873,6 +1882,9 @@ public final class ProcessList extends ProcessListInternal
+                 final int[] finalPermGids = ArrayUtils.defeatNullable(permGids);
+                 gids = computeGidsForProcess(mountExternal, uid, finalPermGids,
+                         externalStorageAccess);
++                if (isPenReader(app.info.packageName)) {
++                    gids = ArrayUtils.appendInt(gids, PEN_GID);
++                }
+             }
+             app.setMountMode(mountExternal);
+             checkSlow(startUptime, "startProcess: building args");
+diff --git a/services/core/java/com/android/server/display/DisplayPowerController.java b/services/core/java/com/android/server/display/DisplayPowerController.java
+index 77651cb79..72b8bde83 100644
+--- a/services/core/java/com/android/server/display/DisplayPowerController.java
++++ b/services/core/java/com/android/server/display/DisplayPowerController.java
+@@ -1769,6 +1769,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+         // reporting the display is ready because we only need to ensure the screen is in the
+         // right power state even as it continues to converge on the desired brightness.
+         final boolean ready = mPendingScreenOnUnblocker == null
++                && mPendingScreenOffUnblocker == null
+                 && mPendingScreenOnUnblockerByDisplayOffload == null
+                 && (!mColorFadeEnabled || !mColorFadeOffAnimator.isStarted())
+                 && mPowerState.waitUntilClean(mCleanListener);
+@@ -2108,6 +2109,8 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+                     setReportedScreenState(REPORTED_TO_POLICY_SCREEN_TURNING_OFF);
+                     blockScreenOff();
+                     mWindowManagerPolicy.screenTurningOff(mDisplayId, mPendingScreenOffUnblocker);
++                    // Really wait: the page to be left on the e-ink panel is being drawn.
++                    return false;
+                 } else if (mPendingScreenOffUnblocker != null) {
+                     // Abort doing the state change until screen off is unblocked.
+                     return false;
+@@ -3319,8 +3322,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+         }
+ 
+         boolean isColorFadeEnabled(Context context) {
+-            return !ActivityManager.isLowRamDeviceStatic()
+-                    || context.getResources().getBoolean(R.bool.config_forceColorFade);
++            return false; // e-ink: no fading to black over the page left on the panel
+         }
+ 
+         ChargingStateReceiver getChargingStateReceiver(DisplayPowerController dpc) {
+diff --git a/services/core/java/com/android/server/display/LocalDisplayAdapter.java b/services/core/java/com/android/server/display/LocalDisplayAdapter.java
+index b1aa894e0..dc73cf6c3 100644
+--- a/services/core/java/com/android/server/display/LocalDisplayAdapter.java
++++ b/services/core/java/com/android/server/display/LocalDisplayAdapter.java
+@@ -142,6 +142,10 @@ final class LocalDisplayAdapter extends DisplayAdapter {
+         }
+     }
+ 
++    // The composer of the Boox Max Lumi 2 shows this timing of the panel as a second screen.
++    private static final int EINK_LINES_WIDTH = 326;
++    private static final int EINK_LINES_HEIGHT = 1662;
++
+     private void tryConnectDisplayLocked(long physicalDisplayId) {
+         final IBinder displayToken =
+                 mSurfaceControlProxy.getPhysicalDisplayToken(physicalDisplayId);
+@@ -163,6 +167,12 @@ final class LocalDisplayAdapter extends DisplayAdapter {
+                 Slog.w(TAG, "No valid modes found for display device " + physicalDisplayId);
+                 return;
+             }
++            for (SurfaceControl.DisplayMode mode : dynamicInfo.supportedDisplayModes) {
++                if (mode.width == EINK_LINES_WIDTH && mode.height == EINK_LINES_HEIGHT) {
++                    // The signals for the e-ink panel, which the kernel drives by itself.
++                    return;
++                }
++            }
+             if (dynamicInfo.activeDisplayModeId < 0) {
+                 // There is no active mode, and for now we don't have the
+                 // policy to set one.
+@@ -2017,8 +2027,9 @@ final class LocalDisplayAdapter extends DisplayAdapter {
+             mDisplayToken = displayToken;
+             mSurfaceControlProxy = surfaceControlProxy;
+ 
+-            mUseSurfaceControlBrightness = mSurfaceControlProxy
+-                    .getDisplayBrightnessSupport(mDisplayToken);
++            // The composer only dims the backlight of an LCD that is not there. The front light of the
++            // e-ink panel is lit by LightsService (EinkFrontLight).
++            mUseSurfaceControlBrightness = false;
+ 
+             if (!mUseSurfaceControlBrightness && isFirstDisplay) {
+                 LightsManager lights = LocalServices.getService(LightsManager.class);
+diff --git a/services/core/java/com/android/server/lights/EinkFrontLight.java b/services/core/java/com/android/server/lights/EinkFrontLight.java
+new file mode 100644
+index 000000000..382159017
+--- /dev/null
++++ b/services/core/java/com/android/server/lights/EinkFrontLight.java
+@@ -0,0 +1,72 @@
++/*
++ * Onyx Boox Max Lumi 2: front light of the e-ink panel (LM3630, two channels).
++ */
++package com.android.server.lights;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.database.ContentObserver;
++import android.os.FileUtils;
++import android.os.Handler;
++import android.provider.Settings;
++import android.util.Slog;
++
++import com.android.server.IoThread;
++
++import java.io.File;
++import java.io.IOException;
++
++/** Brings system brightness and warmth to the two kernel controls (0..32). */
++final class EinkFrontLight {
++    private static final String TAG = "EinkFrontLight";
++    private static final String DIR = "/sys/devices/platform/soc/soc:onyx_bl/backlight/";
++    private static final File LEVEL = new File(DIR + "onyx_bl_br/brightness");
++    private static final File WARM_NODE = new File(DIR + "onyx_bl_ct/brightness"); // 32 = warm
++    private static final String WARMTH = "eink_warmth"; // Settings.Global, 0 = cold, 32 = warm
++    private static final int MAX = 32;
++    private static final int MIN_SETTING = 10; // config_screenBrightnessSettingMinimum = off
++
++    private int mLastLevel = -1;
++    private int mWarmth = -1; // not read yet
++
++    /** brightness: 0..1, negative when the screen is off. */
++    synchronized void setBrightness(float brightness) {
++        int setting = brightness < 0 ? 0 : Math.round(1 + brightness * 254);
++        int level = Math.round((setting - MIN_SETTING) * MAX / (float) (255 - MIN_SETTING));
++        level = Math.max(0, Math.min(MAX, level));
++        if (level == mLastLevel) return;
++        // The chip loses power in deep sleep: warmth first, or the light comes back with another tint.
++        if (mLastLevel <= 0 && level > 0 && mWarmth >= 0) write(WARM_NODE, mWarmth);
++        if (write(LEVEL, level)) mLastLevel = level;
++    }
++
++    void observeWarmth(Context context) {
++        ContentResolver resolver = context.getContentResolver();
++        Handler handler = new Handler(IoThread.get().getLooper());
++        Runnable apply = () -> {
++            int warmth = Settings.Global.getInt(resolver, WARMTH, MAX / 2);
++            synchronized (this) {
++                mWarmth = Math.max(0, Math.min(MAX, warmth));
++                write(WARM_NODE, mWarmth);
++            }
++        };
++        resolver.registerContentObserver(Settings.Global.getUriFor(WARMTH), false,
++                new ContentObserver(handler) {
++                    @Override
++                    public void onChange(boolean selfChange) {
++                        apply.run();
++                    }
++                });
++        handler.post(apply);
++    }
++
++    private static boolean write(File node, int value) {
++        try {
++            FileUtils.stringToFile(node, Integer.toString(value));
++            return true;
++        } catch (IOException e) {
++            Slog.w(TAG, "write failed: " + node + ": " + e.getMessage());
++            return false;
++        }
++    }
++}
+diff --git a/services/core/java/com/android/server/lights/LightsService.java b/services/core/java/com/android/server/lights/LightsService.java
+index 6727bbf74..ad4b609fe 100644
+--- a/services/core/java/com/android/server/lights/LightsService.java
++++ b/services/core/java/com/android/server/lights/LightsService.java
+@@ -65,6 +65,7 @@ import java.util.Map;
+ import java.util.function.Supplier;
+ 
+ public class LightsService extends SystemService {
++    private final EinkFrontLight mEinkFrontLight = new EinkFrontLight();
+     static final String TAG = "LightsService";
+     static final boolean DEBUG = false;
+ 
+@@ -669,6 +670,9 @@ public class LightsService extends SystemService {
+                 Slog.w(TAG, "Brightness is not valid: " + brightness);
+                 return;
+             }
++            if (mHwLight.type == LightsManager.LIGHT_ID_BACKLIGHT) {
++                mEinkFrontLight.setBrightness(brightness);
++            }
+             synchronized (this) {
+                 // LOW_PERSISTENCE cannot be manually set
+                 if (brightnessMode == BRIGHTNESS_MODE_LOW_PERSISTENCE) {
+@@ -939,6 +943,9 @@ public class LightsService extends SystemService {
+ 
+     @Override
+     public void onBootPhase(int phase) {
++        if (phase == PHASE_SYSTEM_SERVICES_READY) {
++            mEinkFrontLight.observeWarmth(getContext());
++        }
+     }
+ 
+     private int getVrDisplayMode() {
+diff --git a/services/core/java/com/android/server/theming/ThemeOverlayHelper.java b/services/core/java/com/android/server/theming/ThemeOverlayHelper.java
+index 262351d77..6416fe90c 100644
+--- a/services/core/java/com/android/server/theming/ThemeOverlayHelper.java
++++ b/services/core/java/com/android/server/theming/ThemeOverlayHelper.java
+@@ -160,12 +160,14 @@ public class ThemeOverlayHelper {
+                     && checkColorMatch(res, android.R.color.system_outline_variant_dark,
+                     darkScheme.getMaterialScheme().getOutlineVariant()) && checkColorMatch(res,
+                     android.R.color.system_outline_variant_light,
+-                    lightScheme.getMaterialScheme().getOutlineVariant())
++                    toEink("outline_variant",
++                            lightScheme.getMaterialScheme().getOutlineVariant()))
+ 
+                     && checkColorMatch(res, android.R.color.system_primary_container_dark,
+                     darkScheme.getMaterialScheme().getPrimaryContainer()) && checkColorMatch(res,
+                     android.R.color.system_primary_container_light,
+-                    lightScheme.getMaterialScheme().getPrimaryContainer());
++                    toEink("primary_container",
++                            lightScheme.getMaterialScheme().getPrimaryContainer()));
+ 
+             return result;
+         } catch (Resources.NotFoundException e) {
+@@ -365,6 +367,23 @@ public class ThemeOverlayHelper {
+         }
+     }
+ 
++    /**
++     * E-ink: a light gray background is a dither pattern, and so is gray text. In the light theme
++     * surfaces are white, what is written on them is black, and lines are black.
++     */
++    private static int toEink(String name, int argb) {
++        final int luma = (((argb >> 16) & 0xff) * 299 + ((argb >> 8) & 0xff) * 587
++                + (argb & 0xff) * 114) / 1000;
++        final int alpha = argb & 0xff000000;
++        if (name.matches("(accent|neutral|error).*_\\d+")) { // palettes: only the lightest shades
++            return luma >= 0xe0 ? alpha | 0xffffff : argb;
++        }
++        if (name.startsWith("palette_key_color")) return argb;
++        final boolean black = name.startsWith("outline") || name.equals("control_activated")
++                || luma < 0x80;
++        return black ? alpha : alpha | 0xffffff;
++    }
++
+     private void assignColorsToOverlay(FabricatedOverlay overlay,
+             Map<String, DynamicColor> colors, ColorScheme lightColorScheme,
+             ColorScheme darkColorScheme, String category) {
+@@ -383,7 +402,8 @@ public class ThemeOverlayHelper {
+         Trace.traceBegin(Trace.TRACE_TAG_SYSTEM_SERVER, "ThemeManager: assign_" + category);
+         resolvedColors.forEach((name, argbs) -> {
+             String prefix = "android:color/system_" + name;
+-            overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8, argbs[0], null);
++            overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
++                    toEink(name, argbs[0]), null);
+             overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8, argbs[1], null);
+         });
+         Trace.traceEnd(Trace.TRACE_TAG_SYSTEM_SERVER);
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+index 48466df49..976aac9b5 100644
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -7535,8 +7535,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+                 }
+ 
+                 if (!isBuildConsistent) {
+-                    Slog.e(TAG, "Build fingerprint is not consistent, warning user");
+-                    mUiHandler.post(() -> {
++                    // Expected here: the system is ours, the vendor partition is still Onyx's.
++                    Slog.w(TAG, "Build fingerprint is not consistent");
++                    if (false) mUiHandler.post(() -> {
+                         if (mShowDialogs) {
+                             AlertDialog d = new BaseErrorDialog(mUiContext);
+                             d.getWindow().setType(WindowManager.LayoutParams.TYPE_SYSTEM_ERROR);
+diff --git a/services/core/java/com/android/server/wm/EinkSleepScreen.java b/services/core/java/com/android/server/wm/EinkSleepScreen.java
+new file mode 100644
+index 000000000..199dc8b9a
+--- /dev/null
++++ b/services/core/java/com/android/server/wm/EinkSleepScreen.java
+@@ -0,0 +1,63 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.wm;
++
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.os.Handler;
++import android.os.UserHandle;
++import android.util.Slog;
++
++import com.android.server.policy.WindowManagerPolicy.ScreenOffListener;
++
++import java.util.concurrent.atomic.AtomicBoolean;
++
++/**
++ * An e-ink panel keeps its last image when it is switched off. Before that happens, lets the home
++ * application draw the page to be left on it, and waits for it for a short while.
++ */
++final class EinkSleepScreen {
++    private static final String TAG = "EinkSleepScreen";
++    private static final String HOME = "org.booxaosp.home";
++    private static final String ACTION = HOME + ".action.SLEEP";
++    private static final long TIMEOUT_MS = 2000;
++
++    static void show(Context context, Handler handler, ScreenOffListener listener) {
++        final AtomicBoolean done = new AtomicBoolean();
++        final Runnable timeout = () -> {
++            if (done.compareAndSet(false, true)) {
++                Slog.w(TAG, "No page drawn in time");
++                listener.onScreenOff();
++            }
++        };
++        handler.postDelayed(timeout, TIMEOUT_MS);
++        final Intent intent = new Intent(ACTION)
++                .setClassName(HOME, HOME + ".SleepReceiver")
++                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
++        handler.post(() -> context.sendOrderedBroadcastAsUser(intent, UserHandle.CURRENT, null,
++                new BroadcastReceiver() {
++                    @Override
++                    public void onReceive(Context c, Intent i) {
++                        handler.removeCallbacks(timeout);
++                        if (done.compareAndSet(false, true)) listener.onScreenOff();
++                    }
++                }, handler, 0, null, null));
++    }
++
++    private EinkSleepScreen() {}
++}
+diff --git a/services/core/java/com/android/server/wm/SharedMemoryBackedCurrentAnimatorScale.java b/services/core/java/com/android/server/wm/SharedMemoryBackedCurrentAnimatorScale.java
+index 9113b49e2..5d354c921 100644
+--- a/services/core/java/com/android/server/wm/SharedMemoryBackedCurrentAnimatorScale.java
++++ b/services/core/java/com/android/server/wm/SharedMemoryBackedCurrentAnimatorScale.java
+@@ -28,7 +28,7 @@ import com.android.internal.os.ApplicationSharedMemory;
+  */
+ final class SharedMemoryBackedCurrentAnimatorScale {
+     private boolean mAnimationsDisabled = false;
+-    private float mCurrentAnimatorScale = 1.f;
++    private float mCurrentAnimatorScale = 0f; // e-ink: no animations by default
+ 
+     void setAnimationsDisabled(boolean disabled) {
+         if (mAnimationsDisabled == disabled) {
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+index 9ebefe8ff..07b501d04 100644
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -3677,7 +3677,8 @@ public class WindowManagerService extends IWindowManager.Stub
+ 
+     @Override
+     public void screenTurningOff(int displayId, ScreenOffListener listener) {
+-        mTaskSnapshotController.screenTurningOff(displayId, listener);
++        mTaskSnapshotController.screenTurningOff(displayId, displayId == DEFAULT_DISPLAY
++                ? () -> EinkSleepScreen.show(mContext, mH, listener) : listener);
+     }
+ 
+     @Override
+diff --git a/services/core/jni/com_android_server_power_PowerManagerService.cpp b/services/core/jni/com_android_server_power_PowerManagerService.cpp
+index a11b40ea4..ba9986918 100644
+--- a/services/core/jni/com_android_server_power_PowerManagerService.cpp
++++ b/services/core/jni/com_android_server_power_PowerManagerService.cpp
+@@ -25,6 +25,7 @@
+ #include <aidl/android/system/suspend/ISystemSuspend.h>
+ #include <aidl/android/system/suspend/IWakeLock.h>
+ #include <android-base/chrono_utils.h>
++#include <android-base/file.h>
+ #include <android/binder_manager.h>
+ #include <android/system/suspend/ISuspendControlService.h>
+ #include <android/system/suspend/internal/ISuspendControlServiceInternal.h>
+@@ -184,6 +185,16 @@ void disableAutoSuspend() {
+     }
+ }
+ 
++// The Onyx kernel keeps a power state of its own. Suspending moves it from "on" to "mem" and cuts the
++// power of touch and pen; waking up does not move it back. It must be told, by turning off the kernel's
++// autosleep, even though it is never turned on here. Call it only after disableAutoSuspend(): that
++// waits for a suspend being entered, which would set "mem" again.
++static void resumeOnyxInput() {
++    if (!android::base::WriteStringToFile("off", "/sys/power/autosleep")) {
++        ALOGW("Touch and pen may stay off: cannot write /sys/power/autosleep: %s", strerror(errno));
++    }
++}
++
+ // ----------------------------------------------------------------------------
+ 
+ static void nativeInit(JNIEnv* env, jobject obj) {
+@@ -211,6 +222,7 @@ static void nativeSetAutoSuspend(JNIEnv* /* env */, jclass /* clazz */, jboolean
+     } else {
+         android::base::Timer t;
+         disableAutoSuspend();
++        resumeOnyxInput();
+         if (t.duration() > 100ms) {
+             ALOGD("Excessive delay in autosuspend_disable() while turning screen on");
+         }

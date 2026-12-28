@@ -1,0 +1,8 @@
+# Waveform of the panel, read by the kernel when it starts
+/waveform(/.*)?     u:object_r:rootfs:s0
+# Graphic memory of kernels before 5.10; Android 17 dropped the label
+/dev/ion            u:object_r:ion_device:s0
+# Links the vendor partition of Android 11 expects in the root
+/dsp                u:object_r:rootfs:s0
+/persist            u:object_r:rootfs:s0
+/firmware           u:object_r:rootfs:s0

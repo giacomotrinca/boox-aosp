@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The typeface Android 17 is designed with, now under the Open Font License. AOSP does not carry it
+     and falls back to Roboto. Weights: Material 3, with text a little heavier, for e-ink. -->
+<fonts-modification version="1">
+    <family customizationType="new-named-family" name="variable-display-large">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-display-large-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-display-medium">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-display-medium-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-display-small">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-display-small-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-headline-large">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-headline-large-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-headline-medium">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-headline-medium-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-headline-small">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="400" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-headline-small-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="500" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-title-large">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-title-large-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-title-medium">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-title-medium-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="850" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-title-small">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-title-small-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="850" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-body-large">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-body-large-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-body-medium">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-body-medium-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-body-small">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-body-small-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-label-large">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-label-large-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="850" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-label-medium">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-label-medium-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="850" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-label-small">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="variable-label-small-emphasized">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="850" /></font>
+    </family>
+    <family customizationType="new-named-family" name="google-sans">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="google-sans-medium">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="google-sans-bold">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="850" /></font>
+    </family>
+    <family customizationType="new-named-family" name="google-sans-text">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="google-sans-text-medium">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="550" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="google-sans-flex">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="google-sans-clock">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+    <family customizationType="new-named-family" name="google-sans-flex-clock">
+        <font weight="400" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="450" /></font>
+        <font weight="700" style="normal">GoogleSansFlex.ttf<axis tag="wght" stylevalue="700" /></font>
+    </family>
+</fonts-modification>

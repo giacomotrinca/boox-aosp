@@ -1,0 +1,40 @@
+diff --git a/compatibility_matrices/Android.bp b/compatibility_matrices/Android.bp
+index e34fdcac..d4066ae3 100644
+--- a/compatibility_matrices/Android.bp
++++ b/compatibility_matrices/Android.bp
+@@ -32,6 +32,7 @@ vintf_compatibility_matrix {
+ // Phony target that installs all system compatibility matrix files
+ // These are the FCMs for in-development devices.
+ SYSTEM_MATRIX_DEPS_A18 = [
++    "framework_compatibility_matrix.5.xml",
+     "framework_compatibility_matrix.7.xml",
+     "framework_compatibility_matrix.8.xml",
+     "framework_compatibility_matrix.202404.xml",
+@@ -43,6 +44,7 @@ SYSTEM_MATRIX_DEPS_A18 = [
+ 
+ // These are the FCMs that are still supported during QPRs
+ SYSTEM_MATRIX_DEPS_A17 = [
++    "framework_compatibility_matrix.5.xml",
+     "framework_compatibility_matrix.7.xml",
+     "framework_compatibility_matrix.8.xml",
+     "framework_compatibility_matrix.202404.xml",
+@@ -141,3 +143,10 @@ vintf_compatibility_matrix {
+     srcs: ["compatibility_matrix.202704.xml"],
+     kernel_configs: ["kernel_config_c_6.18"],
+ }
++
++// Vendor partitions of Android 11, with their own (4.19) kernel.
++vintf_compatibility_matrix {
++    name: "framework_compatibility_matrix.5.xml",
++    stem: "compatibility_matrix.5.xml",
++    srcs: ["compatibility_matrix.5.xml"],
++}
+diff --git a/compatibility_matrices/compatibility_matrix.5.xml b/compatibility_matrices/compatibility_matrix.5.xml
+new file mode 100644
+index 00000000..06484add
+--- /dev/null
++++ b/compatibility_matrices/compatibility_matrix.5.xml
+@@ -0,0 +1,3 @@
++<compatibility-matrix version="1.0" type="framework" level="5">
++  <!-- Android 11. Nothing is required: Google no longer tests these vendor partitions. -->
++</compatibility-matrix>

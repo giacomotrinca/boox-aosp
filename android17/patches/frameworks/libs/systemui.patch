@@ -1,0 +1,13 @@
+diff --git a/iconloaderlib/res/values-v31/colors.xml b/iconloaderlib/res/values-v31/colors.xml
+index 0bcd4a0..416f58e 100644
+--- a/iconloaderlib/res/values-v31/colors.xml
++++ b/iconloaderlib/res/values-v31/colors.xml
+@@ -17,7 +17,7 @@
+ */
+ -->
+ <resources>
+-    <color name="themed_icon_color">@android:color/system_accent1_700</color>
++    <color name="themed_icon_color">@android:color/black</color>
+     <color name="themed_icon_background_color">@android:color/system_accent1_100</color>
+     <color name="themed_icon_adaptive_background_color">@android:color/system_accent1_500</color>
+     <color name="themed_badge_icon_color">@android:color/system_accent1_700</color>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Onyx Boox Max Lumi 2: e-ink tablet without a modem. -->
+<resources>
+    <!-- Without these com.android.phone hangs waiting for IRadio (ANR). -->
+    <bool name="config_voice_capable">false</bool>
+    <bool name="config_sms_capable">false</bool>
+    <bool name="config_mobile_data_capable">false</bool>
+    <!-- Gesture navigation. -->
+    <integer name="config_navBarInteractionMode">2</integer>
+    <!-- E-ink: no animations. -->
+    <item name="config_appTransitionAnimationDurationScaleDefault" format="float" type="dimen">0.0</item>
+    <!-- E-ink: black switches and tiles, not teal (which turns into grey). -->
+    <color name="accent_device_default_light">#ff000000</color>
+    <color name="accent_device_default">#ff000000</color>
+    <!-- BooxHome draws the lock screen; Android's own appears only with a PIN. -->
+    <bool name="config_disableLockscreenByDefault">true</bool>
+    <!-- Status bar for a 13 inch tablet, not for a phone. -->
+    <dimen name="status_bar_height_default">42dp</dimen>
+    <dimen name="status_bar_height_portrait">42dp</dimen>
+    <dimen name="status_bar_icon_size">33dp</dimen>
+    <dimen name="status_bar_icon_size_sp">33sp</dimen>
+    <dimen name="status_bar_system_icon_size">23dp</dimen>
+    <dimen name="status_bar_system_icon_intrinsic_size">26dp</dimen>
+    <!-- Shadows are gradients of gray: none. -->
+    <item name="ambient_shadow_alpha" format="float" type="dimen">0</item>
+    <item name="spot_shadow_alpha" format="float" type="dimen">0</item>
+    <!-- Notifications: black, and as large as the rest of the shade. -->
+    <color name="system_on_surface_light">#ff000000</color>
+    <color name="notification_default_color_light">#ff000000</color>
+    <color name="notification_default_color">#ff000000</color>
+    <dimen name="notification_text_size">18sp</dimen>
+    <dimen name="notification_title_text_size">19sp</dimen>
+    <dimen name="notification_subtext_size">16sp</dimen>
+
+    <!-- System colours without hue. -->
+    <string-array name="theming_defaults">
+        <item>*|MONOCHROMATIC|#000000</item>
+    </string-array>
+
+    <!-- The typeface of Android 17: see fonts/fonts_customization.xml. -->
+    <string name="config_headlineFontFamily" translatable="false">google-sans-flex</string>
+    <string name="config_headlineFontFamilyMedium" translateable="false">google-sans-medium</string>
+    <string name="config_bodyFontFamily" translatable="false">google-sans-text</string>
+    <string name="config_bodyFontFamilyMedium" translatable="false">google-sans-text-medium</string>
+    <!-- The shade without blur: a white page. -->
+    <color name="shade_panel_fallback">#ffffffff</color>
+    <!-- No keys on the front: the bar and the gestures of Android 17. -->
+    <bool name="config_showNavigationBar">true</bool>
+</resources>

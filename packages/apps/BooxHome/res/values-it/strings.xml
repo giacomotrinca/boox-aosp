@@ -4,8 +4,6 @@
     <string name="write">Note</string>
     <string name="read">Libri</string>
     <string name="manga">Manga</string>
-    <string name="news">Notizie</string>
-    <string name="web">Web</string>
     <string name="all_apps">Tutte le app</string>
     <string name="rotate">Ruota</string>
     <string name="wifi">Wi‑Fi</string>
@@ -20,8 +18,6 @@
     <string name="cannot_share">Non riesco a condividerlo</string>
     <string name="app_info">Informazioni</string>
     <string name="uninstall">Disinstalla</string>
-    <string name="restore">Ripristina: %1$s</string>
-    <string name="choose_app">App per questa voce</string>
     <string name="charging">%1$s in carica</string>
     <string name="not_installed">App non installata</string>
     <string name="cannot_open">Non riesco ad aprirla</string>
@@ -52,4 +48,5 @@
     <string name="voice">Voce</string>
     <string name="shot">Schermata</string>
     <string name="cannot_open_file">Non riesco ad aprirlo</string>
+    <string name="last_note">Ultima nota</string>
 </resources>

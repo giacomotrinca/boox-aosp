@@ -1,0 +1,42 @@
+diff --git a/android/compliance_metadata.go b/android/compliance_metadata.go
+index cdbfec3..5c16a88 100644
+--- a/android/compliance_metadata.go
++++ b/android/compliance_metadata.go
+@@ -239,6 +239,9 @@ func (c *ComplianceMetadataInfo) AddBuiltFiles(files ...string) {
+ func (c *ComplianceMetadataInfo) SetPrebuiltSrc(ctx ModuleContext, src string) {
+ 	if module, tag := SrcIsModuleWithTag(src); module != "" {
+ 		m := GetModuleProxyFromPathDep(ctx, module, tag)
++		if m.IsNil() { // allowed missing: the module fails only when it is built
++			return
++		}
+ 		baseModuleType := OtherModuleProviderOrDefault(ctx, m, CommonModuleInfoProvider).BaseModuleType
+ 		if ctx.OtherModuleType(m) == "cipd_package" || baseModuleType == "cipd_package" ||
+ 			ctx.OtherModuleType(m) == "filegroup" || baseModuleType == "filegroup" {
+diff --git a/java/base.go b/java/base.go
+index 01024d4..75d2a93 100644
+--- a/java/base.go
++++ b/java/base.go
+@@ -1273,6 +1273,10 @@ func (j *Module) collectBuilderFlags(ctx android.ModuleContext, deps deps) javaB
+ func (j *Module) computeAllowedDirectDeps(ctx android.ModuleContext, flags javaBuilderFlags) javaBuilderFlags {
+ 	if j.properties.Strict_deps != nil && (*j.properties.Strict_deps == "warn" || *j.properties.Strict_deps == "error") {
+ 		flags.strictDepsLevel = *j.properties.Strict_deps
++		// The plugin does not recognize the paths of an output folder outside the tree.
++		if filepath.IsAbs(ctx.Config().SoongOutDir()) && flags.strictDepsLevel == "error" {
++			flags.strictDepsLevel = "warn"
++		}
+ 	}
+ 
+ 	if flags.strictDepsLevel != "warn" && flags.strictDepsLevel != "error" {
+diff --git a/ui/build/ninja.go b/ui/build/ninja.go
+index 3265ac1..4af6b0e 100644
+--- a/ui/build/ninja.go
++++ b/ui/build/ninja.go
+@@ -353,6 +353,8 @@ func runNinja(ctx Context, config Config, ninjaArgs []string) {
+ 			"JAVA_HOME",
+ 			"LANG",
+ 			"LC_MESSAGES",
++			// Host /etc/mke2fs.conf may name features the bundled mke2fs does not know.
++			"MKE2FS_CONFIG",
+ 			"OUT_DIR",
+ 			"PATH",
+ 			"PWD",

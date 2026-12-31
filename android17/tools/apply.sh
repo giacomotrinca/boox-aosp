@@ -15,11 +15,11 @@ while read -r f; do
   else echo "FAILED $p"; bad=1; fi
 done < <(cd "$HERE/patches" && find . -name '*.patch' | sort)
 mkdir -p "$A/device/onyx/maxlumi2/private" "$A/packages/inputmethods/LatinIME/java/res/font"
-rsync -a --delete --exclude /private --exclude /su "$HERE/device/onyx/maxlumi2/" "$A/device/onyx/maxlumi2/"
+rsync -a --delete --exclude /private --exclude /su --exclude /fonts/choice "$HERE/device/onyx/maxlumi2/" "$A/device/onyx/maxlumi2/"
 for a in BooxHome BooxUi; do rsync -a --delete "$REPO_ROOT/packages/apps/$a" "$A/packages/apps/"; done
 rsync -a --delete "$REPO_ROOT/device/onyx/maxlumi2/su" "$A/device/onyx/maxlumi2/"
 # The keyboard writes with the same type
-cp "$REPO_ROOT/packages/apps/BooxUi/res/font/sofia.ttf" "$A/packages/inputmethods/LatinIME/java/res/font/"
+cp "$REPO_ROOT/packages/apps/BooxUi/res/font/atkinson.ttf" "$A/packages/inputmethods/LatinIME/java/res/font/"
 grep -qs java/res/font "$A/packages/inputmethods/LatinIME/.git/info/exclude" || echo /java/res/font/ >> "$A/packages/inputmethods/LatinIME/.git/info/exclude"
 
 # Tests, cars and emulators: nothing of them is in the image, but reading them takes more than 64 GB of memory.

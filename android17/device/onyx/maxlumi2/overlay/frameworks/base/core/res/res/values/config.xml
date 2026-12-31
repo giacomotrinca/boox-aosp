@@ -17,6 +17,8 @@
     <!-- config_supportAutoRotation stays true even without a motion sensor: false also ignores the rotation set by hand.
          No screen saver: the panel keeps the last page without power. -->
     <bool name="config_dreamsSupported">false</bool>
+    <!-- Held, the power button opens the boot menu (BootMenu in SystemUI): there is no assistant to call. -->
+    <integer name="config_longPressOnPowerBehavior">1</integer>
     <!-- Straight corners, like a sheet -->
     <dimen name="config_dialogCornerRadius">0dp</dimen>
     <!-- Doze: without this the tablet never goes into deep idle with the screen off. There is no motion sensor to wait for. -->

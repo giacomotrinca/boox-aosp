@@ -48,6 +48,69 @@ index 4f972b5..66cfff7 100644
          input.setSurfaceDamage(Region::INVALID_REGION);
      } else {
          // Here we do two things:
+diff --git a/libs/renderengine/include/renderengine/DisplaySettings.h b/libs/renderengine/include/renderengine/DisplaySettings.h
+index 072e5fd..a42b0e1 100644
+--- a/libs/renderengine/include/renderengine/DisplaySettings.h
++++ b/libs/renderengine/include/renderengine/DisplaySettings.h
+@@ -111,6 +111,9 @@ struct DisplaySettings {
+     // True if this display is a virtual, sampling, or transient output that should skip blur swap
+     // chain tracking.
+     bool skipBlurTracking = false;
++
++    // E-ink: round the finished frame to this many levels of gray. 0 = leave it as it is.
++    int32_t grays = 0;
+ };
+ 
+ static inline bool operator==(const DisplaySettings& lhs, const DisplaySettings& rhs) {
+@@ -123,7 +126,7 @@ static inline bool operator==(const DisplaySettings& lhs, const DisplaySettings&
+             lhs.orientation == rhs.orientation &&
+             lhs.targetLuminanceNits == rhs.targetLuminanceNits &&
+             lhs.skipBlurTracking == rhs.skipBlurTracking && lhs.dimmingStage == rhs.dimmingStage &&
+-            lhs.renderIntent == rhs.renderIntent;
++            lhs.renderIntent == rhs.renderIntent && lhs.grays == rhs.grays;
+ }
+ 
+ static const char* orientation_to_string(uint32_t orientation) {
+diff --git a/libs/renderengine/skia/SkiaRenderEngine.cpp b/libs/renderengine/skia/SkiaRenderEngine.cpp
+index d6cfad6..8153444 100644
+--- a/libs/renderengine/skia/SkiaRenderEngine.cpp
++++ b/libs/renderengine/skia/SkiaRenderEngine.cpp
+@@ -1020,6 +1020,27 @@ void SkiaRenderEngine::waitFence(SkiaGpuContext* context, base::borrowed_fd fenc
+     waitFenceImpl(context, fenceFd, options);
+ }
+ 
++// E-ink: leaves on the canvas only the grays that the fast waveforms can draw, evenly spaced from black to white.
++// The weights are those of the panel driver.
++static void roundGrays(SkCanvas* canvas, int32_t grays) {
++    static const sk_sp<SkRuntimeEffect> sEffect = [] {
++        auto [effect, error] = SkRuntimeEffect::MakeForBlender(SkString(R"(
++            uniform half steps;
++            half4 main(half4 src, half4 dst) {
++                half gray = dot(dst.rgb, half3(0.301, 0.590, 0.109));
++                return half4(half3(floor(gray * steps + 0.5) / steps), 1);
++            })"));
++        if (!effect) ALOGE("roundGrays: %s", error.c_str());
++        return effect;
++    }();
++    if (!sEffect) return;
++    SkRuntimeEffectBuilder builder(sEffect);
++    builder.uniform("steps") = static_cast<float>(grays - 1);
++    SkPaint paint;
++    paint.setBlender(builder.makeBlender());
++    canvas->drawPaint(paint);
++}
++
+ void SkiaRenderEngine::drawLayersInternal(
+         const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,
+         const DisplaySettings& display, const std::vector<LayerSettings>& layers,
+@@ -2088,6 +2109,7 @@ void SkiaRenderEngine::drawLayersInternal(
+     }
+ 
+     surfaceAutoSaveRestore.restore();
++    if (display.grays > 1) roundGrays(dstCanvas, display.grays);
+     mCapture.endCapture();
+ 
+     LOG_THREAD_STATE_AND_CRASH_IF(activeSurface != dstSurface);
 diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/reader/EventHub.cpp
 index d4673ba..6b4db01 100644
 --- a/services/inputflinger/reader/EventHub.cpp
@@ -78,10 +141,10 @@ index c6aa2b3..1ddb005 100644
          "DisplayHardware/HWC2.cpp",
 diff --git a/services/surfaceflinger/CompositionEngine/include/compositionengine/EpdcDamage.h b/services/surfaceflinger/CompositionEngine/include/compositionengine/EpdcDamage.h
 new file mode 100644
-index 0000000..70af033
+index 0000000..46ad67a
 --- /dev/null
 +++ b/services/surfaceflinger/CompositionEngine/include/compositionengine/EpdcDamage.h
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,29 @@
 +/*
 + * Onyx Boox e-ink panel: what changed on the internal display since the last panel update.
 + *
@@ -92,6 +155,7 @@ index 0000000..70af033
 +
 +#include <ui/Region.h>
 +#include <atomic>
++#include <functional>
 +
 +namespace android::epdc {
 +
@@ -102,9 +166,16 @@ index 0000000..70af033
 +// Compose one frame again, although no layer changed: something was held back from the panel.
 +inline std::atomic<bool> gRepaint{false};
 +
++// Decides what the panel does with the frame about to be composed, and so how many grays it can have.
++inline std::function<void()> gPlan;
++
++// Grays that the waveform of this frame can draw, 0 = all of them. A waveform does nothing on a pixel whose gray it does
++// not know, but the driver takes it as drawn and never corrects it: the frame has to be rounded first.
++inline int32_t gGrays = 0;
++
 +} // namespace android::epdc
 diff --git a/services/surfaceflinger/CompositionEngine/src/Output.cpp b/services/surfaceflinger/CompositionEngine/src/Output.cpp
-index 046441b..14c3398 100644
+index 046441b..469262c 100644
 --- a/services/surfaceflinger/CompositionEngine/src/Output.cpp
 +++ b/services/surfaceflinger/CompositionEngine/src/Output.cpp
 @@ -18,6 +18,7 @@
@@ -115,11 +186,22 @@ index 046441b..14c3398 100644
  #include <compositionengine/CompositionEngine.h>
  #include <compositionengine/CompositionRefreshArgs.h>
  #include <compositionengine/DisplayColorProfile.h>
-@@ -1150,6 +1151,18 @@ compositionengine::Output::ColorProfile Output::pickColorProfile(
+@@ -1148,8 +1149,29 @@ compositionengine::Output::ColorProfile Output::pickColorProfile(
+     return ColorProfile{outMode, outDataSpace, outRenderIntent};
+ }
  
++// The e-ink panel. The tablet reports two internal displays: the other one has another layer stack and never any layer,
++// but it is composed too, and must not take what is meant for the panel.
++static bool isPanel(const Output& output) {
++    const auto& state = output.getState();
++    const auto id = output.getDisplayIdVariant();
++    return state.isEnabled && state.layerFilter.toInternalDisplay &&
++            state.layerFilter.layerStack == ui::DEFAULT_LAYER_STACK && id && asPhysicalDisplayId(*id);
++}
++
  void Output::beginFrame() {
      auto& outputState = editState();
-+    if (outputState.isEnabled && outputState.layerFilter.toInternalDisplay) {
++    if (isPanel(*this)) {
 +        // Tell the e-ink panel which pixels changed, in panel coordinates.
 +        const Region panel(outputState.displaySpace.getBoundsAsRect());
 +        epdc::gDamage.orSelf(outputState.transform.transform(getDirtyRegion()).intersect(panel));
@@ -134,7 +216,27 @@ index 046441b..14c3398 100644
      const bool dirty = !getDirtyRegion().isEmpty();
      const bool empty = getOutputLayerCount() == 0;
      const bool wasEmpty = !outputState.lastCompositionHadVisibleLayers;
-@@ -1839,6 +1852,9 @@ void Output::renderCachedSets(const CompositionRefreshArgs& refreshArgs) {
+@@ -1172,6 +1194,10 @@ void Output::beginFrame() {
+ 
+     mRenderSurface->beginFrame(mMustRecompose);
+ 
++    if (mMustRecompose && isPanel(*this) && epdc::gPlan) {
++        epdc::gPlan();
++    }
++
+     if (mMustRecompose) {
+         outputState.lastCompositionHadVisibleLayers = !empty;
+     }
+@@ -1590,6 +1616,8 @@ renderengine::DisplaySettings Output::generateClientCompositionDisplaySettings(
+     // Derived classes (e.g., ScreenCaptureOutput) may override this.
+     clientCompositionDisplay.skipBlurTracking = false;
+ 
++    if (isPanel(*this)) clientCompositionDisplay.grays = epdc::gGrays;
++
+     return clientCompositionDisplay;
+ }
+ 
+@@ -1839,6 +1867,9 @@ void Output::renderCachedSets(const CompositionRefreshArgs& refreshArgs) {
  void Output::dirtyEntireOutput() {
      auto& outputState = editState();
      outputState.dirtyRegion.set(outputState.displaySpace.getBoundsAsRect());
@@ -146,10 +248,10 @@ index 046441b..14c3398 100644
  void Output::resetCompositionStrategy() {
 diff --git a/services/surfaceflinger/DisplayHardware/Epdc.cpp b/services/surfaceflinger/DisplayHardware/Epdc.cpp
 new file mode 100644
-index 0000000..41d01e0
+index 0000000..4476ce5
 --- /dev/null
 +++ b/services/surfaceflinger/DisplayHardware/Epdc.cpp
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,440 @@
 +#undef LOG_TAG
 +#define LOG_TAG "Epdc"
 +
@@ -165,6 +267,7 @@ index 0000000..41d01e0
 +#include <condition_variable>
 +#include <mutex>
 +#include <thread>
++#include <utility>
 +
 +#include "FrontEnd/LayerSnapshot.h"
 +#include "FrontEnd/LayerSnapshotBuilder.h"
@@ -181,6 +284,8 @@ index 0000000..41d01e0
 +
 +constexpr int64_t kLargeArea = 2200 * 1650 / 4;
 +constexpr int32_t kFullRefresh = 98;
++constexpr int32_t kBlackWhite = 1; // DU
++constexpr int32_t kFourGrays = 8;  // DU4
 +constexpr size_t kMaxRects = 6; // the vendor command takes 8
 +
 +std::function<void()> gRepaintRequest;
@@ -251,12 +356,21 @@ index 0000000..41d01e0
 +    std::atomic<bool> mFired = false;
 +};
 +
++// Decided before the frame is composed, sent when it is presented.
++std::optional<Update> gUpdate;
++
++void plan();
++
 +// Never destroyed: a thread uses them.
 +Timer& inkTimer() { // ends the time in which only the live ink reaches the panel
 +    static Timer* timer = new Timer();
 +    return *timer;
 +}
 +Timer& stillTimer() { // a page that was moving is now still
++    static Timer* timer = new Timer();
++    return *timer;
++}
++Timer& refineTimer() { // what was drawn fast can now have all its grays
 +    static Timer* timer = new Timer();
 +    return *timer;
 +}
@@ -326,6 +440,7 @@ index 0000000..41d01e0
 +
 +void setRepaintRequest(std::function<void()> request) {
 +    gRepaintRequest = std::move(request);
++    gPlan = plan;
 +}
 +
 +void calmDown(int32_t stillMs) {
@@ -406,7 +521,11 @@ index 0000000..41d01e0
 +
 +// Properties, read at every frame. The persist ones are in Settings > E-ink, which must keep the
 +// same defaults (com.android.settings.display.ink):
-+//   persist.boox.epdc.mode   normal waveform: 5 AUTO (default), 2 GU, 1 DU, 6 REGAL; -1 = off
++//   persist.boox.epdc.motion what is seen of something that moves: 4 = four grays (default),
++//                            2 = black and white, 16 = every gray, 0 = nothing, until it stops
++//   debug.boox.epdc.mode     waveform of what is still: 5 (default), 2: all grays, 0.44 s.
++//                            6 REGAL: the same, on the whole panel at every change. -1 = off
++//   debug.boox.epdc.refine_ms  how long after the last fast drawing the grays are put back
 +//   persist.boox.epdc.clean  full refresh (98) every N pages; 0 = only of the applications shown
 +//                            when still, every 5 (default); -1 = never
 +//   persist.boox.epdc.clean_wake  true = full refresh with the first page after sleep
@@ -418,7 +537,12 @@ index 0000000..41d01e0
 +//   debug.boox.epdc.still_max  a page that never stops is shown anyway after this time
 +//   debug.boox.epdc.calm_ms    how long to wait for still pages after wake-up and unlock
 +//   debug.boox.epdc.log   writes every update to the log
-+std::optional<Update> nextUpdate() {
++//
++// Measured at 22 degrees with /sys/class/sepdc/debug/debug_level: the "automatic" mode 5 always takes
++// the waveform with 16 grays, 33 frames of the panel at 75 Hz. Faster changes pile up, and every one is
++// drawn again until it no longer collides with the others. DU4 (mode 8) takes 21, DU (mode 1) 19.
++namespace {
++void plan() {
 +    static uint32_t sFrames = 0;
 +    static nsecs_t sLastInk = 0;
 +    static Region sInkHeld;   // held back while somebody writes
@@ -427,6 +551,14 @@ index 0000000..41d01e0
 +    static nsecs_t sStillSince = 0;
 +    static uint32_t sPages = 0; // since the last full refresh
 +    static nsecs_t sLastLarge = 0;
++    static nsecs_t sLastChange = 0;
++    static Region sCoarse; // on the panel without all of its grays
++
++    if (gUpdate) { // composed but never presented
++        for (const Rect& r : gUpdate->rects) gDamage.orSelf(r);
++        gUpdate.reset();
++    }
++    gGrays = 0;
 +
 +    Region damage = gDamage;
 +    Region inkDamage = gInkDamage;
@@ -435,11 +567,22 @@ index 0000000..41d01e0
 +
 +    const nsecs_t now = systemTime();
 +    const bool calm = sFrames > 0 && now < gCalmUntil;
-+    const bool still = gStillDamage || calm;
++    const int32_t motion = GetIntProperty("persist.boox.epdc.motion", 4);
++    const bool still = gStillDamage || calm || motion == 0;
 +    gStillDamage = false;
 +
-+    int32_t mode = GetIntProperty("persist.boox.epdc.mode", 5);
-+    if (mode < 0) return std::nullopt;
++    const int32_t mode = GetIntProperty("debug.boox.epdc.mode", 5);
++    if (mode < 0) return;
++
++    // Something that changes again so soon is moving.
++    const bool moving = !damage.isEmpty() && sLastChange != 0 && now - sLastChange < ms2ns(400);
++    if (!damage.isEmpty()) sLastChange = now;
++    bool settled = false; // what was held back, or drawn fast, is here to stay
++    if (refineTimer().consume() && !sCoarse.isEmpty()) {
++        damage.orSelf(sCoarse);
++        sCoarse.clear();
++        settled = true;
++    }
 +
 +    // While somebody writes, applications redraw the whole page at every stroke. The panel cannot
 +    // show that and follow the pen: only the ink goes out, the rest waits for the pen to pause.
@@ -457,6 +600,7 @@ index 0000000..41d01e0
 +        sInkHeld.orSelf(damage);
 +        damage.clear();
 +    } else {
++        settled |= !sInkHeld.isEmpty();
 +        damage.orSelf(sInkHeld);
 +        sInkHeld.clear();
 +    }
@@ -471,6 +615,7 @@ index 0000000..41d01e0
 +        damage.orSelf(sStillHeld);
 +        sStillHeld.clear();
 +        stillPage = !sCalmHeld;
++        settled = true;
 +        wake = sCalmHeld && gWake.exchange(false) &&
 +                GetBoolProperty("persist.boox.epdc.clean_wake", false);
 +        sCalmHeld = false;
@@ -487,7 +632,7 @@ index 0000000..41d01e0
 +        stillTimer().arm(std::chrono::milliseconds(stillMs));
 +    }
 +    const bool asked = gRefresh.exchange(false);
-+    if (damage.isEmpty() && !asked) return std::nullopt;
++    if (damage.isEmpty() && !asked) return;
 +
 +    // A new page is a large change after a moment of quiet: what scrolls counts once, at the start.
 +    const int32_t clean = GetIntProperty("persist.boox.epdc.clean", 0);
@@ -501,6 +646,17 @@ index 0000000..41d01e0
 +    const bool full =
 +            sFrames++ == 0 || wake || asked || (page && pages > 0 && sPages >= static_cast<uint32_t>(pages));
 +    if (full) sPages = 0;
++
++    // While it moves, only the grays of a fast waveform. When it stops, all of them: where rounding had changed the
++    // gray the driver finds a difference, and draws it.
++    const bool coarse = moving && !settled && !full && !inkFrame && (motion == 2 || motion == 4);
++    if (coarse) {
++        sCoarse.orSelf(damage);
++        refineTimer().arm(std::chrono::milliseconds(GetIntProperty("debug.boox.epdc.refine_ms", 250)));
++    } else if (!inkFrame) {
++        damage.orSelf(sCoarse);
++        sCoarse.clear();
++    }
 +
 +    Update update;
 +    if (full || !GetBoolProperty("debug.boox.epdc.partial", true)) {
@@ -518,15 +674,21 @@ index 0000000..41d01e0
 +            for (const Rect& r : damage) add(r);
 +        }
 +    }
-+    if (update.rects.empty()) return std::nullopt;
-+    update.mode = full ? kFullRefresh : inkFrame ? ink : mode;
++    if (update.rects.empty()) return;
++    update.mode = full ? kFullRefresh : inkFrame ? ink : !coarse ? mode : motion == 2 ? kBlackWhite : kFourGrays;
++    if (coarse) gGrays = motion;
 +
 +    if (logging()) {
 +        const Rect& r = update.rects.front();
 +        ALOGI("panel mode=%d rects=%zu first=[%d %d %d %d]", update.mode, update.rects.size(),
 +              r.left, r.top, r.right, r.bottom);
 +    }
-+    return update;
++    gUpdate = std::move(update);
++}
++} // namespace
++
++std::optional<Update> nextUpdate() {
++    return std::exchange(gUpdate, std::nullopt);
 +}
 +
 +} // namespace android::epdc

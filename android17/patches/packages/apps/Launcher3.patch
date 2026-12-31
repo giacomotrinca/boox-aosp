@@ -162,15 +162,15 @@ index a63270a..7b74fc5 100644
          }
  
 diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt b/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
-index d914a92..c09873b 100644
+index d914a92..bd588e6 100644
 --- a/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
 +++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
-@@ -22,13 +22,10 @@ import android.graphics.Color
+@@ -22,16 +22,11 @@ import android.graphics.Color
  import android.graphics.Paint
  import android.graphics.Path
  import android.graphics.RectF
 -import com.android.app.animation.Interpolators
- import com.android.launcher3.Flags
+-import com.android.launcher3.Flags
  import com.android.launcher3.R
  import com.android.launcher3.Utilities
  import com.android.launcher3.Utilities.mapRange
@@ -178,8 +178,11 @@ index d914a92..c09873b 100644
 -import com.android.launcher3.icons.GraphicsUtils.setColorAlphaBound
  import com.android.launcher3.taskbar.TaskbarPinningController.Companion.PINNING_PERSISTENT
  import com.android.launcher3.taskbar.TaskbarPinningController.Companion.PINNING_TRANSIENT
- import com.android.launcher3.taskbar.Utilities.getShapedTaskbarRadius
-@@ -62,9 +59,6 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+-import com.android.launcher3.taskbar.Utilities.getShapedTaskbarRadius
+ import kotlin.math.min
+ 
+ /** Helps draw the taskbar background, made up of a rectangle plus two inverted rounded corners. */
+@@ -62,9 +57,6 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
  
      private val transientBackgroundBounds = context.transientTaskbarBounds
  
@@ -189,7 +192,7 @@ index d914a92..c09873b 100644
      private var bottomMargin = 0
  
      private val fullCornerRadius: Float
-@@ -82,19 +76,16 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+@@ -82,19 +74,16 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
          context.resources.getDimensionPixelSize(R.dimen.taskbar_stashed_handle_height)
  
      init {
@@ -213,7 +216,7 @@ index d914a92..c09873b 100644
  
          fullCornerRadius = context.cornerRadius.toFloat()
          cornerRadius = fullCornerRadius
-@@ -198,14 +189,8 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+@@ -198,14 +187,8 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
                          res.getDimensionPixelSize(R.dimen.transient_taskbar_bottom_margin).toFloat(),
                      )
                      .toInt()
@@ -228,7 +231,21 @@ index d914a92..c09873b 100644
          }
  
          // At progress 0, we draw the background as the stashed handle.
-@@ -242,16 +227,7 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+@@ -222,12 +205,7 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+ 
+         val newWidth = mapRange(progress, backgroundWidthWhileAnimating, fullWidth.toFloat())
+         val halfWidthDelta = (fullWidth - newWidth) / 2f
+-        val radius =
+-            if (Flags.enableLauncherIconShapes()) {
+-                getShapedTaskbarRadius(context)
+-            } else {
+-                newBackgroundHeight / 2f
+-            }
++        val radius = 0f // a straight sheet, as everywhere else in our system
+         val bottomMarginProgress = bottomMargin * ((1f - progress) / 2f)
+ 
+         // Aligns the bottom with the bottom of the stashed handle.
+@@ -242,16 +220,7 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
                      if (isAnimatingPinning) 0f else stashedHandleHeight / 2f,
                  )
  
@@ -246,7 +263,7 @@ index d914a92..c09873b 100644
          val currentTranslationX = translationXForBubbleBar * progress
          lastDrawnTransientRect.set(
              transientBackgroundBounds.left + halfWidthDelta + currentTranslationX,
-@@ -276,8 +252,5 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+@@ -276,8 +245,5 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
  
      companion object {
          const val MAX_ROUNDNESS = 1f
@@ -307,12 +324,26 @@ index 003f161..1e0e5c2 100644
  
              resource.debugMsg("recreateTaskbarForDisplay: adding rootView");
 diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarStashController.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarStashController.java
-index 4d259d0..c8b1e23 100644
+index 4d259d0..fa4f780 100644
 --- a/quickstep/src/com/android/launcher3/taskbar/TaskbarStashController.java
 +++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarStashController.java
-@@ -2048,7 +2048,8 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
+@@ -1432,7 +1432,8 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
+      * Plays the taskbar background alpha animation if one is not currently playing.
+      */
+     public void playTaskbarBackgroundAlphaAnimation() {
+-        if (mActivity.isCueBarVisible()) {
++        // E-ink: no fading, and not before the bar itself: see createTransientAnimToIsStashed
++        if (mActivity.isTransientTaskbar() || mActivity.isCueBarVisible()) {
+             return;
+         }
+         if (mTaskbarBackgroundAlphaAnimator != null
+@@ -2046,9 +2047,11 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
+                 updateIsTaskbarStashed(mIsStashed);
+                 mLastStartedTransitionType = animationType;
  
-                 boolean shouldDelayBackground = hasAnyFlag(FLAG_DELAY_TASKBAR_BG_TAG);
+-                boolean shouldDelayBackground = hasAnyFlag(FLAG_DELAY_TASKBAR_BG_TAG);
++                // E-ink: the bar and what is behind its icons appear together.
++                boolean shouldDelayBackground = false;
                  // This sets mAnimator.
 -                createAnimToIsStashed(mIsStashed, duration, animationType, shouldDelayBackground,
 +                // E-ink: at once, each step would be a redraw of the panel
@@ -320,6 +351,25 @@ index 4d259d0..c8b1e23 100644
                          computeTaskbarJankMonitorTag(changedFlags));
                  return mAnimator;
              }
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarTranslationController.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarTranslationController.java
+index 01d6b3c..4231c0f 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarTranslationController.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarTranslationController.java
+@@ -207,12 +207,8 @@ public class TaskbarTranslationController implements TaskbarControllers.Loggable
+          * Called when there is movement to move the taskbar.
+          */
+         public void onActionMove(float dY) {
+-            if (mAnimationToHomeRunning
+-                    || (mHasSprungOnceThisGesture && !mGestureEnded)) {
+-                return;
+-            }
+-
+-            mTranslationYForSwipe.updateValue(dY);
++            // E-ink: the bar appears in its place and stays there. Following the finger, and then
++            // bouncing back, it would be redrawn at every step.
+         }
+ 
+         /**
 diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarUIController.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarUIController.java
 index dfa26f7..c7dfcc7 100644
 --- a/quickstep/src/com/android/launcher3/taskbar/TaskbarUIController.java
@@ -579,6 +629,39 @@ index 85960f3..a43c2ba 100644
      /**
       * Returns the taskbar divider in the taskbar.
       */
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarViewCallbacks.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarViewCallbacks.java
+index f018d3d..b9854df 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarViewCallbacks.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarViewCallbacks.java
+@@ -87,14 +87,27 @@ public class TaskbarViewCallbacks {
+             // If the taskbar can be shown on the home screen, use mAllAppsToggler to toggle all
+             // apps, which will toggle the launcher activity all apps when on home screen.
+             mControllers.uiController.toggleAllApps(true);
+-        } else {
++        } else if (mControllers.taskbarAllAppsController.isOpen()) {
+             mControllers.taskbarAllAppsController.toggle();
++        } else {
++            // Boox Max Lumi 2: a small window to start an app by name, not a page of small icons.
++            // The page is still there, with a long press: the bar is filled by dragging from it.
++            if (mControllers.taskbarStashController.isInApp()) {
++                mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(true);
++            }
++            mActivity.startActivity(new Intent("org.booxaosp.home.action.SEARCH")
++                    .setPackage("org.booxaosp.home")
++                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+         }
+     }
+ 
+     /** Trigger All Apps button long click action. */
+     public void triggerAllAppsButtonLongClick() {
+         mActivity.getStatsLogManager().logger().log(LAUNCHER_TASKBAR_ALLAPPS_BUTTON_LONG_PRESS);
++        if (!mActivity.showDesktopTaskbarForFreeformDisplay()) {
++            mControllers.taskbarAllAppsController.toggle();
++            return;
++        }
+ 
+         mTaskbarView.getAllAppsButtonContainer().getBoundsOnScreen(mTempRect);
+         ContextualSearchConfig config = new ContextualSearchConfig.Builder()
 diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarViewController.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarViewController.java
 index fdbe8d5..6c2f99c 100644
 --- a/quickstep/src/com/android/launcher3/taskbar/TaskbarViewController.java
@@ -996,6 +1079,16 @@ index 0000000..9ec07c0
 +    android:viewportWidth="24" android:viewportHeight="24">
 +    <path android:fillColor="#000" android:pathData="M11.1,7.6C9.1,6.1 6.3,5.4 2.2,5.4V18.4C6.3,18.4 9.1,19 11.1,20.6ZM12.9,7.6C14.9,6.1 17.7,5.4 21.8,5.4V18.4C17.7,18.4 14.9,19 12.9,20.6Z" />
 +</vector>
+diff --git a/res/drawable/ink_calendar.xml b/res/drawable/ink_calendar.xml
+new file mode 100644
+index 0000000..6e8dfe5
+--- /dev/null
++++ b/res/drawable/ink_calendar.xml
+@@ -0,0 +1,4 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#000" android:fillType="evenOdd" android:pathData="M3,4.8H6.2V2.4H8.4V4.8H15.6V2.4H17.8V4.8H21V9H3ZM3,11H21V21H3ZM13.6,14H17.8V18H13.6Z" />
++</vector>
 diff --git a/res/drawable/ink_comics.xml b/res/drawable/ink_comics.xml
 new file mode 100644
 index 0000000..9014844
@@ -1056,7 +1149,7 @@ index 3f8f102..5761ea9 100644
          @VisibleForTesting
          fun parsePrefValue(value: String): ThemeValue? {
 diff --git a/src/com/android/launcher3/icons/LauncherIconProvider.java b/src/com/android/launcher3/icons/LauncherIconProvider.java
-index 10cd5cb..bbeecf7 100644
+index 10cd5cb..40ca017 100644
 --- a/src/com/android/launcher3/icons/LauncherIconProvider.java
 +++ b/src/com/android/launcher3/icons/LauncherIconProvider.java
 @@ -16,8 +16,15 @@
@@ -1075,7 +1168,7 @@ index 10cd5cb..bbeecf7 100644
  import android.text.TextUtils;
  import android.util.ArrayMap;
  import android.util.Log;
-@@ -74,6 +81,45 @@ public class LauncherIconProvider extends IconProvider {
+@@ -74,6 +81,46 @@ public class LauncherIconProvider extends IconProvider {
                  mThemeManager.getIconState().isCircle());
      }
  
@@ -1085,7 +1178,7 @@ index 10cd5cb..bbeecf7 100644
 +    }
 +
 +    /** Changes when the drawings below do: the icons already in the cache are made again. */
-+    protected static final String INK = "ink2";
++    protected static final String INK = "ink3";
 +
 +    @Override
 +    protected Drawable loadPackageIcon(PackageItemInfo info, ApplicationInfo appInfo, int density) {
@@ -1102,6 +1195,7 @@ index 10cd5cb..bbeecf7 100644
 +            case "com.onyx.kreader" -> ink = drawing(R.drawable.ink_book);
 +            case "com.onyx.android.note" -> ink = drawing(R.drawable.ink_note);
 +            case "app.mihon.boox" -> ink = drawing(R.drawable.ink_comics);
++            case "com.android.calendar" -> ink = drawing(R.drawable.ink_calendar);
 +        }
 +        if (ink == null && icon instanceof AdaptiveIconDrawable aid) ink = aid.getMonochrome();
 +        if (ink == null) return icon;

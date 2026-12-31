@@ -21,7 +21,7 @@ index 145f0c221..bbd63514a 100644
  gov.nist.core.net
  gov.nist.javax.sip
 diff --git a/cmds/bootanimation/BootAnimation.cpp b/cmds/bootanimation/BootAnimation.cpp
-index 301710f33..9f4388a03 100644
+index 301710f33..c7c3dce63 100644
 --- a/cmds/bootanimation/BootAnimation.cpp
 +++ b/cmds/bootanimation/BootAnimation.cpp
 @@ -283,23 +283,16 @@ std::shared_ptr<BootAnimation::Animation::DecodedImage>
@@ -56,6 +56,46 @@ index 301710f33..9f4388a03 100644
      }
      return nullptr;
  }
+@@ -1625,12 +1618,22 @@ void BootAnimation::movie() {
+     mAnimation = nullptr;
+ }
+ 
++// On a slow panel a cut is a jump that everybody sees. A film shown once is not cut when Android is ready before its
++// end: what is left of it goes by in a few frames, evenly spaced, up to the last one.
++static constexpr size_t HURRIED_FRAMES = 3;
++
++static bool hurriesWhenLate(const BootAnimation::Animation::Part& part) {
++    return part.count == 1 && !part.playUntilComplete && !part.hasFadingPhase() &&
++            part.frames.size() > HURRIED_FRAMES;
++}
++
+ bool BootAnimation::shouldStopPlayingPart(const Animation::Part& part,
+                                           const int fadedFramesCount,
+                                           const int lastDisplayedProgress) {
+     ATRACE_CALL();
+     // stop playing only if it is time to exit and it's a partial part which has been faded out
+-    return exitPending() && !part.playUntilComplete && fadedFramesCount >= part.framesToFadeCount &&
++    return exitPending() && !part.playUntilComplete && !hurriesWhenLate(part) &&
++        fadedFramesCount >= part.framesToFadeCount &&
+         (lastDisplayedProgress == 0 || lastDisplayedProgress == 100);
+ }
+ 
+@@ -1793,8 +1796,15 @@ bool BootAnimation::playAnimation(const Animation& animation) {
+             const bool displayProgress = animation.progressEnabled && (partIdx == (numParts - 1)) &&
+                     android::base::GetIntProperty(PROGRESS_PROP_NAME, 0) != 0;
+ 
++            size_t hurriedStep = 0; // one frame every so many, from when Android is ready
+             for (size_t frameIdxInPart = 0; frameIdxInPart < numFramesInPart; frameIdxInPart++) {
+                 if (shouldStopPlayingPart(part, fadedFramesCount, lastDisplayedProgress)) break;
++                if (exitPending() && hurriesWhenLate(part)) {
++                    if (hurriedStep == 0) {
++                        hurriedStep = (numFramesInPart - frameIdxInPart + HURRIED_FRAMES - 1) / HURRIED_FRAMES;
++                    }
++                    if ((numFramesInPart - 1 - frameIdxInPart) % hurriedStep != 0) continue;
++                }
+ 
+                 // Color progress is
+                 // - the animation progress, normalized from
 diff --git a/core/java/android/app/Dialog.java b/core/java/android/app/Dialog.java
 index 55b4ac601..a137583ec 100644
 --- a/core/java/android/app/Dialog.java
@@ -91,12 +131,169 @@ index a1054469f..3753a7f43 100644
              int color;
              if (rawColor == COLOR_DEFAULT) {
                  color = accentColor;
+diff --git a/core/java/android/onyx/PenCalibration.java b/core/java/android/onyx/PenCalibration.java
+new file mode 100644
+index 000000000..119829ac9
+--- /dev/null
++++ b/core/java/android/onyx/PenCalibration.java
+@@ -0,0 +1,151 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.onyx;
++
++import android.annotation.Hide;
++import android.annotation.NonNull;
++import android.annotation.Nullable;
++import android.graphics.Matrix;
++import android.hardware.input.InputManagerGlobal;
++import android.hardware.input.TouchCalibration;
++import android.os.RemoteException;
++import android.os.SystemClock;
++import android.view.InputDevice;
++import android.view.Surface;
++
++/**
++ * Where the pen really is. The digitizer may be some tenths of a millimetre away from the panel over it; the correction
++ * is an affine map of its own coordinates, so it is one for all the rotations of the screen. The input service keeps it
++ * and applies it to every event of the pen; ViewUpdateHelper applies it for who reads the digitizer by itself.
++ */
++@Hide
++public final class PenCalibration {
++    private static final String PEN = "Boox EMR Pen";
++    private static final long FRESH_MS = 2000; // it changes only from Settings, but it is asked for at every point
++
++    private static Matrix sNow;
++    private static long sReadAt;
++
++    /** The correction in use, over the coordinates of the digitizer. */
++    @NonNull
++    public static synchronized Matrix get() {
++        final long now = SystemClock.uptimeMillis();
++        if (sNow == null || now - sReadAt > FRESH_MS) {
++            sNow = read();
++            sReadAt = now;
++        }
++        return new Matrix(sNow);
++    }
++
++    private static Matrix read() {
++        final Matrix matrix = new Matrix();
++        final String pen = pen();
++        if (pen == null) return matrix;
++        try {
++            final float[] a = InputManagerGlobal.getInstance().getInputManagerService()
++                    .getTouchCalibrationForInputDevice(pen, Surface.ROTATION_0).getAffineTransform();
++            matrix.setValues(new float[] {a[0], a[1], a[2], a[3], a[4], a[5], 0, 0, 1});
++        } catch (RemoteException e) {
++            throw e.rethrowFromSystemServer();
++        }
++        return matrix;
++    }
++
++    /** Puts another one in use, and keeps it after a restart. Only Settings may. */
++    public static synchronized void set(@NonNull Matrix matrix) {
++        final String pen = pen();
++        if (pen == null) return;
++        final float[] v = new float[9];
++        matrix.getValues(v);
++        final TouchCalibration calibration = new TouchCalibration(v[0], v[1], v[2], v[3], v[4], v[5]);
++        try {
++            for (int rotation = Surface.ROTATION_0; rotation <= Surface.ROTATION_270; rotation++) {
++                InputManagerGlobal.getInstance().getInputManagerService()
++                        .setTouchCalibrationForInputDevice(pen, rotation, calibration);
++            }
++        } catch (RemoteException e) {
++            throw e.rethrowFromSystemServer();
++        }
++        sNow = null;
++    }
++
++    /** What the one in use becomes, if on the screen as it is turned now the pen must move by this much more. */
++    @NonNull
++    public static Matrix corrected(@NonNull Matrix onScreen) {
++        final Matrix toScreen = ViewUpdateHelper.digitizerToScreen();
++        final Matrix back = new Matrix();
++        toScreen.invert(back);
++        final Matrix next = get();
++        next.postConcat(toScreen);
++        next.postConcat(onScreen);
++        next.postConcat(back);
++        return next;
++    }
++
++    /**
++     * The affine map that takes the points as near as possible to where they should be, by least squares.
++     * Null if they are too few or in a line. Points are x, y, x, y...
++     */
++    @Nullable
++    public static Matrix fit(@NonNull float[] points, @NonNull float[] wanted) {
++        final int n = points.length / 2;
++        double mx = 0, my = 0;
++        for (int i = 0; i < n; i++) {
++            mx += points[2 * i] / n;
++            my += points[2 * i + 1] / n;
++        }
++        double xx = 0, xy = 0, yy = 0;
++        final double[] tx = new double[2], ty = new double[2], mean = new double[2];
++        for (int i = 0; i < n; i++) {
++            final double x = points[2 * i] - mx, y = points[2 * i + 1] - my;
++            xx += x * x;
++            xy += x * y;
++            yy += y * y;
++            for (int k = 0; k < 2; k++) {
++                final double w = wanted[2 * i + k];
++                tx[k] += x * w;
++                ty[k] += y * w;
++                mean[k] += w / n;
++            }
++        }
++        final double det = xx * yy - xy * xy;
++        if (n < 3 || det < 1e-6 * xx * yy || det == 0) return null;
++        final float[] v = new float[9];
++        for (int k = 0; k < 2; k++) {
++            final double a = (tx[k] * yy - ty[k] * xy) / det, b = (ty[k] * xx - tx[k] * xy) / det;
++            v[3 * k] = (float) a;
++            v[3 * k + 1] = (float) b;
++            v[3 * k + 2] = (float) (mean[k] - a * mx - b * my);
++        }
++        v[8] = 1;
++        final Matrix matrix = new Matrix();
++        matrix.setValues(v);
++        return matrix;
++    }
++
++    @Nullable
++    private static String pen() {
++        final InputManagerGlobal input = InputManagerGlobal.getInstance();
++        for (int id : input.getInputDeviceIds()) {
++            final InputDevice device = input.getInputDevice(id);
++            if (device != null && PEN.equals(device.getName())) return device.getDescriptor();
++        }
++        return null;
++    }
++
++    private PenCalibration() {}
++}
 diff --git a/core/java/android/onyx/PenInk.java b/core/java/android/onyx/PenInk.java
 new file mode 100644
-index 000000000..b5e5624c1
+index 000000000..988e32f19
 --- /dev/null
 +++ b/core/java/android/onyx/PenInk.java
-@@ -0,0 +1,555 @@
+@@ -0,0 +1,583 @@
 +/*
 + * Copyright (C) 2026 The Boox AOSP project
 + *
@@ -135,6 +332,7 @@ index 000000000..b5e5624c1
 +import android.system.OsConstants;
 +import android.system.StructPollfd;
 +import android.util.Log;
++import android.view.Display;
 +import android.view.Surface;
 +import android.view.SurfaceControl;
 +import android.view.View;
@@ -175,6 +373,7 @@ index 000000000..b5e5624c1
 +    private static final int EV_KEY = 1;
 +    private static final int EV_ABS = 3;
 +    private static final int SYN_REPORT = 0;
++    private static final int SYN_DROPPED = 3;
 +    private static final int ABS_X = 0;
 +    private static final int ABS_Y = 1;
 +    private static final int ABS_PRESSURE = 24;
@@ -227,6 +426,8 @@ index 000000000..b5e5624c1
 +    private boolean mTouching;
 +    private boolean mRubber;
 +    private boolean mSideButton;
++    private boolean mDropped;
++    private boolean mMoved; // a stroke begins: the window may not be where it was
 +    private boolean mWasTouching;
 +    private boolean mInStroke;
 +    private float mLastX;
@@ -297,6 +498,7 @@ index 000000000..b5e5624c1
 +                    } finally {
 +                        release();
 +                        closeQuietly(pipe[0]);
++                        ended();
 +                    }
 +                }, TAG);
 +                mLastThread = mThread;
@@ -305,6 +507,14 @@ index 000000000..b5e5624c1
 +                Log.w(TAG, "No live ink", e);
 +            }
 +        }
++    }
++
++    /** Left by itself: the pen was away for a moment, or something went wrong. The next stroke begins again. */
++    private synchronized void ended() {
++        if (mThread != Thread.currentThread()) return;
++        closeQuietly(mWake);
++        mWake = null;
++        mThread = null;
 +    }
 +
 +    private Thread mLastThread;
@@ -323,7 +533,7 @@ index 000000000..b5e5624c1
 +            fds[0].fd = pen;
 +            fds[0].events = (short) OsConstants.POLLIN;
 +            fds[1].fd = wake;
-+            mTouching = mWasTouching = mInStroke = false;
++            mTouching = mWasTouching = mInStroke = mRubber = mSideButton = mDropped = false;
 +            mEraseAt = mReleaseAt = 0;
 +            while (true) {
 +                Os.poll(fds, timeout());
@@ -382,6 +592,14 @@ index 000000000..b5e5624c1
 +
 +    private void onEvent(int type, int code, int value) {
 +        code &= 0xffff;
++        if (type == EV_SYN && code == SYN_DROPPED) {
++            mDropped = true;
++            return;
++        }
++        if (mDropped) { // up to the next report nothing can be trusted, and the pen may have been lifted
++            if (type != EV_SYN || code != SYN_REPORT) return;
++            mDropped = mTouching = mRubber = mSideButton = false;
++        }
 +        if (type == EV_ABS) {
 +            if (code == ABS_X) mRawX = value;
 +            else if (code == ABS_Y) mRawY = value;
@@ -405,6 +623,7 @@ index 000000000..b5e5624c1
 +        mWasTouching = true;
 +        if (down) {
 +            mRawToScreen = ViewUpdateHelper.rawToScreen();
++            mMoved = true;
 +        } else if (!mInStroke) {
 +            return;
 +        }
@@ -493,16 +712,22 @@ index 000000000..b5e5624c1
 +        final SurfaceControl parent = root == null ? null : root.getSurfaceControl();
 +        if (mState != STATE_DRAWING || parent == null || !parent.isValid()) return;
 +        final Point size = new Point();
-+        view.getDisplay().getRealSize(size);
-+        if (mTiles != null && mParent == parent && mSize.equals(size)) return;
-+
-+        release();
-+        mParent = parent;
-+        mSize.set(size.x, size.y);
++        final Display display = view.getDisplay();
++        if (display == null) return; // being removed
++        display.getRealSize(size);
++        final boolean same = mTiles != null && mParent == parent && mSize.equals(size);
++        if (same && !mMoved) return;
++        mMoved = false;
 +        final int[] onScreen = view.getLocationOnScreen();
 +        final int[] inWindow = new int[2];
 +        view.getLocationInWindow(inWindow);
-+        mOffset.set(inWindow[0] - onScreen[0], inWindow[1] - onScreen[1]);
++        final int x = inWindow[0] - onScreen[0], y = inWindow[1] - onScreen[1];
++        if (same && mOffset.equals(x, y)) return;
++
++        release();
++        mOffset.set(x, y);
++        mParent = parent;
++        mSize.set(size.x, size.y);
 +        mColumns = (size.x + TILE - 1) / TILE;
 +        mTiles = new Tile[mColumns * ((size.y + TILE - 1) / TILE)];
 +        for (int i = 0; i < mTiles.length; i++) {
@@ -654,10 +879,10 @@ index 000000000..b5e5624c1
 +}
 diff --git a/core/java/android/onyx/ViewUpdateHelper.java b/core/java/android/onyx/ViewUpdateHelper.java
 new file mode 100644
-index 000000000..5ac56fb40
+index 000000000..f6b374e8a
 --- /dev/null
 +++ b/core/java/android/onyx/ViewUpdateHelper.java
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,179 @@
 +/*
 + * Copyright (C) 2026 The Boox AOSP project
 + *
@@ -721,7 +946,12 @@ index 000000000..5ac56fb40
 +    /** Nine values of the epd to screen matrix, then the horizontal and vertical raw to epd scale. */
 +    public static float[] getEpdToViewMatrix() {
 +        float[] values = new float[11];
-+        epdToScreen().getValues(values);
++        // Who uses it scales the raw point by itself: the correction must come after that
++        Matrix matrix = PenCalibration.get();
++        matrix.preScale(TOUCH_WIDTH / EPD_WIDTH, TOUCH_HEIGHT / EPD_HEIGHT);
++        matrix.postScale(EPD_WIDTH / TOUCH_WIDTH, EPD_HEIGHT / TOUCH_HEIGHT);
++        matrix.postConcat(epdToScreen());
++        matrix.getValues(values);
 +        values[9] = EPD_WIDTH / TOUCH_WIDTH;
 +        values[10] = EPD_HEIGHT / TOUCH_HEIGHT;
 +        return values;
@@ -764,7 +994,14 @@ index 000000000..5ac56fb40
 +        inverse.mapPoints(dst, 0, point, 0, 1);
 +    }
 +
++    /** From the digitizer to the screen, with the correction of who calibrated the pen. */
 +    static Matrix rawToScreen() {
++        Matrix matrix = digitizerToScreen();
++        matrix.preConcat(PenCalibration.get());
++        return matrix;
++    }
++
++    static Matrix digitizerToScreen() {
 +        Matrix matrix = new Matrix();
 +        matrix.setScale(EPD_WIDTH / TOUCH_WIDTH, EPD_HEIGHT / TOUCH_HEIGHT);
 +        matrix.postConcat(epdToScreen());
@@ -980,8 +1217,21 @@ index b68ca7cb7..7fafc5037 100644
          return calculateBarColor(mWindow.getAttributes().flags, FLAG_TRANSLUCENT_STATUS,
                  mSemiTransparentBarColor, mWindow.mStatusBarColor,
                  appearance, APPEARANCE_LIGHT_STATUS_BARS,
+diff --git a/data/etc/com.android.systemui.xml b/data/etc/com.android.systemui.xml
+index 9b2a648ca..5ff857249 100644
+--- a/data/etc/com.android.systemui.xml
++++ b/data/etc/com.android.systemui.xml
+@@ -42,6 +42,8 @@
+         <permission name="android.permission.MANAGE_USB"/>
+         <permission name="android.permission.MANAGE_USERS"/>
+         <permission name="android.permission.MASTER_CLEAR"/>
++        <permission name="android.permission.REBOOT"/>
++        <permission name="android.permission.RECOVERY"/>
+         <permission name="android.permission.MEDIA_CONTENT_CONTROL"/>
+         <permission name="android.permission.MODIFY_AUDIO_ROUTING" />
+         <permission name="android.permission.MODIFY_AUDIO_SETTINGS_PRIVILEGED" />
 diff --git a/graphics/java/android/graphics/Typeface.java b/graphics/java/android/graphics/Typeface.java
-index 98b8efbf8..77499800e 100644
+index 98b8efbf8..adc43fb3a 100644
 --- a/graphics/java/android/graphics/Typeface.java
 +++ b/graphics/java/android/graphics/Typeface.java
 @@ -1466,6 +1466,52 @@ public class Typeface {
@@ -991,12 +1241,12 @@ index 98b8efbf8..77499800e 100644
 +    /**
 +     * Puts the typeface chosen by the user in place of the ones of the interface, each with its weight. Those that an
 +     * application asks for by their nature (serif, cursive, and mostly monospace) stay.
-+     * Our applications have a type of their own, Sofia Sans: "ink-ui" is what they write their dialogs with, and
++     * Our applications have a type of their own, Atkinson Hyperlegible Next: "ink-ui" is what they write their dialogs with, and
 +     * "ink-chosen" is there only when they too must change.
 +     */
 +    @Hide
 +    public static void replaceInterfaceFont(@NonNull Map<String, Typeface> fontMap, @NonNull String family) {
-+        final Typeface own = fontMap.get("ink-sofia");
++        final Typeface own = fontMap.get("ink-atkinson");
 +        if (own != null) fontMap.put("ink-ui", own);
 +        final Typeface chosen = fontMap.get(family);
 +        if (chosen == null) return;
@@ -1607,6 +1857,20 @@ index 853f06399..4223ee580 100644
 +    val large3 = 0.dp
 +    val extraLarge1 = 0.dp
  }
+diff --git a/packages/SystemUI/AndroidManifest.xml b/packages/SystemUI/AndroidManifest.xml
+index 48d1e306a..d71d44057 100644
+--- a/packages/SystemUI/AndroidManifest.xml
++++ b/packages/SystemUI/AndroidManifest.xml
+@@ -92,6 +92,9 @@
+     <uses-permission android:name="android.permission.DEVICE_POWER" />
+     <uses-permission android:name="android.permission.MOUNT_UNMOUNT_FILESYSTEMS" />
+     <uses-permission android:name="android.permission.MASTER_CLEAR" />
++    <!-- BootMenu -->
++    <uses-permission android:name="android.permission.REBOOT" />
++    <uses-permission android:name="android.permission.RECOVERY" />
+     <uses-permission android:name="android.permission.VIBRATE" />
+     <uses-permission android:name="android.permission.VIBRATE_SYSTEM_CONSTANTS" />
+     <uses-permission android:name="android.permission.MANAGE_SENSOR_PRIVACY" />
 diff --git a/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt b/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt
 index 3445d4837..8a93d9fe4 100644
 --- a/packages/SystemUI/compose/core/src/com/android/compose/theme/AndroidColorScheme.kt
@@ -1818,18 +2082,28 @@ index 32077366a..803c7a764 100644
 +    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = still()
 +}
 diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsContent.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsContent.kt
-index 419eb0ea4..9bce8babf 100644
+index 419eb0ea4..f3cda4f8d 100644
 --- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsContent.kt
 +++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsContent.kt
-@@ -47,6 +47,7 @@ import com.android.compose.gesture.gesturesDisabled
+@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.layout.findRootCoordinates
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.dimensionResource
+@@ -45,8 +44,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
+ import com.android.compose.animation.scene.ContentScope
+ import com.android.compose.gesture.gesturesDisabled
  import com.android.compose.modifiers.thenIf
- import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
- import com.android.systemui.brightness.ui.compose.ContainerColors
-+import com.android.systemui.brightness.ui.compose.WarmthSlider
+-import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
+-import com.android.systemui.brightness.ui.compose.ContainerColors
++import com.android.systemui.brightness.ui.compose.EinkSliders
  import com.android.systemui.common.ui.composable.motionDriverOnCoordinates
  import com.android.systemui.compose.modifiers.sysuiResTag
  import com.android.systemui.headline.shared.StatusBarHeadline
-@@ -95,22 +96,25 @@ fun ContentScope.QuickSettingsContent(
+@@ -95,22 +93,17 @@ fun ContentScope.QuickSettingsContent(
                              .collect { isBrightnessSliderInteractable = it >= .5f }
                      }
                      Element(modifier = Modifier, key = Elements.BrightnessSlider) {
@@ -1858,15 +2132,7 @@ index 419eb0ea4..9bce8babf 100644
 +                                    Modifier.gesturesDisabled()
 +                                }
 +                        ) {
-+                            BrightnessSliderContainer(
-+                                viewModel.brightnessSliderViewModel,
-+                                containerColors =
-+                                    ContainerColors(
-+                                        Color.Transparent,
-+                                        ContainerColors.defaultContainerColor,
-+                                    ),
-+                            )
-+                            WarmthSlider()
++                            EinkSliders(viewModel.brightnessSliderViewModel)
 +                        }
                      }
                  }
@@ -1920,6 +2186,55 @@ index 7dfd665aa..bcb4db3f1 100644
                              .weight(1f, fill = false),
                  )
              }
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
+index f2cb83454..46048daa8 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
+@@ -103,6 +103,7 @@ import com.android.internal.jank.InteractionJankMonitor
+ import com.android.systemui.Flags
+ import com.android.systemui.Flags.enableShortContentOverscrollUnconditionally
+ import com.android.systemui.blur.ui.composable.blur
++import com.android.systemui.brightness.ui.compose.EinkSliders
+ import com.android.systemui.common.ui.composable.motionDriverOnCoordinates
+ import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
+ import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
+@@ -511,14 +512,28 @@ private fun ContentScope.SingleShade(
+                                             Modifier
+                                         }
+ 
+-                                    QuickQuickSettings(
+-                                        qqsViewModel,
+-                                        listening = { listening },
+-                                        modifier =
+-                                            Modifier.sysuiResTag("quick_qs_panel")
+-                                                .then(revealModifier),
+-                                        enableRevealEffect = enableRevealEffect,
+-                                    )
++                                    val brightness =
++                                        rememberViewModel(traceName = "shade_scene_sliders") {
++                                            viewModel.brightnessSliderViewModelFactory.create(false)
++                                        }
++                                    // Here too, and not only one swipe further: there is room, and
++                                    // light and sound are what one opens the shade for.
++                                    Column(
++                                        Modifier.padding(top = 16.dp),
++                                        verticalArrangement = spacedBy(16.dp),
++                                    ) {
++                                        Element(QuickSettings.Elements.BrightnessSlider, Modifier) {
++                                            EinkSliders(brightness)
++                                        }
++                                        QuickQuickSettings(
++                                            qqsViewModel,
++                                            listening = { listening },
++                                            modifier =
++                                                Modifier.sysuiResTag("quick_qs_panel")
++                                                    .then(revealModifier),
++                                            enableRevealEffect = enableRevealEffect,
++                                        )
++                                    }
+                                 }
+                             }
+                         },
 diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/VariableDayDate.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/VariableDayDate.kt
 index 45091f609..c7848ff5b 100644
 --- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/VariableDayDate.kt
@@ -2084,13 +2399,43 @@ index 06c170df6..39e95f485 100644
                  )
 diff --git a/packages/SystemUI/res/drawable/ic_eink_flame.xml b/packages/SystemUI/res/drawable/ic_eink_flame.xml
 new file mode 100644
-index 000000000..446b810a4
+index 000000000..fd94f2c99
 --- /dev/null
 +++ b/packages/SystemUI/res/drawable/ic_eink_flame.xml
-@@ -0,0 +1,4 @@
+@@ -0,0 +1,5 @@
 +<vector xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:width="40dp" android:height="40dp" android:viewportWidth="24" android:viewportHeight="24">
-+    <path android:pathData="M12.5 2.5c.6 4 6 6.2 6 11.7a6.5 6.5 0 0 1-13 0c0-2.7 1.4-4.5 2.8-5.7.2 1.7.9 2.7 2.1 3C9.900 8.300 10.7 5 12.5 2.5z" android:fillColor="#fff"/>
++    <!-- Lucide, ISC licence -->
++    <path android:pathData="M8.500 14.500A2.500 2.500 0 0 0 11 12c0-1.380-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.500 2 4.900 4 6.500 2 1.600 3 3.500 3 5.500a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.500 2.500 0 0 0 2.500 2.500z" android:strokeColor="#fff" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/ic_eink_sun.xml b/packages/SystemUI/res/drawable/ic_eink_sun.xml
+new file mode 100644
+index 000000000..5cdcd6614
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_eink_sun.xml
+@@ -0,0 +1,5 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp" android:height="40dp" android:viewportWidth="24" android:viewportHeight="24">
++    <!-- Lucide, ISC licence -->
++    <path android:pathData="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M12 2v2M12 20v2M4.930 4.930l1.410 1.410M17.660 17.660l1.410 1.410M2 12h2M20 12h2M6.340 17.660l-1.410 1.410M19.070 4.930l-1.410 1.410" android:strokeColor="#fff" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/ic_eink_volume.xml b/packages/SystemUI/res/drawable/ic_eink_volume.xml
+new file mode 100644
+index 000000000..0f67e729f
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_eink_volume.xml
+@@ -0,0 +1,3 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#ff000000" android:pathData="M3,9v6h4l5,5V4L7,9H3zM16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/ic_eink_volume_off.xml b/packages/SystemUI/res/drawable/ic_eink_volume_off.xml
+new file mode 100644
+index 000000000..2af2d282e
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_eink_volume_off.xml
+@@ -0,0 +1,3 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#ff000000" android:pathData="M16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v2.21l2.45,2.45c0.03,-0.2 0.05,-0.41 0.05,-0.63zM19,12c0,0.94 -0.2,1.82 -0.54,2.64l1.51,1.51C20.63,14.91 21,13.5 21,12c0,-4.28 -2.99,-7.86 -7,-8.77v2.06c2.89,0.86 5,3.54 5,6.71zM4.27,3L3,4.27 7.73,9H3v6h4l5,5v-6.73l4.25,4.25c-0.67,0.52 -1.42,0.93 -2.25,1.18v2.06c1.38,-0.31 2.63,-0.95 3.69,-1.81L19.73,21 21,19.73l-9,-9L4.27,3zM12,4L9.91,6.09 12,8.18V4z" />
 +</vector>
 diff --git a/packages/SystemUI/res/drawable/ic_qs_caffeine.xml b/packages/SystemUI/res/drawable/ic_qs_caffeine.xml
 new file mode 100644
@@ -2125,18 +2470,32 @@ index 000000000..ee8bec99a
 +        android:pathData="M15.723 13H8.277L8.095 11H15.905L15.723 13ZM8.913 20L8.731 18H15.269L15.087 20H8.913ZM8.721 4H15.279L15.613 5H8.387L8.721 4ZM7 7H17V9H7V7ZM18 5H17.721L16.949 2.684C16.812 2.275 16.431 2 16 2H8C7.569 2 7.187 2.275 7.051 2.684L6.279 5H6C5.448 5 5 5.448 5 6V10C5 10.526 5.383 11 6.086 11L7.004 21.091C7.051 21.605 7.483 22 8 22H16C16.517 22 16.949 21.605 16.996 21.091L17.914 11C18.617 11 19 10.526 19 10V6C19 5.448 18.552 5 18 5V5Z" />
 +</vector>
 diff --git a/packages/SystemUI/res/values-it/strings.xml b/packages/SystemUI/res/values-it/strings.xml
-index 4f6500225..57fa42dd9 100644
+index 4f6500225..230190319 100644
 --- a/packages/SystemUI/res/values-it/strings.xml
 +++ b/packages/SystemUI/res/values-it/strings.xml
-@@ -2043,4 +2043,9 @@
+@@ -2043,4 +2043,23 @@
      <string name="personal_context_feedback_message" msgid="722362607133060455">"Vuoi condividere un feedback con <xliff:g id="APP_NAME">%1$s</xliff:g> in merito a questo suggerimento?"</string>
      <string name="personal_context_feedback_send" msgid="1221592971952195234">"Invia feedback"</string>
      <string name="personal_context_feedback_dont_send" msgid="5525747135560216451">"Non inviare"</string>
++    <string name="eink_light">Luce</string>
 +    <string name="eink_warmth">Calore</string>
++    <string name="eink_volume">Volume</string>
++    <string name="eink_volume_mute">Silenzia</string>
 +    <string name="quick_settings_caffeine_label">Resta acceso</string>
 +    <string name="quick_settings_caffeine_minutes">%1$d min</string>
 +    <string name="accessibility_quick_settings_caffeine_off">Resta acceso: no</string>
 +    <string name="accessibility_quick_settings_caffeine_on">Resta acceso: sì</string>
++    <string name="boot_menu_power_off">Spegni</string>
++    <string name="boot_menu_restart">Riavvia</string>
++    <string name="boot_menu_safe">Modalità provvisoria</string>
++    <string name="boot_menu_safe_hint">Senza le app che hai installato</string>
++    <string name="boot_menu_recovery">Recovery</string>
++    <string name="boot_menu_recovery_hint">Il menu di soccorso, si usa con i tasti: da lì il PC può riscrivere il tablet</string>
++    <string name="boot_menu_bootloader">Bootloader</string>
++    <string name="boot_menu_bootloader_hint">Fastboot. Su questo tablet legge e non scrive</string>
++    <string name="boot_menu_edl">EDL</string>
++    <string name="boot_menu_edl_hint">Per riscrivere il tablet dal PC. Lo schermo resta com’è: per uscire tieni premuto il tasto di accensione per 20 secondi</string>
++    <string name="boot_menu_cancel">Annulla</string>
  </resources>
 diff --git a/packages/SystemUI/res/values-sw600dp/dimens.xml b/packages/SystemUI/res/values-sw600dp/dimens.xml
 index 2692c8314..09df03504 100644
@@ -2260,54 +2619,696 @@ index 8ae13a14f..6cefd310e 100644
      <!-- Distance from the top of screen in pixels, to position the power menu near the button. -->
      <dimen name="global_actions_top_padding">330px</dimen>
 diff --git a/packages/SystemUI/res/values/strings.xml b/packages/SystemUI/res/values/strings.xml
-index f8eb8b199..b1536ba20 100644
+index f8eb8b199..e7c67b538 100644
 --- a/packages/SystemUI/res/values/strings.xml
 +++ b/packages/SystemUI/res/values/strings.xml
-@@ -5468,4 +5468,9 @@
+@@ -5468,4 +5468,23 @@
      <string name="personal_context_feedback_dont_send">Don\'t send</string>
      <!-- END PERSONAL CONTEXT FEEDBACK CONFIRMATION DIALOG -->
  
++    <string name="eink_light">Light</string>
 +    <string name="eink_warmth">Warmth</string>
++    <string name="eink_volume">Volume</string>
++    <string name="eink_volume_mute">Mute</string>
 +    <string name="quick_settings_caffeine_label">Keep awake</string>
 +    <string name="quick_settings_caffeine_minutes">%1$d min</string>
 +    <string name="accessibility_quick_settings_caffeine_off">Keep awake off</string>
 +    <string name="accessibility_quick_settings_caffeine_on">Keep awake on</string>
++    <string name="boot_menu_power_off">Power off</string>
++    <string name="boot_menu_restart">Restart</string>
++    <string name="boot_menu_safe">Safe mode</string>
++    <string name="boot_menu_safe_hint">Without the apps you have installed</string>
++    <string name="boot_menu_recovery">Recovery</string>
++    <string name="boot_menu_recovery_hint">The rescue menu, moved with the buttons: from there the PC can write the tablet again</string>
++    <string name="boot_menu_bootloader">Bootloader</string>
++    <string name="boot_menu_bootloader_hint">Fastboot. On this tablet it reads and does not write</string>
++    <string name="boot_menu_edl">EDL</string>
++    <string name="boot_menu_edl_hint">To write the tablet from the PC. The screen stays as it is: to leave, hold the power button for 20 seconds</string>
++    <string name="boot_menu_cancel">Cancel</string>
  </resources>
 diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
-index 2ebfa9cd9..7b6451aa3 100644
+index 2ebfa9cd9..4fb5a9442 100644
 --- a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
 +++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/BrightnessSlider.kt
-@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Color
- import androidx.compose.ui.graphics.ColorFilter
- import androidx.compose.ui.graphics.asImageBitmap
- import androidx.compose.ui.graphics.drawscope.DrawScope
-+import androidx.compose.ui.graphics.drawscope.Stroke
- import androidx.compose.ui.graphics.drawscope.scale
- import androidx.compose.ui.graphics.drawscope.translate
- import androidx.compose.ui.graphics.painter.BitmapPainter
-@@ -496,6 +497,16 @@ fun BrightnessSliderContent(
-                         .drawWithContent {
-                             drawContent()
+@@ -20,11 +20,6 @@ import android.content.Context
+ import android.view.MotionEvent
+ import androidx.annotation.VisibleForTesting
+ import androidx.compose.animation.animateColorAsState
+-import androidx.compose.animation.core.Animatable
+-import androidx.compose.animation.core.AnimationVector1D
+-import androidx.compose.animation.core.VectorConverter
+-import androidx.compose.animation.core.animateFloatAsState
+-import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.gestures.Orientation
+ import androidx.compose.foundation.interaction.DragInteraction
+@@ -36,48 +31,32 @@ import androidx.compose.material3.ExperimentalMaterial3Api
+ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+ import androidx.compose.material3.LocalRippleThemeConfiguration
+ import androidx.compose.material3.RippleDefaults.InsetFocusRingRippleThemeConfiguration
+-import androidx.compose.material3.Slider
+-import androidx.compose.material3.SliderColors
+-import androidx.compose.material3.SliderDefaults
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.ReadOnlyComposable
+-import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+-import androidx.compose.runtime.produceState
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.drawWithCache
+-import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.ColorFilter
+-import androidx.compose.ui.graphics.asImageBitmap
+-import androidx.compose.ui.graphics.drawscope.DrawScope
+-import androidx.compose.ui.graphics.drawscope.scale
+-import androidx.compose.ui.graphics.drawscope.translate
+-import androidx.compose.ui.graphics.painter.BitmapPainter
+-import androidx.compose.ui.graphics.painter.ColorPainter
+-import androidx.compose.ui.graphics.painter.Painter
+ import androidx.compose.ui.input.pointer.pointerInteropFilter
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.colorResource
+-import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.semantics.text
+ import androidx.compose.ui.text.AnnotatedString
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.DpSize
+-import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.unit.dp
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.android.app.tracing.coroutines.launchTraced as launch
+@@ -87,16 +66,9 @@ import com.android.compose.modifiers.sliderPercentage
+ import com.android.compose.modifiers.thenIf
+ import com.android.compose.ui.graphics.drawInOverlay
+ import com.android.server.display.feature.flags.Flags
+-import com.android.systemui.biometrics.Utils.toBitmap
+ import com.android.systemui.brightness.domain.model.GammaBrightness
+-import com.android.systemui.brightness.ui.compose.AnimationSpecs.IconAppearSpec
+-import com.android.systemui.brightness.ui.compose.AnimationSpecs.IconDisappearSpec
+-import com.android.systemui.brightness.ui.compose.InternalDimensions.IconPadding
+-import com.android.systemui.brightness.ui.compose.InternalDimensions.SliderTrackRoundedCorner
+-import com.android.systemui.brightness.ui.compose.InternalDimensions.ThumbTrackGapSize
+ import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
+ import com.android.systemui.brightness.ui.viewmodel.Drag
+-import com.android.systemui.common.shared.colors.SystemUISliderColors
+ import com.android.systemui.common.shared.model.Icon
+ import com.android.systemui.compose.modifiers.sysuiResTag
+ import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
+@@ -105,8 +77,6 @@ import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
+ import com.android.systemui.lifecycle.rememberViewModel
+ import com.android.systemui.res.R
+ import com.android.systemui.util.policy.PolicyRestriction
+-import platform.test.motion.compose.values.MotionTestValueKey
+-import platform.test.motion.compose.values.motionTestValues
  
-+                            // E-ink: an outline instead of a grey track
-+                            val line = 1.5.dp.toPx()
-+                            drawRoundRect(
-+                                color = colors.activeTrackColor,
-+                                topLeft = Offset(line / 2, line / 2),
-+                                size = Size(size.width - line, size.height - line),
-+                                cornerRadius = CornerRadius(SliderTrackRoundedCorner.toPx()),
-+                                style = Stroke(line),
-+                            )
+ @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+ @Composable
+@@ -128,8 +98,6 @@ fun BrightnessSlider(
+     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
+ ) {
+     var value by remember(gammaValue) { mutableIntStateOf(gammaValue) }
+-    val animatedValue by
+-        animateFloatAsState(targetValue = value.toFloat(), label = "BrightnessSliderAnimatedValue")
+     val floatValueRange = valueRange.first.toFloat()..valueRange.last.toFloat()
+     val isRestricted = restriction is PolicyRestriction.Restricted
+     val contentDescription = stringResource(R.string.accessibility_brightness)
+@@ -146,36 +114,8 @@ fun BrightnessSlider(
+                 SeekableSliderTrackerConfig(),
+             )
+         }
+-    val colors = SystemUISliderColors.Defaults
+-
+-    // The value state is recreated every time gammaValue changes, so we recreate this derivedState
+-    // We have to use value as that's the value that changes when the user is dragging (gammaValue
+-    // is always the starting value: actual (not temporary) brightness).
+-    val iconRes by
+-        remember(gammaValue, valueRange) {
+-            derivedStateOf {
+-                val percentage =
+-                    (value - valueRange.first) * 100f / (valueRange.last - valueRange.first)
+-                iconResProvider(percentage)
+-            }
+-        }
+-    val context = LocalContext.current
+-    val painter: Painter by
+-        produceState<Painter>(
+-            initialValue = ColorPainter(Color.Transparent),
+-            key1 = iconRes,
+-            key2 = context,
+-        ) {
+-            val icon: Icon.Loaded? = imageLoader(iconRes, context)
+-            if (icon != null) {
+-                val bitmap = icon.drawable.toBitmap()?.asImageBitmap()
+-                if (bitmap != null) {
+-                    this@produceState.value = BitmapPainter(bitmap)
+-                }
+-            }
+-        }
+     BrightnessSliderContent(
+-        value = animatedValue,
++        value = value.toFloat(),
+         onValueChange = {
+             if (enabled) {
+                 if (!isAdjustmentBlocked) {
+@@ -186,7 +126,6 @@ fun BrightnessSlider(
+             }
+         },
+         valueRange = floatValueRange,
+-        iconPainterProvider = { painter },
+         enabled = enabled,
+         onValueChangeFinished = {
+             if (enabled) {
+@@ -213,8 +152,6 @@ fun BrightnessSlider(
+                     }
+                 },
+         interactionSource = interactionSource,
+-        dimensions = dimensions,
+-        colors = colors,
+     )
+ 
+     val currentShowToast by rememberUpdatedState(showToast)
+@@ -394,169 +331,23 @@ data class BrightnessSliderDimensions(
+     }
+ }
+ 
+-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
++/** E-ink: every slider of the shade is a ruler, whatever it measures. */
+ @Composable
+ fun BrightnessSliderContent(
+     value: Float,
+     onValueChange: (Float) -> Unit,
+     valueRange: ClosedFloatingPointRange<Float>,
+     modifier: Modifier = Modifier,
+-    iconPainterProvider: (() -> Painter)? = null,
+     enabled: Boolean = true,
+     onValueChangeFinished: (() -> Unit)? = null,
+-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+-    dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
+-    colors: SliderColors = SystemUISliderColors.Defaults,
+-) {
+-    val resolvedPainterProvider: () -> Painter =
+-        if (iconPainterProvider != null) {
+-            iconPainterProvider
+-        } else {
+-            val defaultPainter = painterResource(R.drawable.ic_brightness_medium)
+-            val fallback: () -> Painter = { defaultPainter }
+-            fallback
+-        }
+-    val activeIconColor = colors.activeTickColor
+-    val iconSize = dimensions.iconSize
+-    val inactiveIconColor = colors.inactiveTickColor
+-    val trackIcon: DrawScope.(Offset, Color, Float) -> Unit =
+-        remember(resolvedPainterProvider) {
+-            { offset, color, alpha ->
+-                val painter = resolvedPainterProvider()
+-                val rtl = layoutDirection == LayoutDirection.Rtl
+-                scale(if (rtl) -1f else 1f, 1f) {
+-                    translate(offset.x - IconPadding.toPx() - iconSize.toSize().width, offset.y) {
+-                        with(painter) {
+-                            draw(
+-                                iconSize.toSize(),
+-                                colorFilter = ColorFilter.tint(color),
+-                                alpha = alpha,
+-                            )
+-                        }
+-                    }
+-                }
+-            }
+-        }
+-
+-    Slider(
++    interactionSource: MutableInteractionSource? = null,
++) =
++    EinkRuler(
+         value = value,
++        onValueChange = onValueChange,
+         valueRange = valueRange,
++        modifier = modifier,
+         enabled = enabled,
+-        colors = colors,
+-        onValueChange = onValueChange,
+         onValueChangeFinished = onValueChangeFinished,
+-        modifier = modifier,
+         interactionSource = interactionSource,
+-        thumb = {
+-            SliderDefaults.Thumb(
+-                interactionSource = interactionSource,
+-                enabled = enabled,
+-                thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
+-                colors = colors,
+-            )
+-        },
+-        track = { sliderState ->
+-            var showIconActive by remember { mutableStateOf(true) }
+-            val iconActiveAlphaAnimatable = remember {
+-                Animatable(
+-                    initialValue = 1f,
+-                    typeConverter = Float.VectorConverter,
+-                    label = "iconActiveAlpha",
+-                )
+-            }
+-
+-            val iconInactiveAlphaAnimatable = remember {
+-                Animatable(
+-                    initialValue = 0f,
+-                    typeConverter = Float.VectorConverter,
+-                    label = "iconInactiveAlpha",
+-                )
+-            }
+-
+-            LaunchedEffect(iconActiveAlphaAnimatable, iconInactiveAlphaAnimatable, showIconActive) {
+-                if (showIconActive) {
+-                    launch { iconActiveAlphaAnimatable.appear() }
+-                    launch { iconInactiveAlphaAnimatable.disappear() }
+-                } else {
+-                    launch { iconActiveAlphaAnimatable.disappear() }
+-                    launch { iconInactiveAlphaAnimatable.appear() }
+-                }
+-            }
+-
+-            SliderDefaults.Track(
+-                sliderState = sliderState,
+-                modifier =
+-                    Modifier.motionTestValues {
+-                            iconActiveAlphaAnimatable.value exportAs
+-                                BrightnessSliderMotionTestKeys.ActiveIconAlpha
+-                            iconInactiveAlphaAnimatable.value exportAs
+-                                BrightnessSliderMotionTestKeys.InactiveIconAlpha
+-                        }
+-                        .height(dimensions.trackHeight)
+-                        .drawWithContent {
+-                            drawContent()
+-
+-                            val yOffset = size.height / 2 - iconSize.toSize().height / 2
+-                            val activeTrackStart = 0f
+-                            val activeTrackEnd =
+-                                size.width * sliderState.coercedValueAsFraction -
+-                                    ThumbTrackGapSize.toPx()
+-                            val inactiveTrackStart = activeTrackEnd + ThumbTrackGapSize.toPx() * 2
+-                            val inactiveTrackEnd = size.width
+-
+-                            val activeTrackWidth = activeTrackEnd - activeTrackStart
+-                            val inactiveTrackWidth = inactiveTrackEnd - inactiveTrackStart
+-
+-                            if (
+-                                iconSize.toSize().width <
+-                                    inactiveTrackWidth - IconPadding.toPx() * 2
+-                            ) {
+-                                showIconActive = false
+-                                trackIcon(
+-                                    Offset(inactiveTrackEnd, yOffset),
+-                                    inactiveIconColor,
+-                                    iconInactiveAlphaAnimatable.value,
+-                                )
+-                            } else if (
+-                                iconSize.toSize().width < activeTrackWidth - IconPadding.toPx() * 2
+-                            ) {
+-                                showIconActive = true
+-                                trackIcon(
+-                                    Offset(activeTrackEnd, yOffset),
+-                                    activeIconColor,
+-                                    iconActiveAlphaAnimatable.value,
+-                                )
+-                            }
+-                        },
+-                trackCornerSize = SliderTrackRoundedCorner,
+-                trackInsideCornerSize = 2.dp,
+-                drawStopIndicator = null,
+-                thumbTrackGapSize = ThumbTrackGapSize,
+-                colors = colors,
+-            )
+-        },
+     )
+-}
+-
+-private object InternalDimensions {
+-    val SliderTrackRoundedCorner = 12.dp
+-    val IconPadding = 6.dp
+-    val ThumbTrackGapSize = 6.dp
+-}
+-
+-private object AnimationSpecs {
+-    val IconAppearSpec = tween<Float>(durationMillis = 100, delayMillis = 33)
+-    val IconDisappearSpec = tween<Float>(durationMillis = 50)
+-}
+-
+-private suspend fun Animatable<Float, AnimationVector1D>.appear() =
+-    animateTo(targetValue = 1f, animationSpec = IconAppearSpec)
+-
+-private suspend fun Animatable<Float, AnimationVector1D>.disappear() =
+-    animateTo(targetValue = 0f, animationSpec = IconDisappearSpec)
+-
+-@VisibleForTesting
+-object BrightnessSliderMotionTestKeys {
+-    val ActiveIconAlpha = MotionTestValueKey<Float>("activeIconAlpha")
+-    val InactiveIconAlpha = MotionTestValueKey<Float>("inactiveIconAlpha")
+-}
+diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/EinkSliders.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/EinkSliders.kt
+new file mode 100644
+index 000000000..64a444328
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/EinkSliders.kt
+@@ -0,0 +1,320 @@
++/*
++ * Copyright (C) 2026 The Boox AOSP project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
 +
-                             val yOffset = size.height / 2 - iconSize.toSize().height / 2
-                             val activeTrackStart = 0f
-                             val activeTrackEnd =
++package com.android.systemui.brightness.ui.compose
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.media.AudioManager
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.gestures.Orientation
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.gestures.draggable
++import androidx.compose.foundation.gestures.rememberDraggableState
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.onSizeChanged
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalLayoutDirection
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.ProgressBarRangeInfo
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.clearAndSetSemantics
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.disabled
++import androidx.compose.ui.semantics.progressBarRangeInfo
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.setProgress
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
++import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
++import com.android.systemui.res.R
++import kotlin.math.roundToInt
++
++/** What a ruler measures, written under it. Nothing is written under a ruler without a name. */
++private val LocalRulerName = staticCompositionLocalOf<String?> { null }
++
++private val IconSize = 28.dp
++private const val LIGHT_STEPS = 32 // steps of the front light, also in our home screen
++
++/**
++ * Light, its warmth and the volume, at the top of the shade. The icons stand still in the column of
++ * those of the tiles below, and the rulers start where the names of the tiles do.
++ */
++@Composable
++fun EinkSliders(brightness: BrightnessSliderViewModel, modifier: Modifier = Modifier) {
++    Column(modifier.fillMaxWidth()) {
++        SliderRow(R.drawable.ic_eink_sun, stringResource(R.string.eink_light)) {
++            BrightnessSliderContainer(
++                brightness,
++                containerColors =
++                    ContainerColors(Color.Transparent, ContainerColors.defaultContainerColor),
++            )
++        }
++        SliderRow(R.drawable.ic_eink_flame, stringResource(R.string.eink_warmth)) {
++            WarmthSlider()
++        }
++        VolumeRow()
++    }
++}
++
++/**
++ * A ruler with a notch that moves along it, as in our home screen and in our apps. A bar that fills
++ * up leaves a ghost as long as itself on the panel; here only the notch moves, one redraw per step.
++ */
++@Composable
++internal fun EinkRuler(
++    value: Float,
++    onValueChange: (Float) -> Unit,
++    valueRange: ClosedFloatingPointRange<Float>,
++    modifier: Modifier = Modifier,
++    enabled: Boolean = true,
++    onValueChangeFinished: (() -> Unit)? = null,
++    interactionSource: MutableInteractionSource? = null,
++) {
++    val span = valueRange.endInclusive - valueRange.start
++    val steps = if (span in 1f..LIGHT_STEPS.toFloat()) span.roundToInt() else LIGHT_STEPS
++    val step =
++        if (span <= 0) 0
++        else ((value - valueRange.start) / span * steps).roundToInt().coerceIn(0, steps)
++    val name = LocalRulerName.current
++    val ink = MaterialTheme.colorScheme.onSurface
++    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
++    val inset = with(LocalDensity.current) { NotchHalf.toPx() }
++
++    val currentStep by rememberUpdatedState(step)
++    val currentChange by rememberUpdatedState(onValueChange)
++    val currentFinished by rememberUpdatedState(onValueChangeFinished)
++    val hand = remember { Hand() }
++    fun ask(wanted: Int) {
++        val to = wanted.coerceIn(0, steps)
++        if (to == hand.step) return
++        hand.step = to
++        currentChange(valueRange.start + span * to / steps)
++    }
++    fun point(x: Float) {
++        val along = (x - inset) / (hand.width - 2 * inset).coerceAtLeast(1f)
++        ask(((if (rtl) 1 - along else along) * steps).roundToInt())
++    }
++
++    Column(
++        modifier
++            .onSizeChanged { hand.width = it.width }
++            .semantics {
++                progressBarRangeInfo =
++                    ProgressBarRangeInfo(
++                        value.coerceIn(valueRange),
++                        valueRange,
++                        (steps - 1).coerceAtLeast(0),
++                    )
++                if (!enabled) disabled()
++                setProgress { target ->
++                    hand.step = currentStep
++                    if (span > 0) ask(((target - valueRange.start) / span * steps).roundToInt())
++                    currentFinished?.invoke()
++                    enabled
++                }
++            }
++            .draggable(
++                rememberDraggableState { delta ->
++                    hand.x += delta
++                    point(hand.x)
++                },
++                Orientation.Horizontal,
++                enabled = enabled,
++                interactionSource = interactionSource,
++                onDragStarted = {
++                    hand.step = currentStep
++                    hand.x = it.x
++                    point(it.x)
++                },
++                onDragStopped = { currentFinished?.invoke() },
++            )
++            .pointerInput(enabled, steps, valueRange, rtl) {
++                if (!enabled) return@pointerInput
++                detectTapGestures {
++                    hand.step = currentStep
++                    point(it.x)
++                    currentFinished?.invoke()
++                }
++            }
++    ) {
++        Canvas(Modifier.fillMaxWidth().height(RulerHeight)) {
++            val line = 1.5.dp.toPx()
++            val base = RulerBase.toPx()
++            val long = if (size.width - 2 * inset < 1 || steps == LIGHT_STEPS) 8 else 5
++            val every = if (steps == LIGHT_STEPS) 2 else 1
++            fun x(i: Int): Float {
++                val along = inset + (size.width - 2 * inset) * i / steps
++                return if (rtl) size.width - along else along
++            }
++            drawLine(ink, Offset(x(0), base), Offset(x(steps), base), line)
++            for (i in 0..steps step every) {
++                val tick = if (i % long == 0 || i == steps) 16.dp else 9.dp
++                drawLine(ink, Offset(x(i), base + line / 2), Offset(x(i), base - tick.toPx()), line)
++            }
++            val at = x(step)
++            val notch =
++                Path().apply {
++                    moveTo(at, base + 1.dp.toPx())
++                    lineTo(at - inset, base + 23.dp.toPx())
++                    lineTo(at + inset, base + 23.dp.toPx())
++                    close()
++                }
++            drawPath(notch, ink)
++        }
++        if (name != null) {
++            Row(
++                Modifier.fillMaxWidth().padding(horizontal = NotchHalf).clearAndSetSemantics {},
++                horizontalArrangement = Arrangement.SpaceBetween,
++            ) {
++                Text(name, color = ink, style = MaterialTheme.typography.bodyMedium)
++                Text(step.toString(), color = ink, style = MaterialTheme.typography.bodyMedium)
++            }
++        }
++    }
++}
++
++/** What the finger is doing on a ruler: not state, as nothing is drawn from it. */
++private class Hand {
++    var width = 0
++    var x = 0f
++    var step = -1
++}
++
++private val NotchHalf = 12.dp
++private val RulerBase = 20.dp
++private val RulerHeight = 48.dp
++
++/** The volume of music, videos and voices. A touch on the icon silences it and brings it back. */
++@Composable
++private fun VolumeRow() {
++    val context = LocalContext.current
++    val audio = remember(context) { context.getSystemService(AudioManager::class.java)!! }
++    val stream = AudioManager.STREAM_MUSIC
++    fun read() = if (audio.isStreamMute(stream)) 0 else audio.getStreamVolume(stream)
++    var volume by remember { mutableIntStateOf(read()) }
++    DisposableEffect(context) {
++        val receiver =
++            object : BroadcastReceiver() {
++                override fun onReceive(context: Context, intent: Intent) {
++                    volume = read()
++                }
++            }
++        // Also when headphones are plugged in: each output has a volume of its own
++        val changes =
++            IntentFilter(AudioManager.VOLUME_CHANGED_ACTION).apply {
++                addAction(AudioManager.STREAM_MUTE_CHANGED_ACTION)
++                addAction(AudioManager.STREAM_DEVICES_CHANGED_ACTION)
++            }
++        context.registerReceiver(receiver, changes, Context.RECEIVER_NOT_EXPORTED)
++        volume = read()
++        onDispose { context.unregisterReceiver(receiver) }
++    }
++    val name = stringResource(R.string.eink_volume)
++    SliderRow(
++        icon = if (volume == 0) R.drawable.ic_eink_volume_off else R.drawable.ic_eink_volume,
++        name = name,
++        iconName = stringResource(R.string.eink_volume_mute),
++        onIcon = {
++            audio.adjustStreamVolume(stream, AudioManager.ADJUST_TOGGLE_MUTE, 0)
++            volume = read()
++        },
++    ) {
++        BrightnessSliderContent(
++            value = volume.toFloat(),
++            onValueChange = {
++                val step = it.roundToInt()
++                if (step != volume) { // one redraw per step
++                    volume = step
++                    audio.setStreamVolume(stream, step, 0)
++                }
++            },
++            valueRange =
++                audio.getStreamMinVolume(stream).toFloat()..audio
++                        .getStreamMaxVolume(stream)
++                        .toFloat(),
++            modifier =
++                Modifier.padding(vertical = BrightnessSliderDimensions.Default.verticalPadding)
++                    .fillMaxWidth()
++                    .semantics { contentDescription = name },
++        )
++    }
++}
++
++@Composable
++private fun SliderRow(
++    icon: Int,
++    name: String,
++    iconName: String? = null,
++    onIcon: (() -> Unit)? = null,
++    slider: @Composable () -> Unit,
++) {
++    Row(verticalAlignment = Alignment.Top) {
++        val touch =
++            if (onIcon == null) Modifier
++            else Modifier.clickable(onClickLabel = iconName, role = Role.Button, onClick = onIcon)
++        Box(
++            Modifier.padding(start = CommonTileDefaults.StartPadding)
++                .size(CommonTileDefaults.ToggleTargetSize)
++                .then(touch),
++            contentAlignment = Alignment.Center,
++        ) {
++            Icon(
++                painterResource(icon),
++                contentDescription = iconName,
++                modifier = Modifier.size(IconSize),
++                tint = MaterialTheme.colorScheme.onSurface,
++            )
++        }
++        Box(Modifier.width(CommonTileDefaults.TileArrangementPadding))
++        Box(Modifier.weight(1f)) {
++            CompositionLocalProvider(LocalRulerName provides name) { slider() }
++        }
++    }
++}
 diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/WarmthSlider.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/WarmthSlider.kt
 new file mode 100644
-index 000000000..4c7eb58e6
+index 000000000..d8d85f94e
 --- /dev/null
 +++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/WarmthSlider.kt
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,78 @@
 +/*
 + * Copyright (C) 2026 The Boox AOSP project
 + *
@@ -2340,7 +3341,6 @@ index 000000000..4c7eb58e6
 +import androidx.compose.runtime.setValue
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.platform.LocalContext
-+import androidx.compose.ui.res.painterResource
 +import androidx.compose.ui.res.stringResource
 +import androidx.compose.ui.semantics.contentDescription
 +import androidx.compose.ui.semantics.semantics
@@ -2369,7 +3369,6 @@ index 000000000..4c7eb58e6
 +        resolver.registerContentObserver(Settings.Global.getUriFor(WARMTH), false, observer)
 +        onDispose { resolver.unregisterContentObserver(observer) }
 +    }
-+    val flame = painterResource(R.drawable.ic_eink_flame)
 +    val name = stringResource(R.string.eink_warmth)
 +    BrightnessSliderContent(
 +        value = warmth.toFloat(),
@@ -2381,13 +3380,11 @@ index 000000000..4c7eb58e6
 +            }
 +        },
 +        valueRange = 0f..MAX_WARMTH.toFloat(),
-+        iconPainterProvider = { flame },
 +        modifier =
 +            modifier
 +                .padding(vertical = dimensions.verticalPadding)
 +                .fillMaxWidth()
 +                .semantics { contentDescription = name },
-+        dimensions = dimensions,
 +    )
 +}
 diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt
@@ -2435,38 +3432,449 @@ index 28402ead5..8abb821e1 100644
  ) {
      Text(
          text = clockViewModel.clockTexts.clockText,
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/BootMenu.java b/packages/SystemUI/src/com/android/systemui/globalactions/BootMenu.java
+new file mode 100644
+index 000000000..afad0d449
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/BootMenu.java
+@@ -0,0 +1,130 @@
++/*
++ * Boox AOSP. Licensed under the Apache License, Version 2.0.
++ */
++package com.android.systemui.globalactions;
++
++import android.annotation.Nullable;
++import android.app.Dialog;
++import android.content.Context;
++import android.graphics.Color;
++import android.graphics.drawable.GradientDrawable;
++import android.os.PowerManager;
++import android.util.Log;
++import android.util.TypedValue;
++import android.view.Gravity;
++import android.view.View;
++import android.view.ViewGroup;
++import android.view.Window;
++import android.view.WindowManager;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++
++import com.android.systemui.plugins.GlobalActions.GlobalActionsManager;
++import com.android.systemui.res.R;
++
++import java.util.concurrent.Executor;
++
++/**
++ * What a long press of the power button opens: how to turn off or start again, in which mode. White rows with a line
++ * between them and what each does written under its name: nothing moves, one redraw to open and one to close.
++ */
++final class BootMenu {
++    private static final String TAG = "BootMenu";
++    private static final int HINT = 0xFF444444;
++
++    private final Context mContext;
++    private final GlobalActionsManager mManager;
++    private final Executor mBackground;
++    private final Dialog mDialog;
++    private final LinearLayout mRows;
++
++    /**
++     * @param locked the lock screen is up and asks for a PIN or the like: only what the button itself could do
++     */
++    static Dialog create(Context context, GlobalActionsManager manager, Executor background, boolean locked) {
++        return new BootMenu(context, manager, background, locked).mDialog;
++    }
++
++    private BootMenu(Context context, GlobalActionsManager manager, Executor background, boolean locked) {
++        mContext = context;
++        mManager = manager;
++        mBackground = background;
++        mDialog = new Dialog(context);
++        mRows = new LinearLayout(context);
++        mRows.setOrientation(LinearLayout.VERTICAL);
++        GradientDrawable frame = new GradientDrawable();
++        frame.setColor(Color.WHITE);
++        frame.setStroke(dp(3), Color.BLACK);
++        mRows.setBackground(frame);
++        mRows.setPadding(dp(3), dp(3), dp(3), dp(3));
++
++        row(R.string.boot_menu_power_off, 0, mManager::shutdown);
++        row(R.string.boot_menu_restart, 0, () -> mManager.reboot(false));
++        if (!locked) {
++            row(R.string.boot_menu_safe, R.string.boot_menu_safe_hint, () -> mManager.reboot(true));
++            row(R.string.boot_menu_recovery, R.string.boot_menu_recovery_hint,
++                    () -> reboot(PowerManager.REBOOT_RECOVERY));
++            row(R.string.boot_menu_bootloader, R.string.boot_menu_bootloader_hint, () -> reboot("bootloader"));
++            row(R.string.boot_menu_edl, R.string.boot_menu_edl_hint, () -> reboot("edl"));
++        }
++        row(R.string.boot_menu_cancel, 0, null);
++
++        mDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
++        mDialog.setContentView(mRows);
++        mDialog.setCanceledOnTouchOutside(true);
++        Window w = mDialog.getWindow();
++        w.setType(WindowManager.LayoutParams.TYPE_VOLUME_OVERLAY); // over the lock screen too
++        w.setTitle("BootMenu");
++        w.setBackgroundDrawable(null);
++        w.setElevation(0);
++        w.setWindowAnimations(0);
++        w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); // a gray page is a whole redraw and leaves its ghost
++        w.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
++        w.setLayout(dp(560), ViewGroup.LayoutParams.WRAP_CONTENT);
++        w.setGravity(Gravity.CENTER);
++    }
++
++    private void row(int title, int hint, @Nullable Runnable action) {
++        if (mRows.getChildCount() > 0) {
++            View line = new View(mContext);
++            line.setBackgroundColor(Color.BLACK);
++            mRows.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1.5f)));
++        }
++        LinearLayout r = new LinearLayout(mContext);
++        r.setOrientation(LinearLayout.VERTICAL);
++        r.setGravity(Gravity.CENTER_VERTICAL);
++        r.setMinimumHeight(dp(72));
++        r.setPadding(dp(24), dp(12), dp(24), dp(12));
++        r.addView(text(title, 22, Color.BLACK));
++        if (hint != 0) r.addView(text(hint, 16, HINT));
++        r.setOnClickListener(v -> {
++            mDialog.dismiss();
++            if (action != null) action.run();
++        });
++        mRows.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
++                ViewGroup.LayoutParams.WRAP_CONTENT));
++    }
++
++    private TextView text(int string, int sp, int color) {
++        TextView t = new TextView(mContext);
++        t.setText(string);
++        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
++        t.setTextColor(color);
++        return t;
++    }
++
++    /** Waits until everything is closed, so not on the thread that draws. */
++    private void reboot(String mode) {
++        mBackground.execute(() -> {
++            try {
++                mContext.getSystemService(PowerManager.class).reboot(mode);
++            } catch (RuntimeException e) {
++                Log.e(TAG, "could not restart in " + mode, e);
++            }
++        });
++    }
++
++    private int dp(float v) {
++        return Math.round(v * mContext.getResources().getDisplayMetrics().density);
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+index a6f4fc343..4f50aba24 100644
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+@@ -308,6 +308,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+     private MyAdapter mAdapter;
+     private MyOverflowAdapter mOverflowAdapter;
+     private MyPowerOptionsAdapter mPowerAdapter;
++    @Nullable private Dialog mBootMenu;
+ 
+     private boolean mKeyguardShowing = false;
+     private boolean mDeviceProvisioned = false;
+@@ -458,6 +459,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+                         mUiEventLogger.log(GlobalActionsEvent.GA_CLOSE_TIMEOUT);
+                         // fallthrough
+                     case MESSAGE_DISMISS:
++                        if (mBootMenu != null) mBootMenu.dismiss();
+                         if (mDelegate != null) {
+                             if (SYSTEM_DIALOG_REASON_DREAM.equals(msg.obj)) {
+                                 // Hide instantly.
+@@ -556,7 +558,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+             @Nullable Expandable expandable, int displayId) {
+         mKeyguardShowing = keyguardShowing;
+         mDeviceProvisioned = isDeviceProvisioned;
+-        if (mDelegate != null && mDelegate.isShowing()) {
++        if (mBootMenu != null) {
++            mWindowManagerFuncs.onGlobalActionsShown();
++            mBootMenu.dismiss();
++        } else if (mDelegate != null && mDelegate.isShowing()) {
+             // In order to force global actions to hide on the same affordance press, we must
+             // register a call to onGlobalActionsShown() first to prevent the default actions
+             // menu from showing. This will be followed by a subsequent call to
+@@ -587,7 +592,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+     ) {
+         mKeyguardShowing = keyguardShowing;
+         mDeviceProvisioned = isDeviceProvisioned;
+-        if (mDelegate == null || !mDelegate.isShowing()) {
++        if (mBootMenu == null && (mDelegate == null || !mDelegate.isShowing())) {
+             handleShow(expandable, displayId);
+         }
+     }
+@@ -600,22 +605,16 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+         mHandler.sendEmptyMessage(MESSAGE_DISMISS);
+     }
+ 
++    /** Boox: the menu of the ways to start, see {@link BootMenu}, in place of the grid of buttons. */
+     private void handleShow(@Nullable Expandable expandable, int displayId) {
+-        SystemUIDialog dialog = createDialog(displayId);
+-        prepareDialog();
+-
+-        WindowManager.LayoutParams attrs = dialog.getWindow().getAttributes();
+-        attrs.setTitle("GlobalActionsDialogLite");
+-        attrs.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+-        dialog.getWindow().setAttributes(attrs);
+-        // Don't acquire soft keyboard focus, to avoid destroying state when capturing bugreports
+-        dialog.getWindow().addFlags(FLAG_ALT_FOCUSABLE_IM);
+-
+-        mUserTracker.addCallback(mOnUserSwitched, mBackgroundExecutor);
+-        mDelegate.show(expandable);
++        mBootMenu = BootMenu.create(getContextForDisplay(displayId), mWindowManagerFuncs, mBackgroundExecutor,
++                mKeyguardShowing && mKeyguardStateController.isMethodSecure());
++        mBootMenu.setOnDismissListener(d -> {
++            if (mBootMenu == d) mBootMenu = null;
++            mWindowManagerFuncs.onGlobalActionsHidden();
++        });
++        mBootMenu.show();
+         mWindowManagerFuncs.onGlobalActionsShown();
+-
+-        rescheduleBurnInTimeout(mGlobalActionDialogTimeout);
+     }
+ 
+     private boolean shouldShowAction(Action action) {
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/ShutdownUi.java b/packages/SystemUI/src/com/android/systemui/globalactions/ShutdownUi.java
+index 49d4d036f..d6ad7b546 100644
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/ShutdownUi.java
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/ShutdownUi.java
+@@ -175,9 +175,7 @@ public class ShutdownUi {
+     String getReasonMessage(@Nullable String reason) {
+         if (reason != null && reason.startsWith(PowerManager.REBOOT_RECOVERY_UPDATE)) {
+             return mContext.getString(R.string.reboot_to_update_title);
+-        } else if (reason != null && reason.equals(PowerManager.REBOOT_RECOVERY)) {
+-            return mContext.getString(R.string.reboot_to_reset_title);
+-        } else {
++        } else { // Boox: recovery is chosen in the boot menu too, it does not mean that the data are being erased
+             return null;
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/external/CustomTile.java b/packages/SystemUI/src/com/android/systemui/qs/external/CustomTile.java
+index 5d35a69be..3ee56c8fe 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/external/CustomTile.java
++++ b/packages/SystemUI/src/com/android/systemui/qs/external/CustomTile.java
+@@ -446,7 +446,8 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
+     @Override
+     protected void handleUpdateState(State state, Object arg) {
+         int tileState = mTile.getState();
+-        if (mServiceManager.hasPendingBind()) {
++        // A tile that only works when touched is never bound before: it is ready, not missing
++        if (mServiceManager.hasPendingBind() && !mServiceManager.isActiveTile()) {
+             tileState = Tile.STATE_UNAVAILABLE;
+         }
+         state.state = tileState;
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/CommonTile.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/CommonTile.kt
+index f94045b83..e4f4871cc 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/CommonTile.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/CommonTile.kt
+@@ -27,7 +27,6 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
+ import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+ import androidx.compose.animation.graphics.vector.AnimatedImageVector
+ import androidx.compose.foundation.Image
+-import androidx.compose.foundation.basicMarquee
+ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Arrangement
+@@ -50,7 +49,6 @@ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.ReadOnlyComposable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+-import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberUpdatedState
+@@ -82,9 +80,9 @@ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.semantics.stateDescription
+ import androidx.compose.ui.semantics.toggleableState
+ import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+-import com.android.compose.modifiers.fadedEndEdge
+ import com.android.compose.modifiers.size
+ import com.android.compose.modifiers.thenIf
+ import com.android.compose.ui.graphics.painter.rememberDrawablePainter
+@@ -97,10 +95,7 @@ import com.android.systemui.compose.modifiers.sysuiResTag
+ import com.android.systemui.flags.DesktopSizing
+ import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.SideIconHeight
+ import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.SideIconWidth
+-import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.TILE_INITIAL_DELAY_MILLIS
+-import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.TILE_MARQUEE_ITERATIONS
+ import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.TileEndPadding
+-import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.TileLabelBlurWidth
+ import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelSettings
+ import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
+ import com.android.systemui.res.R
+@@ -223,7 +218,9 @@ fun LargeTileLabels(
+     Column(verticalArrangement = Arrangement.Center, modifier = modifier) {
+         TileLabel(
+             text = label,
+-            style = MaterialTheme.typography.titleSmallEmphasized,
++            style =
++                if (colors.strong) MaterialTheme.typography.titleMediumEmphasized
++                else MaterialTheme.typography.titleMedium,
+             color = { animatedLabelColor },
+             isVisible = isVisible,
+         )
+@@ -231,7 +228,7 @@ fun LargeTileLabels(
+             TileLabel(
+                 secondaryLabel ?: "",
+                 color = { animatedSecondaryLabelColor },
+-                style = MaterialTheme.typography.labelMedium,
++                style = MaterialTheme.typography.bodyMedium,
+                 isVisible = isVisible,
+                 modifier =
+                     Modifier.thenIf(
+@@ -328,26 +325,14 @@ private fun TileLabel(
+     modifier: Modifier = Modifier,
+     isVisible: () -> Boolean = { true },
+ ) {
+-    var textSize by remember { mutableIntStateOf(0) }
+-    val iterations = if (isVisible()) TILE_MARQUEE_ITERATIONS else 0
+-
++    // E-ink: a name too long is cut. It does not scroll by itself, and does not fade.
+     BasicText(
+         text = text,
+         color = color,
+         style = style,
+         maxLines = 1,
+-        onTextLayout = { textSize = it.size.width },
+-        modifier =
+-            modifier
+-                .fillMaxWidth()
+-                .fadedEndEdge(
+-                    edgeWidth = TileLabelBlurWidth,
+-                    showFade = { width -> textSize > width },
+-                )
+-                .basicMarquee(
+-                    iterations = iterations,
+-                    initialDelayMillis = TILE_INITIAL_DELAY_MILLIS,
+-                ),
++        overflow = TextOverflow.Ellipsis,
++        modifier = modifier.fillMaxWidth(),
+     )
+ }
+ 
 diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
-index 824617827..71ed32a23 100644
+index 824617827..9daffd25a 100644
 --- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
 +++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
-@@ -23,11 +23,13 @@ import android.content.res.Resources
- import android.os.Trace
- import android.service.quicksettings.Tile.STATE_ACTIVE
- import android.service.quicksettings.Tile.STATE_INACTIVE
-+import android.service.quicksettings.Tile.STATE_UNAVAILABLE
- import androidx.annotation.VisibleForTesting
- import androidx.compose.animation.animateColorAsState
- import androidx.compose.animation.core.animateDpAsState
- import androidx.compose.foundation.ExperimentalFoundationApi
- import androidx.compose.foundation.background
-+import androidx.compose.foundation.border
- import androidx.compose.foundation.clickable
- import androidx.compose.foundation.combinedClickable
- import androidx.compose.foundation.gestures.Orientation
-@@ -233,6 +235,12 @@ fun ContentScope.Tile(
+@@ -55,9 +55,12 @@ import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.drawscope.Stroke
+ import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.platform.LocalResources
+@@ -69,6 +72,7 @@ import androidx.compose.ui.semantics.stateDescription
+ import androidx.compose.ui.semantics.toggleableState
+ import androidx.compose.ui.unit.Density
+ import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.util.trace
+ import com.android.app.tracing.coroutines.launchTraced as launch
+@@ -233,6 +237,10 @@ fun ContentScope.Tile(
                  hapticsViewModel = hapticsViewModel,
                  modifier =
                      modifier
-+                        // E-ink: a switch is a framed button, black when on.
-+                        .border(
-+                            width = if (uiState.visualState == STATE_UNAVAILABLE) 1.dp else 2.dp,
-+                            color = MaterialTheme.colorScheme.outline,
-+                            shape = tileShape,
++                        .einkCell(
++                            MaterialTheme.colorScheme.onSurface,
++                            on = uiState.visualState == STATE_ACTIVE,
 +                        )
                          .then(surfaceRevealModifier)
                          .indication(
                              interactionSource = interactionSource,
-@@ -611,8 +619,8 @@ private object TileDefaults {
+@@ -489,6 +497,26 @@ fun tileHorizontalArrangement(): Arrangement.Horizontal {
+     return spacedBy(space = CommonTileDefaults.TileArrangementPadding, alignment = Alignment.Start)
+ }
+ 
++/**
++ * E-ink: the tiles are the cells of a table, and what is on has a notch at its side. The line is
++ * drawn across the edge, so that two cells side by side share one.
++ */
++private fun Modifier.einkCell(ink: Color, on: Boolean) = drawWithContent {
++    drawContent()
++    drawRect(ink, style = Stroke(1.5.dp.toPx()))
++    if (!on) return@drawWithContent
++    val start = if (layoutDirection == LayoutDirection.Rtl) size.width else 0f
++    val tip = if (layoutDirection == LayoutDirection.Rtl) size.width - 12.dp.toPx() else 12.dp.toPx()
++    val notch =
++        Path().apply {
++            moveTo(start, size.height / 2 - 12.dp.toPx())
++            lineTo(tip, size.height / 2)
++            lineTo(start, size.height / 2 + 12.dp.toPx())
++            close()
++        }
++    drawPath(notch, ink)
++}
++
+ @Composable
+ fun Modifier.tileCombinedClickable(
+     onClick: () -> Unit,
+@@ -554,6 +582,7 @@ data class TileColors(
+     val label: Color,
+     val secondaryLabel: Color,
+     val icon: Color,
++    val strong: Boolean = false,
+ )
+ 
+ @VisibleForTesting
+@@ -562,41 +591,6 @@ object TileMotionTestKeys {
+ }
+ 
+ private object TileDefaults {
+-    /** An active tile uses the active color as background */
+-    @Composable
+-    @ReadOnlyComposable
+-    fun activeTileColors(): TileColors =
+-        TileColors(
+-            background = MaterialTheme.colorScheme.primary,
+-            iconBackground = MaterialTheme.colorScheme.primary,
+-            label = MaterialTheme.colorScheme.onPrimary,
+-            secondaryLabel = MaterialTheme.colorScheme.onPrimary,
+-            icon = MaterialTheme.colorScheme.onPrimary,
+-        )
+-
+-    /** An active tile with dual target only show the active color on the icon */
+-    @Composable
+-    @ReadOnlyComposable
+-    fun activeDualTargetTileColors(): TileColors =
+-        TileColors(
+-            background = LocalAndroidColorScheme.current.surfaceEffect1,
+-            iconBackground = MaterialTheme.colorScheme.primary,
+-            label = MaterialTheme.colorScheme.onSurface,
+-            secondaryLabel = MaterialTheme.colorScheme.onSurface,
+-            icon = MaterialTheme.colorScheme.onPrimary,
+-        )
+-
+-    @Composable
+-    @ReadOnlyComposable
+-    fun inactiveDualTargetTileColors(): TileColors =
+-        TileColors(
+-            background = LocalAndroidColorScheme.current.surfaceEffect1,
+-            iconBackground = LocalAndroidColorScheme.current.surfaceEffect2,
+-            label = MaterialTheme.colorScheme.onSurface,
+-            secondaryLabel = MaterialTheme.colorScheme.onSurface,
+-            icon = MaterialTheme.colorScheme.onSurface,
+-        )
+-
+     @Composable
+     @ReadOnlyComposable
+     fun inactiveTileColors(): TileColors =
+@@ -611,8 +605,8 @@ private object TileDefaults {
      @Composable
      @ReadOnlyComposable
      fun unavailableTileColors(): TileColors {
@@ -2477,6 +3885,32 @@ index 824617827..71ed32a23 100644
          return TileColors(
              background = surfaceColor,
              iconBackground = surfaceColor,
+@@ -626,22 +620,9 @@ private object TileDefaults {
+     @ReadOnlyComposable
+     fun getColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors {
+         return when (uiState.visualState) {
+-            STATE_ACTIVE -> {
+-                if (uiState.handlesToggleClick && !iconOnly) {
+-                    activeDualTargetTileColors()
+-                } else {
+-                    activeTileColors()
+-                }
+-            }
+-
+-            STATE_INACTIVE -> {
+-                if (uiState.handlesToggleClick && !iconOnly) {
+-                    inactiveDualTargetTileColors()
+-                } else {
+-                    inactiveTileColors()
+-                }
+-            }
+-
++            // E-ink: what is on has a notch and its name in bold, not a black fill
++            STATE_ACTIVE -> inactiveTileColors().copy(strong = true)
++            STATE_INACTIVE -> inactiveTileColors()
+             else -> unavailableTileColors()
+         }
+     }
 diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/CaffeineTile.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/CaffeineTile.java
 new file mode 100644
 index 000000000..6ab50d724
@@ -2802,6 +4236,26 @@ index 71141129a..4126363bc 100644
                          updateListener(MotionEvent.ACTION_MOVE, event.getX(pointerIndex));
                          invalidate();
                      }
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/ui/viewmodel/ShadeSceneContentViewModel.kt b/packages/SystemUI/src/com/android/systemui/shade/ui/viewmodel/ShadeSceneContentViewModel.kt
+index 869385dff..707facae9 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/ui/viewmodel/ShadeSceneContentViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/shade/ui/viewmodel/ShadeSceneContentViewModel.kt
+@@ -20,6 +20,7 @@ import androidx.annotation.FloatRange
+ import androidx.lifecycle.LifecycleOwner
+ import com.android.app.tracing.coroutines.launchTraced as launch
+ import com.android.compose.animation.scene.content.state.TransitionState
++import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
+ import com.android.systemui.dagger.qualifiers.Main
+ import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
+ import com.android.systemui.keyguard.ui.transitions.BlurConfig
+@@ -67,6 +68,7 @@ constructor(
+     @param:Main private val mainDispatcher: CoroutineDispatcher,
+     val qsContainerViewModelFactory: QuickSettingsContainerViewModel.Factory,
+     val quickQuickSettingsViewModel: QuickQuickSettingsViewModel.Factory,
++    val brightnessSliderViewModelFactory: BrightnessSliderViewModel.Factory,
+     val shadeHeaderViewModelFactory: ShadeHeaderViewModel.Factory,
+     val mediaCarouselInteractor: MediaCarouselInteractor,
+     private val shadeModeInteractor: ShadeModeInteractor,
 diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt b/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt
 index 66806b1fc..59f50f075 100644
 --- a/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt
@@ -3070,30 +4524,33 @@ index c4729f950..cf157c31f 100644
  
      /**
 diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
-index 66bc471d2..c08fe1ecc 100644
+index 66bc471d2..9a3fc8a84 100644
 --- a/services/core/java/com/android/server/am/ProcessList.java
 +++ b/services/core/java/com/android/server/am/ProcessList.java
-@@ -1730,6 +1730,15 @@ public final class ProcessList extends ProcessListInternal
+@@ -1730,6 +1730,18 @@ public final class ProcessList extends ProcessListInternal
          }
      }
  
 +    /** Group of the digitizer node (oem_2970 in ueventd.rc): the pen alone, not touch or keys. */
 +    private static final int PEN_GID = 2970;
 +
-+    /** Onyx applications read the pen from the kernel and have no other way to draw. */
-+    private static boolean isPenReader(String packageName) {
-+        return "com.onyx.android.note".equals(packageName)
++    /** Who reads the pen from the kernel, to show the ink while it moves: our app, and those of Onyx if there are. */
++    private static boolean isPenReader(ApplicationInfo info) {
++        final String packageName = info.packageName;
++        // Ours only if it is really ours: a name can be taken
++        return ("org.booxaosp.carta".equals(packageName) && info.isSignedWithPlatformKey())
++                || "com.onyx.android.note".equals(packageName)
 +                || "com.onyx.kreader".equals(packageName);
 +    }
 +
      private int[] computeGidsForProcess(int mountExternal, int uid, int[] permGids,
              boolean externalStorageAccess) {
          ArrayList<Integer> gidList = new ArrayList<>(permGids.length + 5);
-@@ -1873,6 +1882,9 @@ public final class ProcessList extends ProcessListInternal
+@@ -1873,6 +1885,9 @@ public final class ProcessList extends ProcessListInternal
                  final int[] finalPermGids = ArrayUtils.defeatNullable(permGids);
                  gids = computeGidsForProcess(mountExternal, uid, finalPermGids,
                          externalStorageAccess);
-+                if (isPenReader(app.info.packageName)) {
++                if (isPenReader(app.info)) {
 +                    gids = ArrayUtils.appendInt(gids, PEN_GID);
 +                }
              }
@@ -3171,7 +4628,7 @@ index b1aa894e0..dc73cf6c3 100644
              if (!mUseSurfaceControlBrightness && isFirstDisplay) {
                  LightsManager lights = LocalServices.getService(LightsManager.class);
 diff --git a/services/core/java/com/android/server/graphics/fonts/FontManagerService.java b/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
-index 9085d4edd..7b0f6d99d 100644
+index 9085d4edd..a1f1fcc79 100644
 --- a/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
 +++ b/services/core/java/com/android/server/graphics/fonts/FontManagerService.java
 @@ -30,6 +30,7 @@ import android.os.Build;
@@ -3182,17 +4639,22 @@ index 9085d4edd..7b0f6d99d 100644
  import android.os.ShellCallback;
  import android.system.ErrnoException;
  import android.text.FontConfig;
-@@ -367,6 +368,9 @@ public final class FontManagerService extends IFontManager.Stub {
+@@ -367,6 +368,14 @@ public final class FontManagerService extends IFontManager.Stub {
          mDebugCertFilePath = debugCertPath;
      }
  
 +    /** Written by Settings, Display, Font. It is read once: the choice is seen after a restart. */
 +    private static final String CHOSEN_FONT = "persist.boox.font";
 +
++    private static String chosenFont() {
++        final String name = SystemProperties.get(CHOSEN_FONT);
++        return name.isEmpty() ? "atkinson" : name;
++    }
++
      private void initialize() {
          synchronized (mUpdatableFontDirLock) {
              mUpdatableFontDir = createUpdatableFontDir();
-@@ -374,7 +378,7 @@ public final class FontManagerService extends IFontManager.Stub {
+@@ -374,7 +383,7 @@ public final class FontManagerService extends IFontManager.Stub {
                  // If fs-verity is not supported, load preinstalled system font map and use it
                  // for all apps.
                  Typeface.loadPreinstalledSystemFontMap();
@@ -3201,11 +4663,11 @@ index 9085d4edd..7b0f6d99d 100644
                  return;
              }
              mUpdatableFontDir.loadFontFileMap();
-@@ -513,6 +517,7 @@ public final class FontManagerService extends IFontManager.Stub {
+@@ -513,6 +522,7 @@ public final class FontManagerService extends IFontManager.Stub {
                      SystemFonts.buildSystemFallback(fontConfig, bufferCache);
              final Map<String, Typeface> typefaceMap =
                      SystemFonts.buildSystemTypefaces(fontConfig, fallback);
-+            Typeface.replaceInterfaceFont(typefaceMap, "ink-" + SystemProperties.get(CHOSEN_FONT));
++            Typeface.replaceInterfaceFont(typefaceMap, "ink-" + chosenFont());
              return Typeface.serializeFontMap(typefaceMap, genericFamilyMap);
          } catch (IOException | ErrnoException e) {
              Slog.w(TAG, "Failed to serialize updatable font map. "

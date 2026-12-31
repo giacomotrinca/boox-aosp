@@ -47,9 +47,15 @@ PRODUCT_COPY_FILES += \
     $(MAXLUMI2)/private/eink_waveform.wbf:root/waveform/eink_waveform.wbf
 PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += root/waveform/eink_waveform.wbf
 
+# What is meant for others (RELEASE=1 tools/build.sh) has nothing of who built it: no keys, no preferences.
+ifneq ($(MAXLUMI2_RELEASE),true)
 ifneq ($(wildcard $(MAXLUMI2)/private/adb_keys),)
 PRODUCT_ADB_KEYS := $(MAXLUMI2)/private/adb_keys
 endif
+endif
+
+# gsi_release.mk opens adb to any computer, and here adb can ask for root: only to those authorized on the tablet.
+PRODUCT_PRODUCT_PROPERTIES += ro.adb.secure=1
 
 # The vendor sets ro.sf.hwrotation=270, which init rejects on this image.
 PRODUCT_PRODUCT_PROPERTIES += \
@@ -66,7 +72,7 @@ PRODUCT_COPY_FILES += \
     $(MAXLUMI2)/idc/pt_mt.idc:$(TARGET_COPY_OUT_PRODUCT)/usr/idc/pt_mt.idc \
     $(MAXLUMI2)/idc/Boox_EMR_Pen.idc:$(TARGET_COPY_OUT_PRODUCT)/usr/idc/Boox_EMR_Pen.idc
 
-# Google Sans Flex (OFL), the typeface Android 17 is drawn with.
+# Google Sans Flex (OFL), the typeface Android 17 is drawn with, and those one can choose: Atkinson is the default.
 PRODUCT_COPY_FILES += \
     $(MAXLUMI2)/fonts/GoogleSansFlex.ttf:$(TARGET_COPY_OUT_PRODUCT)/fonts/GoogleSansFlex.ttf \
     $(call find-copy-subdir-files,*.ttf,$(MAXLUMI2)/fonts/choice,$(TARGET_COPY_OUT_PRODUCT)/fonts) \
@@ -83,19 +89,23 @@ PRODUCT_PRODUCT_PROPERTIES += persist.settings.large_screen_opt.enabled=true
 # E-ink home and lock screen, with front light, warmth and rotation controls.
 PRODUCT_PACKAGES += BooxHome
 
+# Notebooks and books, the recorder and the comics: there from the first start, if tools/apps.sh has put them in apps/.
+PRODUCT_PACKAGES += $(patsubst $(MAXLUMI2)/apps/%.apk,%,$(wildcard $(MAXLUMI2)/apps/*.apk))
+
 # Root for apps, asked and granted on the tablet (su/). Never on a "user" build.
 PRODUCT_PACKAGES_DEBUG += booxsu booxsud
 
-# Boot: the Ising model from noise to order (bootanimation/make.py).
+# Boot: the Ising model from noise to the sky of the home page, which begins from the last frame (bootanimation/make.py).
 PRODUCT_COPY_FILES += \
-    $(MAXLUMI2)/bootanimation/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip
+    $(MAXLUMI2)/bootanimation/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip \
+    $(MAXLUMI2)/bootanimation/last.png:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation-last.png
 
 # --- Tuned for this tablet: Snapdragon 662, 6 GB, a 40 Hz e-ink panel ------------------------------
 
 PRODUCT_PACKAGES += BooxLean init.maxlumi2.rc
 
 # Compiled ahead of time in full: what is always on screen must not be interpreted at first.
-PRODUCT_DEXPREOPT_SPEED_APPS += BooxHome LatinIME Launcher3QuickStep Settings SystemUI
+PRODUCT_DEXPREOPT_SPEED_APPS += BooxHome Carta LatinIME Launcher3QuickStep Settings SystemUI
 
 # Debug information of the Java code and the debug build of ART: space and pages for nothing.
 PRODUCT_SYSTEM_SERVER_DEBUG_INFO := false
@@ -129,4 +139,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
     dalvik.vm.background-dex2oat-threads=4 \
     dalvik.vm.background-dex2oat-cpu-set=0,1,2,3
 
+ifneq ($(MAXLUMI2_RELEASE),true)
 -include $(MAXLUMI2)/private/local.mk
+endif

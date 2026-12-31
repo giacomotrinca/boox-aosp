@@ -25,10 +25,13 @@
 #include <pwd.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <map>
@@ -127,6 +130,43 @@ std::string run(const std::vector<std::string>& command) {
     return text;
 }
 
+/**
+ * Who asks and gets no answer must wait before asking again, each time twice as long: the question covers what one is
+ * doing, and an app must not win by asking for ever. In memory only: a restart forgets it.
+ */
+struct Patience {
+    int times = 0;
+    std::chrono::steady_clock::time_point until;
+};
+std::map<uid_t, Patience> gPatience; // under gAskLock
+
+/** How many are being served, for each uid: each one costs a thread. */
+class Seat {
+  public:
+    explicit Seat(uid_t uid) : uid_(uid) {
+        std::lock_guard<std::mutex> lock(lock_);
+        taken_ = seats_[uid] < kMaxSeats;
+        if (taken_) seats_[uid]++;
+    }
+    ~Seat() {
+        std::lock_guard<std::mutex> lock(lock_);
+        if (taken_ && --seats_[uid_] == 0) seats_.erase(uid_);
+    }
+    bool taken() const { return taken_; }
+
+  private:
+    static constexpr int kMaxSeats = 32;
+    static inline std::mutex lock_;
+    static inline std::map<uid_t, int> seats_;
+    const uid_t uid_;
+    bool taken_;
+};
+
+void setReceiveTimeout(int socket, time_t seconds) {
+    const timeval time = {.tv_sec = seconds, .tv_usec = 0};
+    setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &time, sizeof(time));
+}
+
 std::string packageOf(uid_t uid) {
     // package:org.example.app uid:10123
     for (const std::string& line : android::base::Split(
@@ -155,6 +195,8 @@ bool isAllowed(uid_t uid) {
 
     std::lock_guard<std::mutex> ask(gAskLock);
     if (const int choice = saved(); choice >= 0) return choice; // answered while we waited
+    Patience& patience = gPatience[uid];
+    if (std::chrono::steady_clock::now() < patience.until) return false;
     const std::string package = packageOf(uid);
     if (package.empty()) return false;
 
@@ -176,7 +218,12 @@ bool isAllowed(uid_t uid) {
     }
     LOG(INFO) << package << " asked for root: "
               << (answer < 0 ? "no answer" : answer ? "allowed" : "denied");
-    if (answer < 0) return false;
+    if (answer < 0) {
+        patience.until = std::chrono::steady_clock::now() +
+                         std::chrono::seconds(30 << std::min(patience.times++, 7));
+        return false;
+    }
+    gPatience.erase(uid);
     std::lock_guard<std::mutex> lock(gChoicesLock);
     auto choices = readChoicesLocked();
     choices[package] = {uid, answer == 1};
@@ -258,6 +305,9 @@ void serve(unique_fd socket) {
     ucred peer;
     socklen_t length = sizeof(peer);
     if (getsockopt(socket, SOL_SOCKET, SO_PEERCRED, &peer, &length) != 0) return;
+    const Seat seat(peer.uid);
+    if (!seat.taken()) return;
+    setReceiveTimeout(socket, 5); // who connects and says nothing does not keep the thread
 
     std::vector<char> buffer(kMaxMessage);
     iovec data = {buffer.data(), buffer.size()};
@@ -279,6 +329,7 @@ void serve(unique_fd socket) {
             else close(fd);
         }
     }
+    setReceiveTimeout(socket, 0); // from here on signals come when they come
     if (size < 1 || (header.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0) return;
     const std::string body(buffer.data() + 1, size - 1);
 

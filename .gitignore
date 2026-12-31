@@ -1,6 +1,8 @@
 # Never publish: proprietary or personal files used by a build
 device/onyx/maxlumi2/private/*
 !device/onyx/maxlumi2/private/README.md
+/android17/device/onyx/maxlumi2/private/*
+!/android17/device/onyx/maxlumi2/private/README.md
 *.img
 *.raw
 *.raw.gz

@@ -10,9 +10,36 @@
     <item name="status_bar_icon_drawing_alpha" type="dimen">100%</item>
     <color name="dark_mode_qs_icon_color_single_tone">#ff000000</color>
     <color name="dark_mode_qs_icon_color_dual_tone_fill">#ff000000</color>
-    <!-- The tiles of Android 17, plus ours. What the tablet has no hardware for hides itself. -->
-    <string name="quick_settings_tiles_default" translatable="false">internet,bt,dnd,custom(org.booxaosp.home/.NoteTile),custom(org.booxaosp.home/.BookTile),custom(org.booxaosp.home/.CleanTile),custom(org.booxaosp.home/.RotateTile),caffeine,custom(org.booxaosp.home/.ShotTile),custom(org.booxaosp.home/.VoiceTile),airplane,cast,battery,alarm,controls,screenrecord,inversion</string>
-    <string name="quick_settings_tiles_default_split" translatable="false">wifi,bt,dnd,custom(org.booxaosp.home/.NoteTile),custom(org.booxaosp.home/.BookTile),custom(org.booxaosp.home/.CleanTile),custom(org.booxaosp.home/.RotateTile),caffeine,custom(org.booxaosp.home/.ShotTile),custom(org.booxaosp.home/.VoiceTile),airplane,cast,battery,alarm,controls,screenrecord,inversion</string>
+    <!-- The tiles of Android 17, plus ours, three in a row: what one opens the shade for, the page, the tablet, the rest.
+         The first three rows are those over the notifications. -->
+    <string name="quick_settings_tiles_default" translatable="false">internet,bt,custom(org.booxaosp.home/.NoteTile),custom(org.booxaosp.home/.BookTile),custom(org.booxaosp.home/.CleanTile),custom(org.booxaosp.home/.RotateTile),custom(org.booxaosp.home/.ShotTile),custom(org.booxaosp.home/.VoiceTile),caffeine,dnd,airplane,battery,cast,alarm,screenrecord,inversion</string>
+    <string name="quick_settings_tiles_default_split" translatable="false">wifi,bt,custom(org.booxaosp.home/.NoteTile),custom(org.booxaosp.home/.BookTile),custom(org.booxaosp.home/.CleanTile),custom(org.booxaosp.home/.RotateTile),custom(org.booxaosp.home/.ShotTile),custom(org.booxaosp.home/.VoiceTile),caffeine,dnd,airplane,battery,cast,alarm,screenrecord,inversion</string>
+    <!-- All of them with their name: there is room, and a drawing alone has to be guessed. -->
+    <string-array name="quick_settings_large_tiles_default_split" translatable="false">
+        <item>wifi</item>
+        <item>bt</item>
+        <item>custom(org.booxaosp.home/.NoteTile)</item>
+        <item>custom(org.booxaosp.home/.BookTile)</item>
+        <item>custom(org.booxaosp.home/.CleanTile)</item>
+        <item>custom(org.booxaosp.home/.RotateTile)</item>
+        <item>custom(org.booxaosp.home/.ShotTile)</item>
+        <item>custom(org.booxaosp.home/.VoiceTile)</item>
+        <item>caffeine</item>
+        <item>dnd</item>
+        <item>airplane</item>
+        <item>battery</item>
+        <item>cast</item>
+        <item>alarm</item>
+        <item>screenrecord</item>
+        <item>inversion</item>
+    </string-array>
+    <!-- The cells of a table: straight corners, one line between two of them. -->
+    <dimen name="common_tile_default_active_icon_corner_radius">0dp</dimen>
+    <dimen name="common_tile_default_active_tile_corner_radius">0dp</dimen>
+    <dimen name="common_tile_default_inactive_icon_corner_radius">0dp</dimen>
+    <dimen name="common_tile_default_inactive_tile_corner_radius">0dp</dimen>
+    <dimen name="common_tile_default_start_padding">12dp</dimen>
+    <dimen name="qs_tile_margin_horizontal">0dp</dimen>
     <!-- A tap does what otherwise takes a swipe. -->
     <bool name="config_statusBarTapToExpandShade">true</bool>
     <!-- The shade without blur: a white page. -->

@@ -1,11 +1,19 @@
 diff --git a/AndroidManifest.xml b/AndroidManifest.xml
-index 887f812..88e15db 100644
+index 887f812..860ecd2 100644
 --- a/AndroidManifest.xml
 +++ b/AndroidManifest.xml
-@@ -1749,6 +1749,23 @@
+@@ -1749,6 +1749,31 @@
              <meta-data android:name="com.android.settings.icon_tintable" android:value="true" />
          </activity>
  
++        <activity
++            android:name=".display.ink.PenCalibrationActivity"
++            android:label="@string/ink_calibrate"
++            android:exported="false"
++            android:screenOrientation="portrait"
++            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
++            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
++
 +        <activity
 +            android:name="Settings$InkSettingsActivity"
 +            android:label="@string/ink_title"
@@ -52,18 +60,6 @@ index 532a82f..f8688cd 100644
      <string name="sound_settings" product="desktop">Sound</string>
  
      <!-- Introduction title shown in face enrollment when when asking for parental consent for the face unlock feature [CHAR LIMIT=40] -->
-diff --git a/res/color/ink_entry.xml b/res/color/ink_entry.xml
-new file mode 100644
-index 0000000..589764e
---- /dev/null
-+++ b/res/color/ink_entry.xml
-@@ -0,0 +1,6 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<!-- Text and icon of an entry of the left column: the colour of the paper on the chosen one. -->
-+<selector xmlns:android="http://schemas.android.com/apk/res/android">
-+    <item android:state_selected="true" android:color="@color/settingslib_materialColorSurface" />
-+    <item android:color="@color/settingslib_text_color_primary" />
-+</selector>
 diff --git a/res/drawable/ic_homepage_ink.xml b/res/drawable/ic_homepage_ink.xml
 new file mode 100644
 index 0000000..05b8f88
@@ -117,20 +113,31 @@ index 0000000..fa37614
 +    <path android:fillColor="#ff000000"
 +        android:pathData="M12,2.5C12,2.5 5,10.2 5,14.7C5,18.7 8.1,21.5 12,21.5C15.9,21.5 19,18.7 19,14.7C19,10.2 12,2.5 12,2.5ZM11.6,19C9.3,18.8 7.6,17.2 7.5,15.1H9.1C9.2,16.4 10.2,17.3 11.6,17.5Z" />
 +</vector>
+diff --git a/res/drawable/ink_notch.xml b/res/drawable/ink_notch.xml
+new file mode 100644
+index 0000000..356e755
+--- /dev/null
++++ b/res/drawable/ink_notch.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14dp"
++    android:height="24dp"
++    android:viewportWidth="14"
++    android:viewportHeight="24">
++    <path android:pathData="M0,0 L14,12 L0,24 Z" android:fillColor="#000000" />
++</vector>
 diff --git a/res/drawable/ink_selected.xml b/res/drawable/ink_selected.xml
 new file mode 100644
-index 0000000..ad1d0d7
+index 0000000..152ad54
 --- /dev/null
 +++ b/res/drawable/ink_selected.xml
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,6 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- The chosen entry of the left column: a block of ink, as wide as the column. Its text and icon turn white. -->
++<!-- The chosen entry of the left column: the notch of our system, at the edge of the column. -->
 +<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?android:attr/colorControlHighlight">
-+    <item>
-+        <shape android:shape="rectangle">
-+            <solid android:color="@color/settingslib_text_color_primary" />
-+        </shape>
-+    </item>
++    <item android:id="@android:id/mask"><color android:color="#000000" /></item>
++    <item android:width="14dp" android:height="24dp" android:gravity="start|center_vertical" android:drawable="@drawable/ink_notch" />
 +</ripple>
 diff --git a/res/drawable/search_bar_selected_background.xml b/res/drawable/search_bar_selected_background.xml
 index 4186a7e..56008f4 100644
@@ -163,7 +170,7 @@ index 4186a7e..56008f4 100644
 -          android:drawable="@color/settingslib_materialColorSurfaceContainerLowest"/>
  </ripple>
 diff --git a/res/layout/homepage_preference_expressive.xml b/res/layout/homepage_preference_expressive.xml
-index d0798bf..6d773e2 100644
+index d0798bf..42d24c5 100644
 --- a/res/layout/homepage_preference_expressive.xml
 +++ b/res/layout/homepage_preference_expressive.xml
 @@ -21,7 +21,7 @@
@@ -179,7 +186,7 @@ index d0798bf..6d773e2 100644
              android:id="@android:id/icon"
              android:layout_width="40dp"
              android:layout_height="40dp"
-+            android:tint="@color/ink_entry"
++            android:tint="@color/settingslib_text_color_primary"
              android:scaleType="centerInside"/>
  
      </LinearLayout>
@@ -194,21 +201,12 @@ index d0798bf..6d773e2 100644
          android:paddingStart="@dimen/homepage_preference_text_padding_start_expressive"
          android:paddingEnd="16dp">
  
-@@ -63,7 +64,7 @@
-             android:textAlignment="viewStart"
-             android:singleLine="true"
-             android:textAppearance="?android:attr/textAppearanceListItem"
--            android:textColor="@color/settingslib_text_color_primary"
-+            android:textColor="@color/ink_entry"
-             android:ellipsize="marquee"/>
- 
-         <TextView
 @@ -75,7 +76,7 @@
              android:layout_gravity="start"
              android:textAlignment="viewStart"
              android:textAppearance="?android:attr/textAppearanceSmall"
 -            android:textColor="@color/settingslib_text_color_secondary"
-+            android:textColor="@color/ink_entry"
++            android:textColor="@color/settingslib_text_color_primary"
              android:maxLines="4"
              style="@style/PreferenceSummaryTextStyle"/>
      </RelativeLayout>
@@ -229,10 +227,10 @@ index b54e1c3..fef7ffa 100644
  
 diff --git a/res/values-it/ink_strings.xml b/res/values-it/ink_strings.xml
 new file mode 100644
-index 0000000..df785aa
+index 0000000..83a95d1
 --- /dev/null
 +++ b/res/values-it/ink_strings.xml
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,65 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ink_title">Inchiostro</string>
@@ -240,8 +238,9 @@ index 0000000..df785aa
 +    <string name="ink_light_category">Luce</string>
 +    <string name="ink_light">Luminosità</string>
 +    <string name="ink_warmth">Calore</string>
-+    <string name="ink_page_category">Pagina</string>
-+    <string name="ink_mode">Immagine</string>
++    <string name="ink_page_category">Immagine</string>
++    <string name="ink_motion">Quando qualcosa si muove</string>
++    <string name="ink_motion_about">Appena si ferma tornano sempre tutti i grigi</string>
 +    <string name="ink_clean">Togli le ombre</string>
 +    <string name="ink_clean_wake">Pulisci al risveglio</string>
 +    <string name="ink_clean_wake_summary">Un lampo con la prima pagina dopo il sonno</string>
@@ -249,14 +248,14 @@ index 0000000..df785aa
 +    <string name="ink_clean_now_summary">Un lampo di tutto lo schermo</string>
 +    <string name="ink_pen_category">Penna</string>
 +    <string name="ink_pen_ms">Ridisegna la pagina dopo aver scritto</string>
-+    <string name="ink_apps_category">App</string>
-+    <string name="ink_apps">Mostra solo pagine ferme</string>
-+    <string name="ink_apps_summary">Per le app che si impastano mentre scorrono</string>
++    <string name="ink_apps">App da mostrare solo ferme</string>
++    <string name="ink_apps_summary">Per fumetti e immagini, che scorrendo si impastano</string>
 +    <string name="ink_apps_intro">La pagina di queste app arriva sullo schermo solo quando si ferma. Va bene per fumetti e immagini, non per gli elenchi da leggere mentre scorrono.</string>
-+    <string-array name="ink_mode_entries">
-+        <item>Automatica</item>
-+        <item>Meno ombre, più lenta</item>
-+        <item>Veloce, solo bianco e nero</item>
++    <string-array name="ink_motion_entries">
++        <item>Quattro grigi, veloce</item>
++        <item>Bianco e nero, il più veloce</item>
++        <item>Tutti i grigi, lento</item>
++        <item>Niente, finché non si ferma</item>
 +    </string-array>
 +    <string-array name="ink_clean_entries">
 +        <item>Solo con le pagine ferme, ogni 5</item>
@@ -280,12 +279,22 @@ index 0000000..df785aa
 +    <string name="ink_font_restart_now">Riavvia ora</string>
 +    <string name="ink_font_restart_later">Più tardi</string>
 +    <string-array name="ink_font_about">
-+        <item>Quello di Android 17</item>
 +        <item>Fatto per leggere bene: nessuna lettera somiglia a un\'altra</item>
-+        <item>Stretto e chiaro, quello delle nostre app</item>
++        <item>Quello di Android 17</item>
++        <item>Stretto e chiaro</item>
 +        <item>Per le letture lunghe, con le grazie</item>
 +        <item>Lettere tutte larghe uguali, con i simboli del terminale</item>
 +    </string-array>
++    <string name="ink_calibrate">Calibra la penna</string>
++    <string name="ink_calibrate_summary">Se il tratto cade di fianco alla punta</string>
++    <string name="ink_calibrate_touch">Tocca con la penna il centro della croce più scura, tenendola come quando scrivi</string>
++    <string name="ink_calibrate_count">%1$d di %2$d</string>
++    <string name="ink_calibrate_again">Ricomincia</string>
++    <string name="ink_calibrate_reset">Togli la correzione</string>
++    <string name="ink_calibrate_save">Salva</string>
++    <string name="ink_calibrate_try">Prova</string>
++    <string name="ink_calibrate_try_about">Scrivi qui, o ripassa le croci: il tratto deve uscire da sotto la punta</string>
++    <string name="ink_calibrate_apart">I tocchi non vanno d\'accordo tra loro. Ricomincia dalla croce più scura</string>
 +</resources>
 diff --git a/res/values-it/strings.xml b/res/values-it/strings.xml
 index 4e20b27..0d60e78 100644
@@ -391,10 +400,10 @@ index 06ff2b9..8d88541 100644
      <dimen name="preference_icon_foreground_image_inset">12dp</dimen>
 diff --git a/res/values/ink_strings.xml b/res/values/ink_strings.xml
 new file mode 100644
-index 0000000..f479014
+index 0000000..807e148
 --- /dev/null
 +++ b/res/values/ink_strings.xml
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,87 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Boox Max Lumi 2: settings of the e-ink panel. -->
 +<resources>
@@ -404,8 +413,9 @@ index 0000000..f479014
 +    <string name="ink_light_category">Light</string>
 +    <string name="ink_light">Brightness</string>
 +    <string name="ink_warmth">Warmth</string>
-+    <string name="ink_page_category">Page</string>
-+    <string name="ink_mode">Image</string>
++    <string name="ink_page_category">Picture</string>
++    <string name="ink_motion">When something moves</string>
++    <string name="ink_motion_about">As soon as it stops, all the grays come back</string>
 +    <string name="ink_clean">Clean the ghosts</string>
 +    <string name="ink_clean_wake">Clean on waking up</string>
 +    <string name="ink_clean_wake_summary">One flash with the first page after sleep</string>
@@ -413,19 +423,20 @@ index 0000000..f479014
 +    <string name="ink_clean_now_summary">One flash of the whole screen</string>
 +    <string name="ink_pen_category">Pen</string>
 +    <string name="ink_pen_ms">Redraw the page after writing</string>
-+    <string name="ink_apps_category">Apps</string>
-+    <string name="ink_apps">Show only still pages</string>
-+    <string name="ink_apps_summary">For apps that smear when they scroll</string>
++    <string name="ink_apps">Applications shown only when still</string>
++    <string name="ink_apps_summary">For comics and pictures, that smear while they scroll</string>
 +    <string name="ink_apps_intro">The page of these apps reaches the panel only when it stops moving. Good for comics and pictures, not for lists to read while they scroll.</string>
-+    <string-array name="ink_mode_entries">
-+        <item>Automatic</item>
-+        <item>Fewer ghosts, slower</item>
-+        <item>Fast, black and white only</item>
++    <string-array name="ink_motion_entries">
++        <item>Four grays, fast</item>
++        <item>Black and white, the fastest</item>
++        <item>All the grays, slow</item>
++        <item>Nothing, until it stops</item>
 +    </string-array>
-+    <string-array name="ink_mode_values" translatable="false">
-+        <item>5</item>
-+        <item>6</item>
-+        <item>1</item>
++    <string-array name="ink_motion_values" translatable="false">
++        <item>4</item>
++        <item>2</item>
++        <item>16</item>
++        <item>0</item>
 +    </string-array>
 +    <string-array name="ink_clean_entries">
 +        <item>Only for still pages, every 5</item>
@@ -463,12 +474,22 @@ index 0000000..f479014
 +    <string name="ink_font_restart_now">Restart now</string>
 +    <string name="ink_font_restart_later">Later</string>
 +    <string-array name="ink_font_about">
-+        <item>The one of Android 17</item>
 +        <item>Made for easy reading, no letter looks like another</item>
-+        <item>Narrow and clear, the one of our apps</item>
++        <item>The one of Android 17</item>
++        <item>Narrow and clear</item>
 +        <item>For long reading, with serifs</item>
 +        <item>Every letter as wide as the others, with the symbols of the terminal</item>
 +    </string-array>
++    <string name="ink_calibrate">Calibrate the pen</string>
++    <string name="ink_calibrate_summary">If the line falls beside the tip</string>
++    <string name="ink_calibrate_touch">Touch with the pen the centre of the darker cross, holding it as when you write</string>
++    <string name="ink_calibrate_count">%1$d of %2$d</string>
++    <string name="ink_calibrate_again">Start again</string>
++    <string name="ink_calibrate_reset">Remove the correction</string>
++    <string name="ink_calibrate_save">Save</string>
++    <string name="ink_calibrate_try">Try it</string>
++    <string name="ink_calibrate_try_about">Write here, or trace the crosses: the line must come out from under the tip</string>
++    <string name="ink_calibrate_apart">The touches do not agree with each other. Start again from the darker cross</string>
 +</resources>
 diff --git a/res/values/strings.xml b/res/values/strings.xml
 index 3eb8dbd..c7da604 100644
@@ -573,10 +594,10 @@ index 0000000..6c197fe
 +</PreferenceScreen>
 diff --git a/res/xml/ink_settings.xml b/res/xml/ink_settings.xml
 new file mode 100644
-index 0000000..42200db
+index 0000000..3c3d53d
 --- /dev/null
 +++ b/res/xml/ink_settings.xml
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,71 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
 +    xmlns:settings="http://schemas.android.com/apk/res-auto"
@@ -598,12 +619,17 @@ index 0000000..42200db
 +
 +    <PreferenceCategory android:key="ink_page_category" android:title="@string/ink_page_category">
 +        <ListPreference
-+            android:key="ink_mode"
-+            android:title="@string/ink_mode"
-+            android:entries="@array/ink_mode_entries"
-+            android:entryValues="@array/ink_mode_values"
++            android:key="ink_motion"
++            android:title="@string/ink_motion"
++            android:entries="@array/ink_motion_entries"
++            android:entryValues="@array/ink_motion_values"
 +            android:persistent="false"
 +            settings:controller="com.android.settings.display.ink.InkListController" />
++        <Preference
++            android:key="ink_apps"
++            android:title="@string/ink_apps"
++            android:summary="@string/ink_apps_summary"
++            android:fragment="com.android.settings.display.ink.InkAppsSettings" />
 +        <ListPreference
 +            android:key="ink_clean"
 +            android:title="@string/ink_clean"
@@ -632,14 +658,15 @@ index 0000000..42200db
 +            android:entryValues="@array/ink_pen_values"
 +            android:persistent="false"
 +            settings:controller="com.android.settings.display.ink.InkListController" />
-+    </PreferenceCategory>
-+
-+    <PreferenceCategory android:key="ink_apps_category" android:title="@string/ink_apps_category">
 +        <Preference
-+            android:key="ink_apps"
-+            android:title="@string/ink_apps"
-+            android:summary="@string/ink_apps_summary"
-+            android:fragment="com.android.settings.display.ink.InkAppsSettings" />
++            android:key="ink_calibrate"
++            android:title="@string/ink_calibrate"
++            android:summary="@string/ink_calibrate_summary"
++            android:persistent="false">
++            <intent
++                android:targetPackage="com.android.settings"
++                android:targetClass="com.android.settings.display.ink.PenCalibrationActivity" />
++        </Preference>
 +    </PreferenceCategory>
 +</PreferenceScreen>
 diff --git a/res/xml/top_level_settings.xml b/res/xml/top_level_settings.xml
@@ -690,6 +717,74 @@ index d19588b..ca52d33 100644
      </com.android.settingslib.widget.UntitledPreferenceCategory>
  
      <com.android.settingslib.widget.UntitledPreferenceCategory
+diff --git a/src/com/android/settings/FallbackHome.java b/src/com/android/settings/FallbackHome.java
+index d62b6c2..fb81eb1 100644
+--- a/src/com/android/settings/FallbackHome.java
++++ b/src/com/android/settings/FallbackHome.java
+@@ -25,6 +25,9 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.content.pm.ResolveInfo;
++import android.graphics.Bitmap;
++import android.graphics.BitmapFactory;
++import android.graphics.Rect;
+ import android.os.AsyncTask;
+ import android.os.Bundle;
+ import android.os.Handler;
+@@ -37,6 +40,7 @@ import android.util.Log;
+ import android.view.View;
+ import android.view.WindowManager.LayoutParams;
+ import android.view.animation.AnimationUtils;
++import android.widget.ImageView;
+ 
+ import java.util.Objects;
+ 
+@@ -47,7 +51,13 @@ public class FallbackHome extends Activity {
+     private boolean mProvisioned;
+     private WallpaperManager mWallManager;
+ 
++    private boolean mShowsBootFrame;
++
+     private final Runnable mProgressTimeoutRunnable = () -> {
++        if (mShowsBootFrame) {
++            getWindow().addFlags(LayoutParams.FLAG_KEEP_SCREEN_ON);
++            return; // nothing else to say: the page goes on from this frame
++        }
+         View v = getLayoutInflater().inflate(
+                 R.layout.fallback_home_finishing_boot, null /* root */);
+         setContentView(v);
+@@ -104,11 +114,31 @@ public class FallbackHome extends Activity {
+             loadWallpaperColors(flags);
+         }
+         getWindow().getDecorView().setSystemUiVisibility(flags);
++        showLastBootFrame();
+ 
+         registerReceiver(mReceiver, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
+         maybeFinish();
+     }
+ 
++    /** The last frame of the boot animation stays until the home page, which begins from it. */
++    private void showLastBootFrame() {
++        final BitmapFactory.Options options = new BitmapFactory.Options();
++        options.inScaled = false;
++        final Bitmap frame = BitmapFactory.decodeFile(
++                "/product/media/bootanimation-last.png", options);
++        final Rect screen = getWindowManager().getMaximumWindowMetrics().getBounds();
++        if (frame == null || frame.getWidth() != screen.width()
++                || frame.getHeight() != screen.height()) {
++            return;
++        }
++        final ImageView view = new ImageView(this);
++        view.setScaleType(ImageView.ScaleType.MATRIX); // dot for dot
++        view.setImageBitmap(frame);
++        getWindow().setDecorFitsSystemWindows(false);
++        setContentView(view);
++        mShowsBootFrame = true;
++    }
++
+     @Override
+     protected void onResume() {
+         super.onResume();
 diff --git a/src/com/android/settings/Settings.java b/src/com/android/settings/Settings.java
 index c142bce..da8bf36 100644
 --- a/src/com/android/settings/Settings.java
@@ -706,7 +801,7 @@ index c142bce..da8bf36 100644
          /* empty */
      }
 diff --git a/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java b/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java
-index b78987c..f1d9e89 100644
+index b78987c..b89bc2a 100644
 --- a/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java
 +++ b/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java
 @@ -33,6 +33,7 @@ import androidx.window.embedding.ActivityFilter;
@@ -717,7 +812,15 @@ index b78987c..f1d9e89 100644
  import androidx.window.embedding.SplitAttributes;
  import androidx.window.embedding.SplitController;
  import androidx.window.embedding.SplitPairFilter;
-@@ -66,6 +67,11 @@ import java.util.Set;
+@@ -50,6 +51,7 @@ import com.android.settings.biometrics.fingerprint.FingerprintEnroll;
+ import com.android.settings.biometrics.fingerprint.FingerprintEnrollActivityClassProvider;
+ import com.android.settings.biometrics.fingerprint.FingerprintEnrollEnrolling;
+ import com.android.settings.core.FeatureFlags;
++import com.android.settings.display.ink.PenCalibrationActivity;
+ import com.android.settings.homepage.DeepLinkHomepageActivity;
+ import com.android.settings.homepage.DeepLinkHomepageActivityInternal;
+ import com.android.settings.homepage.SettingsHomepageActivity;
+@@ -66,6 +68,11 @@ import java.util.Set;
  
  /** A class to initialize split rules for activity embedding. */
  public class ActivityEmbeddingRulesController {
@@ -729,7 +832,7 @@ index b78987c..f1d9e89 100644
  
      private static final String TAG = "ActivityEmbeddingCtrl";
      private static final ComponentName COMPONENT_NAME_WILDCARD = new ComponentName(
-@@ -115,6 +121,7 @@ public class ActivityEmbeddingRulesController {
+@@ -115,6 +122,7 @@ public class ActivityEmbeddingRulesController {
                  secondaryIntentAction));
  
          SplitAttributes attributes = new SplitAttributes.Builder()
@@ -737,7 +840,7 @@ index b78987c..f1d9e89 100644
                  .setSplitType(SplitAttributes.SplitType.ratio(
                          ActivityEmbeddingUtils.getSplitRatio(context)))
                  .setLayoutDirection(SplitAttributes.LayoutDirection.LOCALE)
-@@ -255,6 +262,7 @@ public class ActivityEmbeddingRulesController {
+@@ -255,6 +263,7 @@ public class ActivityEmbeddingRulesController {
                          .EXTRA_SETTINGS_EMBEDDED_DEEP_LINK_HIGHLIGHT_MENU_KEY,
                  mContext.getString(R.string.menu_key_network));
          SplitAttributes attributes = new SplitAttributes.Builder()
@@ -745,6 +848,14 @@ index b78987c..f1d9e89 100644
                  .setSplitType(SplitAttributes.SplitType.ratio(
                          ActivityEmbeddingUtils.getSplitRatio(mContext)))
                  .build();
+@@ -303,6 +312,7 @@ public class ActivityEmbeddingRulesController {
+         addActivityFilter(activityFilters, ChooseLockPattern.class);
+         addActivityFilter(activityFilters, PrivateSpaceSetupActivity.class);
+         addActivityFilter(activityFilters, PrivateSpaceDeleteActivity.class);
++        addActivityFilter(activityFilters, PenCalibrationActivity.class); // its crosses go to the edges
+         String action = mContext.getString(R.string.config_avatar_picker_action);
+         addActivityFilter(activityFilters, new Intent(action));
+ 
 diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
 index 4b98862..afba74e 100644
 --- a/src/com/android/settings/core/gateway/SettingsGateway.java
@@ -919,7 +1030,7 @@ index 0000000..c09bf74
 +}
 diff --git a/src/com/android/settings/display/ink/InkFontSettings.java b/src/com/android/settings/display/ink/InkFontSettings.java
 new file mode 100644
-index 0000000..fcb7998
+index 0000000..0737fcd
 --- /dev/null
 +++ b/src/com/android/settings/display/ink/InkFontSettings.java
 @@ -0,0 +1,99 @@
@@ -945,13 +1056,13 @@ index 0000000..fcb7998
 +
 +/** The font of the whole system. Every name is written in its own. */
 +public class InkFontSettings extends DashboardFragment {
-+    /** Read by FontManagerService when the system starts. Empty: the one of Android 17. */
++    /** Read by FontManagerService when the system starts. Empty: Atkinson Hyperlegible. */
 +    static final String CHOSEN = "persist.boox.font";
 +
 +    /** The families are in fonts_customization.xml of the device, with "ink-" before the name. */
 +    private static final String[][] FONTS = {
-+            {"", "google", "Google Sans"},
-+            {"atkinson", "atkinson", "Atkinson Hyperlegible"},
++            {"", "atkinson", "Atkinson Hyperlegible"},
++            {"google", "google", "Google Sans"},
 +            {"sofia", "sofia", "Sofia Sans"},
 +            {"literata", "literata", "Literata"},
 +            {"jetbrains", "jetbrains", "JetBrains Mono Nerd"},
@@ -1067,10 +1178,10 @@ index 0000000..454471c
 +}
 diff --git a/src/com/android/settings/display/ink/InkListController.java b/src/com/android/settings/display/ink/InkListController.java
 new file mode 100644
-index 0000000..21f894d
+index 0000000..3a1c6e0
 --- /dev/null
 +++ b/src/com/android/settings/display/ink/InkListController.java
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,56 @@
 +/*
 + * Boox Max Lumi 2: settings of the e-ink panel.
 + * SPDX-License-Identifier: Apache-2.0
@@ -1083,6 +1194,7 @@ index 0000000..21f894d
 +import androidx.preference.ListPreference;
 +import androidx.preference.Preference;
 +
++import com.android.settings.R;
 +import com.android.settings.core.BasePreferenceController;
 +
 +/** A choice kept in the property persist.boox.epdc.(key without "ink_"). */
@@ -1098,7 +1210,7 @@ index 0000000..21f894d
 +
 +    private String fallback() {
 +        return switch (getPreferenceKey()) {
-+            case "ink_mode" -> "5";
++            case "ink_motion" -> "4";
 +            case "ink_pen_ms" -> "600";
 +            default -> "0";
 +        };
@@ -1112,8 +1224,11 @@ index 0000000..21f894d
 +    @Override
 +    public void updateState(Preference preference) {
 +        ListPreference list = (ListPreference) preference;
-+        list.setValue(SystemProperties.get(property(), fallback()));
-+        list.setSummary(list.getEntry());
++        String now = SystemProperties.get(property(), fallback());
++        // A value that is no longer in the list, or was set by hand: say at least what one would choose.
++        list.setValue(list.findIndexOfValue(now) >= 0 ? now : fallback());
++        list.setSummary("ink_motion".equals(getPreferenceKey())
++                ? list.getEntry() + "\n" + mContext.getString(R.string.ink_motion_about) : list.getEntry());
 +    }
 +
 +    @Override
@@ -1348,6 +1463,270 @@ index 0000000..845e824
 +    @Override
 +    public boolean setSliderPosition(int position) {
 +        return Settings.Global.putInt(mContext.getContentResolver(), WARMTH, position);
++    }
++}
+diff --git a/src/com/android/settings/display/ink/PenCalibrationActivity.java b/src/com/android/settings/display/ink/PenCalibrationActivity.java
+new file mode 100644
+index 0000000..afd05f3
+--- /dev/null
++++ b/src/com/android/settings/display/ink/PenCalibrationActivity.java
+@@ -0,0 +1,258 @@
++package com.android.settings.display.ink;
++
++import android.app.Activity;
++import android.content.Context;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Matrix;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.drawable.GradientDrawable;
++import android.onyx.PenCalibration;
++import android.os.Bundle;
++import android.view.Gravity;
++import android.view.MotionEvent;
++import android.view.View;
++import android.view.WindowInsets;
++import android.widget.FrameLayout;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++
++import com.android.settings.R;
++
++/**
++ * Five crosses to touch with the pen, then a page to try it. What is measured is in use at once, but only "Save" keeps
++ * it: whoever leaves in any other way finds the pen as it was.
++ */
++public class PenCalibrationActivity extends Activity {
++    /** Where the crosses are, in parts of the page. */
++    private static final float[][] CROSSES = {{.1f, .1f}, {.9f, .1f}, {.5f, .5f}, {.1f, .9f}, {.9f, .9f}};
++    private static final int FAR_DP = 75; // farther than this it was not meant for the cross
++    private static final int APART_DP = 9; // the crosses do not agree with each other
++
++    private Matrix mBefore;
++    private boolean mSaved;
++    private boolean mTrying;
++    private int mDone;
++    private final float[] mTouched = new float[2 * CROSSES.length];
++
++    private Page mPage;
++    private TextView mTitle;
++    private TextView mAbout;
++    private TextView mCount;
++    private LinearLayout mButtons;
++
++    @Override
++    protected void onCreate(Bundle state) {
++        super.onCreate(state);
++        mBefore = PenCalibration.get();
++        FrameLayout root = new FrameLayout(this);
++        root.setBackgroundColor(Color.WHITE);
++        mPage = new Page(this);
++        root.addView(mPage);
++        LinearLayout words = column();
++        mTitle = text(26, 600);
++        words.addView(mTitle);
++        mAbout = text(18, 400);
++        mAbout.setPadding(0, dp(12), 0, 0);
++        words.addView(mAbout, new LinearLayout.LayoutParams(dp(700), -2));
++        FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL);
++        root.addView(words, top);
++        LinearLayout below = column();
++        mCount = text(18, 400);
++        mCount.setPadding(0, 0, 0, dp(80));
++        below.addView(mCount);
++        mButtons = new LinearLayout(this);
++        below.addView(mButtons);
++        FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL);
++        root.addView(below, bottom);
++        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
++            if (b - t == ob - ot) return;
++            top.topMargin = Math.round((b - t) * .25f);
++            bottom.topMargin = Math.round((b - t) * .59f);
++            root.post(root::requestLayout);
++        });
++        setContentView(root);
++        getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
++        restart();
++    }
++
++    @Override
++    protected void onStop() {
++        super.onStop();
++        if (!mSaved) PenCalibration.set(mBefore);
++        if (!isFinishing()) finish(); // half a calibration is of no use to who comes back
++    }
++
++    private void restart() {
++        PenCalibration.set(mBefore);
++        mTrying = false;
++        mDone = 0;
++        mPage.clear();
++        mTitle.setText(R.string.ink_calibrate);
++        mAbout.setText(R.string.ink_calibrate_touch);
++        count();
++        mButtons.removeAllViews();
++        button(android.R.string.cancel, this::finish);
++        button(R.string.ink_calibrate_again, this::restart);
++        if (!mBefore.isIdentity()) {
++            button(R.string.ink_calibrate_reset, () -> {
++                mBefore = new Matrix();
++                mSaved = true;
++                PenCalibration.set(mBefore);
++                finish();
++            });
++        }
++    }
++
++    private void count() {
++        mCount.setText(getString(R.string.ink_calibrate_count, mDone + 1, CROSSES.length));
++    }
++
++    private void touched(float x, float y) {
++        float[] cross = mPage.cross(mDone);
++        if (Math.hypot(x - cross[0], y - cross[1]) > dp(FAR_DP)) return;
++        mTouched[2 * mDone] = x;
++        mTouched[2 * mDone + 1] = y;
++        mDone++;
++        mPage.invalidate();
++        if (mDone < CROSSES.length) count();
++        else tryIt();
++    }
++
++    private void tryIt() {
++        float[] wanted = new float[mTouched.length];
++        for (int i = 0; i < CROSSES.length; i++) System.arraycopy(mPage.cross(i), 0, wanted, 2 * i, 2);
++        Matrix more = PenCalibration.fit(mTouched, wanted);
++        float[] now = mTouched.clone();
++        if (more != null) more.mapPoints(now);
++        for (int i = 0; i < now.length; i += 2) {
++            if (more == null || Math.hypot(now[i] - wanted[i], now[i + 1] - wanted[i + 1]) > dp(APART_DP)) {
++                restart();
++                mAbout.setText(R.string.ink_calibrate_apart);
++                return;
++            }
++        }
++        PenCalibration.set(PenCalibration.corrected(more));
++        mTrying = true;
++        mPage.invalidate();
++        mTitle.setText(R.string.ink_calibrate_try);
++        mAbout.setText(R.string.ink_calibrate_try_about);
++        mCount.setText("");
++        mButtons.removeAllViews();
++        button(android.R.string.cancel, this::finish);
++        button(R.string.ink_calibrate_again, this::restart);
++        button(R.string.ink_calibrate_save, () -> {
++            mSaved = true;
++            finish();
++        });
++    }
++
++    private LinearLayout column() {
++        LinearLayout v = new LinearLayout(this);
++        v.setOrientation(LinearLayout.VERTICAL);
++        v.setGravity(Gravity.CENTER_HORIZONTAL);
++        return v;
++    }
++
++    private TextView text(int sp, int weight) {
++        TextView t = new TextView(this);
++        t.setTextSize(sp);
++        t.setTextColor(Color.BLACK);
++        t.setTypeface(android.graphics.Typeface.create(t.getTypeface(), weight, false));
++        t.setGravity(Gravity.CENTER);
++        return t;
++    }
++
++    private void button(int name, Runnable go) {
++        TextView t = text(18, 400);
++        t.setText(name);
++        t.setPadding(dp(32), 0, dp(32), 0);
++        GradientDrawable frame = new GradientDrawable();
++        frame.setColor(Color.WHITE);
++        frame.setStroke(Math.round(1.5f * getResources().getDisplayMetrics().density), Color.BLACK);
++        t.setBackground(frame);
++        t.setOnClickListener(v -> go.run());
++        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(64));
++        p.setMargins(dp(16), 0, dp(16), 0);
++        mButtons.addView(t, p);
++    }
++
++    private int dp(int v) {
++        return Math.round(v * getResources().getDisplayMetrics().density);
++    }
++
++    /** The crosses, and what one writes to try. */
++    private final class Page extends View {
++        private final Paint mInk = new Paint(Paint.ANTI_ALIAS_FLAG);
++        private final Path mWritten = new Path();
++        private float mSumX;
++        private float mSumY;
++        private int mPoints;
++        private float mLastX;
++        private float mLastY;
++
++        Page(Context c) {
++            super(c);
++            mInk.setStyle(Paint.Style.STROKE);
++        }
++
++        void clear() {
++            mWritten.reset();
++            mPoints = 0;
++            invalidate();
++        }
++
++        float[] cross(int i) {
++            return new float[] {CROSSES[i][0] * getWidth(), CROSSES[i][1] * getHeight()};
++        }
++
++        @Override
++        protected void onDraw(Canvas c) {
++            for (int i = 0; i < CROSSES.length; i++) {
++                float[] at = cross(i);
++                if (i < mDone && !mTrying) {
++                    mInk.setStrokeWidth(dp(3));
++                    c.drawLines(new float[] {at[0] - dp(12), at[1], at[0] - dp(4), at[1] + dp(8),
++                            at[0] - dp(4), at[1] + dp(8), at[0] + dp(12), at[1] - dp(9)}, mInk);
++                    continue;
++                }
++                mInk.setStrokeWidth(dp(i == mDone ? 2 : 1));
++                c.drawLine(at[0] - dp(35), at[1], at[0] + dp(35), at[1], mInk);
++                c.drawLine(at[0], at[1] - dp(35), at[0], at[1] + dp(35), mInk);
++                c.drawCircle(at[0], at[1], dp(20), mInk);
++            }
++            mInk.setStrokeWidth(dp(2));
++            c.drawPath(mWritten, mInk);
++        }
++
++        @Override
++        public boolean onTouchEvent(MotionEvent e) {
++            if (e.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return false;
++            // Only where the pen is, without what the system adds to follow it better
++            for (int i = 0; i < e.getHistorySize(); i++) point(e.getHistoricalX(i), e.getHistoricalY(i), false);
++            point(e.getX(), e.getY(), e.getActionMasked() == MotionEvent.ACTION_DOWN);
++            if (e.getActionMasked() == MotionEvent.ACTION_UP && !mTrying && mPoints > 0 && mDone < CROSSES.length) {
++                touched(mSumX / mPoints, mSumY / mPoints);
++            }
++            return true;
++        }
++
++        private void point(float x, float y, boolean down) {
++            if (down) {
++                mSumX = mSumY = mPoints = 0;
++                mWritten.moveTo(x, y);
++            } else if (mTrying) {
++                mWritten.lineTo(x, y);
++                int room = dp(4);
++                invalidate((int) Math.min(x, mLastX) - room, (int) Math.min(y, mLastY) - room,
++                        (int) Math.max(x, mLastX) + room, (int) Math.max(y, mLastY) + room);
++            }
++            mSumX += x;
++            mSumY += y;
++            mPoints++;
++            mLastX = x;
++            mLastY = y;
++        }
 +    }
 +}
 diff --git a/src/com/android/settings/widget/HighlightableTopLevelPreferenceAdapter.java b/src/com/android/settings/widget/HighlightableTopLevelPreferenceAdapter.java

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A tile with its name takes two columns: three in a row, eighteen on one page. -->
+    <integer name="quick_settings_infinite_grid_num_columns">6</integer>
+    <integer name="quick_settings_paginated_grid_num_rows">6</integer>
+    <integer name="quick_qs_paginated_grid_num_rows">3</integer>
+</resources>

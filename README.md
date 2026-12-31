@@ -7,12 +7,12 @@ Plain Android 17 from Google's sources, running on a 13.3-inch e-ink tablet, the
 <table>
   <tr>
     <td width="33%"><img src="./assets/screenshots/home.png" alt="Home screen: a large clock with a black shape growing beside it, then the last note, the last book and the last manga as three sheets, light and warmth, and the dock"></td>
-    <td width="33%"><img src="./assets/screenshots/lock.png" alt="Lock screen: the time and the date in a white corner of a drawing made of black islands and contour lines"></td>
+    <td width="33%"><img src="./assets/screenshots/lock.png" alt="Lock screen: the time, the date and the battery in a white box, over a drawing of nested gray islands that fills the page"></td>
     <td width="33%"><img src="./assets/screenshots/ink.png" alt="Settings: two columns, the chosen entry is a solid black block, the page of the ink on the right"></td>
   </tr>
   <tr>
     <td>Home: go back to the last note, book or comic.</td>
-    <td>Lock screen: a new drawing every time.</td>
+    <td>Lock screen: the sky of the home page, or one of 14 drawings.</td>
     <td>Settings, with a page for the ink.</td>
   </tr>
 </table>
@@ -54,7 +54,7 @@ The layout, the gestures and the dock are those of Android 17. What changes is w
   <img src="./assets/screenshots/shade.png" width="60%" alt="The shade: light, warmth and black and white tiles">
 </p>
 
-**The drawings are physics.** They are the two-dimensional [Ising model](https://en.wikipedia.org/wiki/Ising_model) near its critical point, simulated on the tablet. On the home you see the spins, with a magnetic field that keeps the clock clear. On the lock screen you see the walls between the domains, with lines at equal distance from them. Each picture goes on from the one before. At boot the same model cools from noise to order.
+**The drawings are physics.** They are the two-dimensional [Ising model](https://en.wikipedia.org/wiki/Ising_model) near its critical point, simulated on the tablet. On the home you see the spins, with a magnetic field that keeps the clock clear. The ink is laid in washes, darker where the black is wider. The lock screen is the same picture, to the dot, or one of [14 drawings](tools/drawings) from other models, in the 16 grays of the panel: branched flow, the standard map, spins with 16 states, the Hofstadter butterfly. The app *Lock screen* chooses. Each picture goes on from the one before. At boot the same model cools from noise to order.
 
 **Books, wherever they come from.** The library shows covers in pages, with the last book read one touch away. Its second section holds the PDFs that Telegram has downloaded: they are read and written on in a copy, and each change goes back to the file of Telegram, unless both have changed. In Manga the same section holds comics. In both, hold a cover to rename or delete the file.
 
@@ -124,10 +124,14 @@ A kernel of our own, pages instead of scrolling, a book and a notebook side by s
 
 If you have another Boox, notes on how its panel differs are welcome in the issues.
 
+## Thanks
+
+To [Mihon](https://github.com/mihonapp/mihon) and the people who write it. It is the manga reader of this tablet. We changed how it lays pages on paper and how it looks in black and white; all that finds, keeps and opens the comics is their work (Apache 2.0). Please do not take problems with our version to them.
+
+To [Paranoid Android](https://github.com/AOSPA), from which the Android 17 build takes the "keep awake" tile, the quieter screenshots and a few small fixes (Apache 2.0; the tile comes from CyanogenMod and LineageOS before that).
+
 ## License
 
 [Apache 2.0](LICENSE), like the Android sources it patches. The [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) fonts are under the [SIL Open Font License](packages/apps/BooxUi/OFL.txt). So is [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex), used by the Android 17 build ([license](android17/device/onyx/maxlumi2/fonts/OFL.txt)), and so are the fonts that `fonts.sh` downloads.
-
-The Android 17 build takes the "keep awake" tile, the quieter screenshots and a few small fixes from [Paranoid Android](https://github.com/AOSPA) (Apache 2.0; the tile comes from CyanogenMod and LineageOS before that).
 
 This is an independent project, not affiliated with Onyx International or Google. Boox and Android are trademarks of their owners.

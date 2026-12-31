@@ -2,6 +2,7 @@ package org.booxaosp.carta
 
 import org.booxaosp.carta.page.Column
 import org.booxaosp.carta.page.Spot
+import org.booxaosp.carta.page.Way
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,6 +42,12 @@ class ColumnTest {
         assertTrue(Column.isStrip(720f, 4500f, 1556, 2200))
         assertFalse(Column.isStrip(720f, 1050f, 1556, 2200))
         assertFalse(Column.isStrip(860f, 1300f, 1556, 2200))
+    }
+
+    @Test fun `strips go down by themselves, pages do not`() {
+        assertEquals(Way.DOWN, Way.guess(listOf(1.46f, 6.5f, 6.4f, 7.3f, 7.4f)))
+        assertEquals(Way.RIGHT, Way.guess(listOf(1.02f, 1.5f, 1.53f, 1.5f, 3f)))
+        assertEquals(Way.RIGHT, Way.guess(emptyList()))
     }
 
     private fun assertEquals(a: Float, b: Float) = assertEquals(a, b, 0f)

@@ -12,8 +12,10 @@ import android.graphics.RectF
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import kotlin.concurrent.thread
 
 /** Drawings in a zip, in the order a person would give them: 2 before 10. */
 class ComicDoc(file: File) : Doc {
@@ -66,14 +68,79 @@ class ComicDoc(file: File) : Doc {
         false
     }
 
+    /** A whole image, made smaller by [sample]; null if it cannot be read. */
+    fun image(page: Int, sample: Int, config: Bitmap.Config = Bitmap.Config.ARGB_8888): Bitmap? = try {
+        zip.getInputStream(pages[page]).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = config }) }
+    } catch (e: IOException) {
+        null
+    }
+
+    /** Whether an image is too large to be read whole. */
+    fun isLarge(page: Int, sample: Int) = size(page).let { it.x * it.y / (sample * sample) > LARGE }
+
+    /** Some rows of an image; null if they cannot be read by themselves. */
+    fun part(page: Int, top: Int, bottom: Int, sample: Int): Bitmap? = try {
+        zip.getInputStream(pages[page]).use { BitmapRegionDecoder.newInstance(it) }?.run {
+            try {
+                decodeRegion(Rect(0, top, width, minOf(bottom, height)), BitmapFactory.Options().apply { inSampleSize = sample })
+            } finally {
+                recycle()
+            }
+        }
+    } catch (e: IOException) {
+        null
+    }
+
+    /** What there is on the rows of each image, at half of its size: enough to see where a strip can be cut. */
+    val rows: List<Rows> by lazy {
+        val out = arrayOfNulls<Rows>(count)
+        val next = AtomicInteger()
+        List(4) {
+            thread {
+                while (true) {
+                    val p = next.getAndIncrement()
+                    if (p >= count) break
+                    // Whatever goes wrong with an image, also that it is too large, the others can be read
+                    out[p] = runCatching { image(p, 2, Bitmap.Config.RGB_565)?.let { b -> read(b).also { b.recycle() } } }.getOrNull()
+                }
+            }
+        }.forEach { it.join() }
+        out.map { it ?: Rows(100, 60, ByteArray(60), listOf(Band(0, 60, false))) }
+    }
+
+    private fun read(b: Bitmap): Rows {
+        val at = Cutter.across(b.width, POINTS)
+        val band = IntArray(b.width * CHUNK)
+        var loaded = -1
+        return Cutter.read(b.width, b.height, at.size) { y, g ->
+            if (y / CHUNK != loaded) {
+                loaded = y / CHUNK
+                b.getPixels(band, 0, b.width, 0, loaded * CHUNK, b.width, minOf(CHUNK, b.height - loaded * CHUNK))
+            }
+            for (i in at.indices) {
+                val c = band[y % CHUNK * b.width + at[i]]
+                // What is transparent is white: it is drawn on paper
+                val solid = c ushr 24
+                g[i] = 255 - solid + (((c shr 16 and 0xff) * 77 + (c shr 8 and 0xff) * 150 + (c and 0xff) * 29) shr 8) * solid / 255
+            }
+        }
+    }
+
     override fun key(page: Int) = pages[page].name
 
-    override fun pageOf(key: String) = pages.indexOfFirst { it.name == key }.coerceAtLeast(0)
+    /** Also of a point of an image, as a [StripDoc] gives it. */
+    override fun pageOf(key: String): Int {
+        val at = pages.indexOfFirst { it.name == key }
+        return if (at >= 0) at else key.substringBeforeLast('#').let { k -> pages.indexOfFirst { it.name == k } }.coerceAtLeast(0)
+    }
 
     override fun close() = zip.close()
 
     companion object {
         private val IMAGES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif")
+
+        private const val POINTS = 130
+        private const val CHUNK = 64
 
         /** Pixels: 8 millions are 32 MB. */
         private const val LARGE = 8_000_000

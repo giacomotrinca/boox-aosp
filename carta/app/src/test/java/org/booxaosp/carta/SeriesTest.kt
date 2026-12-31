@@ -64,6 +64,15 @@ class SeriesTest {
         assertFalse(last.copy(rest = .4f).finished)
     }
 
+    @Test fun `after a chapter comes the next one, and before it the one before`() {
+        val s = series(item("$titan/9.cbz"), item("$titan/10.cbz"), item("$titan/9.5.cbz"))
+        assertEquals("9.5", s.beside("$titan/9.cbz", true)?.title)
+        assertEquals("9.5", s.beside("$titan/10.cbz", false)?.title)
+        assertNull(s.beside("$titan/10.cbz", true))
+        assertNull(s.beside("$titan/9.cbz", false))
+        assertNull(s.beside("/s/Books/a.cbz", true))
+    }
+
     @Test fun `who translated a chapter does not change the order`() {
         val names = listOf("Alpha_Capitolo 1", "Beta_Capitolo 2_ffffff", "Alpha_Capitolo 2.5_000000", "Capitolo 3_ La fine", "Capitolo 10")
         assertEquals(names, series(*names.reversed().map { item("$titan/$it.cbz") }.toTypedArray()).chapters.map { it.file.nameWithoutExtension })

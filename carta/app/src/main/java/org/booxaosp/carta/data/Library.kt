@@ -26,6 +26,13 @@ class Library(context: Context) {
     /** The same, with the chapters of each comic together. */
     fun pieces(): List<Piece> = pieces(items(), LOOSE)
 
+    /** The chapter after or before this one, as the folder is now: Manga may have just put it there. */
+    fun beside(comic: File, forward: Boolean): Item? {
+        val story = story(comic).takeIf { it != comic } ?: return null
+        val chapters = story.listFiles().orEmpty().filter { it.isFile && !it.name.startsWith(".") }.mapNotNull(::item)
+        return pieces(chapters, LOOSE).firstNotNullOfOrNull { (it as? Series)?.beside(comic.path, forward) }
+    }
+
     fun item(file: File): Item? {
         val kind = when (file.extension.lowercase()) {
             "pdf" -> Kind.PDF
@@ -98,6 +105,14 @@ class Library(context: Context) {
 
         /** What the chapters of a story have in common: their folder. A comic by itself has only its own file. */
         fun story(comic: File): File = comic.parentFile?.takeIf { it !in LOOSE } ?: comic
+
+        /** The title of the story a chapter belongs to, null for a comic by itself. */
+        fun series(comic: File): String? {
+            val folder = story(comic).takeIf { it != comic } ?: return null
+            // As in the library, see pieces()
+            if (!ofManga(folder) && folder.listFiles().orEmpty().count { it.extension.equals("cbz", true) } < 2) return null
+            return folder.name.replace('_', ' ')
+        }
 
         fun holds(file: File) = FOLDERS.any { file.startsWith(File(ROOT, it)) }
 

@@ -212,7 +212,7 @@ private fun Modifier.flicked(turn: (Boolean) -> Unit): Modifier = pointerInput(t
 }
 
 @Composable
-private fun Notice(title: String, text: String, onClick: () -> Unit = {}) = Box(Modifier.fillMaxSize().touch(onClick = onClick), Alignment.Center) {
+fun Notice(title: String, text: String, onClick: () -> Unit = {}) = Box(Modifier.fillMaxSize().touch(onClick = onClick), Alignment.Center) {
     Column(Modifier.width(560.dp).background(Look.Paper).border(Look.Line, Look.Ink).padding(40.dp, 32.dp), Arrangement.spacedBy(12.dp)) {
         Words(title, Look.Title, lines = 2)
         Words(text, lines = 3)

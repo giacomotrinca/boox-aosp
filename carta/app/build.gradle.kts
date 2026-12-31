@@ -6,11 +6,11 @@ plugins {
 android {
     testOptions.unitTests.isReturnDefaultValues = true
     namespace = "org.booxaosp.carta"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "org.booxaosp.carta"
-        minSdk = 35 // text and selection in android.graphics.pdf
+        minSdk = 37 // text, selection and annotations in android.graphics.pdf
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"

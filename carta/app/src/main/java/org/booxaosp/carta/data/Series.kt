@@ -22,6 +22,9 @@ data class Series(val folder: File, val chapters: List<Item>) : Piece {
     override val kind get() = Kind.COMIC
     override val opened = chapters.maxOf { it.opened }
 
+    /** The chapter after or before this one. */
+    fun beside(path: String, forward: Boolean): Item? = chapters.indexOfFirst { it.path == path }.let { if (it < 0) null else chapters.getOrNull(if (forward) it + 1 else it - 1) }
+
     fun has(text: String) = title.contains(text, true) || chapters.any { it.title.contains(text, true) }
 
     /** Where one is: the chapter opened last, or the one after it when that was finished. Null if none was opened. */
@@ -45,7 +48,7 @@ fun pieces(items: List<Item>, loose: Set<File>): List<Piece> {
 }
 
 /** downloads/source/title, or local/title. */
-private fun ofManga(folder: File) = folder.parentFile?.name == "local" || folder.parentFile?.parentFile?.name == "downloads"
+internal fun ofManga(folder: File) = folder.parentFile?.name == "local" || folder.parentFile?.parentFile?.name == "downloads"
 
 /** Manga may write who translated a chapter before its name, and a code after it: Group_Chapter 12_a1b2c3. */
 private fun inOrder(name: String) = name.replace(CODE, "").replace(GROUP, "")

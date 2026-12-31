@@ -65,6 +65,7 @@ import org.booxaosp.carta.data.Paper
 import org.booxaosp.carta.data.Style
 import org.booxaosp.carta.doc.EpubDoc
 import org.booxaosp.carta.doc.Kind
+import org.booxaosp.carta.doc.StripDoc
 import org.booxaosp.carta.doc.NotebookDoc
 import org.booxaosp.carta.page.Book
 import org.booxaosp.carta.page.PageView
@@ -95,7 +96,12 @@ fun PageScreen(desk: Desk, book: Book) {
 
     DisposableEffect(view) {
         view.listener = object : PageView.Listener {
-            override fun onPage(page: Int, last: Int, rest: Float?) = desk.onPage(page, last, rest)
+            override fun onPage(page: Int, last: Int, rest: Float?) {
+                // When a book is laid again, the pages of the old one no longer count
+                if (view.book === desk.book) desk.onPage(page, last, rest)
+            }
+            override fun onLink(to: Int) { desk.leap(to, link = true); view.go(to) }
+            override fun onEnd(forward: Boolean) = desk.follow(forward)
             override fun onEdited() = desk.onEdited()
             override fun onMark(page: Int, mark: Mark) { open = Open.About(mark) }
             override fun onSelected(count: Int) { held = count }
@@ -110,6 +116,11 @@ fun PageScreen(desk: Desk, book: Book) {
     LaunchedEffect(desk.contrast) { view.contrast = desk.contrast }
 
     BackHandler { if (open != null) open = null else if (query.isNotEmpty()) { query = ""; view.refresh(find = "") } else desk.close() }
+
+    fun leap(to: Int) {
+        desk.leap(to)
+        view.go(to)
+    }
 
     Box(Modifier.fillMaxSize().background(Look.Paper)) {
         Row(Modifier.fillMaxSize()) {
@@ -129,14 +140,19 @@ fun PageScreen(desk: Desk, book: Book) {
                     stringResource(R.string.marker), desk.kind == ToolKind.MARKER || !book.writable && desk.kind != ToolKind.ERASER,
                     onClick = { use(ToolKind.MARKER, again = Open.Styles) },
                 ) { Sample(desk.style) }
-                Tool(stringResource(R.string.eraser), desk.kind == ToolKind.ERASER, onClick = { use(ToolKind.ERASER) }) { Glyph(Icons.Erase) }
+                if (book.doc !is StripDoc) Tool(stringResource(R.string.eraser), desk.kind == ToolKind.ERASER, onClick = { use(ToolKind.ERASER) }) { Glyph(Icons.Erase) }
                 if (book.writable) Tool(stringResource(R.string.lasso), desk.kind == ToolKind.LASSO, onClick = { use(ToolKind.LASSO) }) { Glyph(Icons.Lasso) }
                 val edited = desk.edits // read, so that the arrows follow each edit
                 Tool(stringResource(R.string.undo), enabled = edited >= 0 && book.canUndo, onClick = { view.undo() }) { Glyph(Icons.Undo) }
                 Tool(stringResource(R.string.redo), enabled = edited >= 0 && book.canRedo, onClick = { view.redo() }) { Glyph(Icons.Redo) }
                 BookEdge(desk.page, book.doc.count, stringResource(R.string.page), marked, Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp), { goal = it }) {
                     open = null
-                    view.go(it)
+                    leap(it)
+                }
+                desk.jumpedFrom()?.let { from ->
+                    Tool(stringResource(R.string.go_back, from + 1), onClick = { desk.leapBack()?.let { view.go(it) } }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) { Glyph(Icons.Return); Words("${from + 1}", Look.Note) }
+                    }
                 }
                 Tool(stringResource(R.string.more), open == Open.More, onClick = { open = if (open == Open.More) null else Open.More }) { Glyph(Icons.More) }
             }
@@ -204,10 +220,16 @@ fun PageScreen(desk: Desk, book: Book) {
                             Ruler(desk.contrast, Desk.CONTRASTS, stringResource(R.string.contrast), Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 32.dp)) { desk.contrast(it) }
                         }
                         Rule()
-                        Entry(stringResource(if (book.item.kind == Kind.NOTEBOOK) R.string.share_pdf else R.string.share), onClick = {
+                        fun share(notes: Boolean) {
                             close()
-                            scope.launch { desk.export()?.let { Share.send(context, it) } }
-                        })
+                            scope.launch { desk.export(notes)?.let { Share.send(context, it) } }
+                        }
+                        val annotated = remember(book, desk.edits) { desk.annotated() }
+                        if (annotated) {
+                            Entry(stringResource(R.string.share_notes), onClick = { share(true) })
+                            Rule()
+                        }
+                        Entry(stringResource(if (book.item.kind == Kind.NOTEBOOK) R.string.share_pdf else if (annotated) R.string.share_plain else R.string.share), onClick = { share(false) })
                     }
                 }
                 Open.Sheet -> Panel(close, top = 8.dp) {
@@ -232,7 +254,10 @@ fun PageScreen(desk: Desk, book: Book) {
                             val p = desk.find(query.trim(), from) { seen = it }
                             seen = -1
                             none = p == null
-                            if (p != null) view.refresh(p, query.trim())
+                            if (p != null) {
+                                desk.leap(p)
+                                view.refresh(p, query.trim())
+                            }
                         }
                     }
                     Field(query, stringResource(R.string.search_text), Modifier.padding(32.dp, 16.dp, 32.dp, 16.dp), ImeAction.Search, { query = it; none = false }) { if (query.isNotBlank()) look(desk.page) }
@@ -241,7 +266,7 @@ fun PageScreen(desk: Desk, book: Book) {
                         if (none) Words(stringResource(R.string.found_none)) else if (seen >= 0) Words(stringResource(R.string.page_of, seen % book.doc.count + 1, book.doc.count), Look.Note)
                     }
                 }
-                Open.Marked -> MarkedPassages(desk, close) { close(); view.go(it) }
+                Open.Marked -> MarkedPassages(desk, close) { close(); leap(it) }
             }
         }
         if (goal >= 0) Preview(desk, book, goal, Modifier.align(Alignment.CenterStart).padding(start = Look.Strip + 24.dp))
@@ -249,6 +274,9 @@ fun PageScreen(desk: Desk, book: Book) {
             Command(stringResource(R.string.duplicate)) { view.copyHeld() }
             Command(stringResource(R.string.remove)) { view.deleteHeld() }
         }
+        if (desk.preparing) Notice(stringResource(R.string.preparing), book.item.title)
+        if (desk.unprepared) Notice(stringResource(R.string.unprepared), stringResource(R.string.unprepared_why)) { desk.unprepared = false }
+        if (desk.failed != null) Notice(stringResource(R.string.cannot_open), stringResource(R.string.cannot_open_why)) { desk.failed = null }
         if (desk.unsaved) Words(stringResource(R.string.cannot_save), Look.Strong, Modifier.align(Alignment.TopCenter).padding(top = 32.dp).background(Look.Paper).drawBehind { drawRect(Look.Ink, style = Stroke(Look.Line.toPx() * 2)) }.padding(32.dp, 20.dp), 2)
     }
 }

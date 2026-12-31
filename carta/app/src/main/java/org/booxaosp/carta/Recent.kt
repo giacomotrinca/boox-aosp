@@ -7,11 +7,12 @@ import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import org.booxaosp.carta.data.Library
+import org.booxaosp.carta.doc.Kind
 import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * For the home screen: what was open last and where it was left (content://org.booxaosp.carta.recent), and the cover of
+ * For the home screen: what was open last, of which story, and where it was left (content://org.booxaosp.carta.recent), and the cover of
  * each (/cover?path=). Only for apps that may change the secure settings, see the manifest.
  */
 class Recent : ContentProvider() {
@@ -20,9 +21,11 @@ class Recent : ContentProvider() {
     override fun onCreate() = true
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?) =
-        MatrixCursor(arrayOf("path", "title", "kind", "page", "count", "opened")).apply {
+        MatrixCursor(arrayOf("path", "title", "kind", "page", "count", "opened", "series")).apply {
             if (!Environment.isExternalStorageManager()) return@apply
-            library.recent(uri.getQueryParameter("limit")?.toIntOrNull() ?: 50).forEach { addRow(arrayOf<Any>(it.path, it.title, it.kind.name.lowercase(), it.page, it.count, it.opened)) }
+            library.recent(uri.getQueryParameter("limit")?.toIntOrNull() ?: 50).forEach {
+                addRow(arrayOf<Any?>(it.path, it.title, it.kind.name.lowercase(), it.page, it.count, it.opened, if (it.kind == Kind.COMIC) Library.series(it.file) else null))
+            }
         }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {

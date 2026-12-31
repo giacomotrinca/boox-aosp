@@ -9,6 +9,7 @@ import org.booxaosp.carta.data.Stroke
 import org.booxaosp.carta.doc.Doc
 import org.booxaosp.carta.doc.EpubDoc
 import org.booxaosp.carta.doc.Kind
+import org.booxaosp.carta.doc.StripDoc
 
 /** What was added and what was taken away: done and undone in the same way. */
 class Edit(val key: String, val gone: List<Stroke> = emptyList(), val added: List<Stroke> = emptyList(), val lost: List<Mark> = emptyList(), val marked: List<Mark> = emptyList()) {
@@ -26,7 +27,8 @@ class Book(val item: Item, val doc: Doc, val binder: Binder) {
     /** The two pages that are seen together with this one; one of them may not exist. */
     fun pair(page: Int): Pair<Int, Int> = ((page + lead) / 2 * 2 - lead).let { it to it + 1 }
 
-    val writable get() = item.kind != Kind.EPUB
+    /** A book that is set for this screen has other pages on another one: a line of the pen would lose its place. */
+    val writable get() = item.kind != Kind.EPUB && doc !is StripDoc
     private val done = ArrayList<Edit>()
     private val undone = ArrayList<Edit>()
 

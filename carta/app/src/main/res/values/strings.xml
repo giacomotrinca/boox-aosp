@@ -49,6 +49,12 @@
     <string name="contrast">Contrast</string>
     <string name="share">Share</string>
     <string name="share_pdf">Share as PDF</string>
+    <string name="share_notes">Share with signature and notes</string>
+    <string name="share_plain">Share the original</string>
+    <string name="go_back">Back to page %d</string>
+    <string name="preparing">Preparing the file</string>
+    <string name="unprepared">The file could not be prepared</string>
+    <string name="unprepared_why">It may be protected against changes. The original can still be shared.</string>
     <string name="rename">Rename</string>
     <string name="delete">Move to the bin</string>
     <string name="delete_ask">Move “%s” to the bin?</string>

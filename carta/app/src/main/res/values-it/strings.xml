@@ -49,6 +49,12 @@
     <string name="contrast">Contrasto</string>
     <string name="share">Condividi</string>
     <string name="share_pdf">Condividi come PDF</string>
+    <string name="share_notes">Condividi con firma e note</string>
+    <string name="share_plain">Condividi l\'originale</string>
+    <string name="go_back">Torna a pagina %d</string>
+    <string name="preparing">Preparo il file</string>
+    <string name="unprepared">Il file non si riesce a preparare</string>
+    <string name="unprepared_why">Può essere protetto dalle modifiche. L\'originale si può condividere lo stesso.</string>
     <string name="rename">Rinomina</string>
     <string name="delete">Sposta nel cestino</string>
     <string name="delete_ask">Spostare «%s» nel cestino?</string>

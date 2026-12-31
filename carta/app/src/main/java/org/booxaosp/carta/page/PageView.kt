@@ -53,6 +53,11 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     interface Listener {
         /** [last] is the last page in sight, [rest] how much of a comic that goes down is still below the screen, else null. */
         fun onPage(page: Int, last: Int, rest: Float?)
+        /** A link was touched. */
+        fun onLink(to: Int)
+
+        /** One goes on where there is nothing more, or back from the beginning. */
+        fun onEnd(forward: Boolean)
         fun onEdited()
         fun onMark(page: Int, mark: Mark)
         fun onSelected(count: Int)
@@ -67,7 +72,8 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
 
     lateinit var listener: Listener
     private var scope: CoroutineScope? = null
-    private var book: Book? = null
+    var book: Book? = null
+        private set
     private var page = 0
     private var slots = emptyList<Slot>()
     private var shown = emptyList<Ready>()
@@ -237,7 +243,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
             scope?.launch {
                 learn(b, page - 1, page, page + 1)
                 if (book !== b || way != Way.DOWN || zoom != 1f) return@launch
-                val to = column(b).step(Spot(page, panY), forward) ?: return@launch
+                val to = column(b).step(Spot(page, panY), forward) ?: return@launch listener.onEnd(forward)
                 back = !forward
                 page = to.page
                 panY = to.top
@@ -247,7 +253,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         }
         val (first, last) = if (spread) b.pair(page) else page to page
         val to = if (forward) last + 1 else first - 1
-        if (to !in 0 until b.doc.count) return
+        if (to !in 0 until b.doc.count) return listener.onEnd(forward)
         page = to
         if (zoom > 1f) panY = if (forward) 0f else Float.MAX_VALUE
         lay()
@@ -751,8 +757,8 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
             panY -= dy
             return lay()
         }
-        if (way == Way.DOWN) {
-            if (abs(dy) > 40 * density && abs(dy) > abs(dx)) turn(dy < 0)
+        if (way == Way.DOWN && abs(dy) > abs(dx)) {
+            if (abs(dy) > 40 * density) turn(dy < 0)
         } else if (abs(dx) > 40 * density && abs(dx) > abs(dy)) {
             if (side(from.x) * dx < 0) turn(onward(from.x, from.y) > 0)
         }
@@ -797,7 +803,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
             r.marks.firstOrNull { (_, lines) -> lines.any { it.contains(p[0], p[1]) } }?.let { return listener.onMark(r.page, it.first) }
             scope?.launch {
                 val to = withContext(worker) { runCatching { b.doc.link(r.page, PointF(p[0], p[1])) }.getOrNull() }
-                if (to != null) go(to) else onward(x, y).let { if (it != 0) turn(it > 0) }
+                if (to != null) listener.onLink(to) else onward(x, y).let { if (it != 0) turn(it > 0) }
             }
         }
     }

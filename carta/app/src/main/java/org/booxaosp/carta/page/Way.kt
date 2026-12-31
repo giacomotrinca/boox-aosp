@@ -3,7 +3,17 @@ package org.booxaosp.carta.page
 import kotlin.math.abs
 
 /** How a comic goes on: to the right, to the left as in Japan, or down, in long strips made for a telephone. */
-enum class Way { RIGHT, LEFT, DOWN }
+enum class Way {
+    RIGHT, LEFT, DOWN;
+
+    companion object {
+        /** As long as nobody has chosen: down, if most pages are strips. [pages] are heights, for a width of one. */
+        fun guess(pages: List<Float>) = if (pages.count { it > LONG } * 2 > pages.size) DOWN else RIGHT
+
+        /** A page of paper is one and a half. */
+        private const val LONG = 2.2f
+    }
+}
 
 /** A page that goes down, and how much of it is above the screen. */
 data class Spot(val page: Int, val top: Float)

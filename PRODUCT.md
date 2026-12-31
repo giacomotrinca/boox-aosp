@@ -17,7 +17,7 @@ Every part of the interface, from the shade to the page, is written for a panel 
 
 ## Operating Context
 - One application for notebooks, PDF, EPUB and CBZ (decided 30 December 2026), replacing the modified Onyx reader and notes. Existing notes and annotations are imported.
-- Mihon for comics from online sources, with its interface redrawn in the same system.
+- Mihon only to find comics in online sources and download them, with its interface redrawn in the same system. They are read in Carta (decided 31 December 2026).
 - Voice: a recorder that transcribes on the device. PaperHub: search of scientific articles.
 - The system: home, sleep page, shade, dock, Settings, keyboard.
 

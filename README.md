@@ -56,7 +56,7 @@ The layout, the gestures and the dock are those of Android 17. What changes is w
 
 **The drawings are physics.** They are the two-dimensional [Ising model](https://en.wikipedia.org/wiki/Ising_model) near its critical point, simulated on the tablet. On the home you see the spins, with a magnetic field that keeps the clock clear. The ink is laid in washes, darker where the black is wider. The lock screen is the same picture, to the dot, or one of [14 drawings](tools/drawings) from other models, in the 16 grays of the panel: branched flow, the standard map, spins with 16 states, the Hofstadter butterfly. The app *Lock screen* chooses. Each picture goes on from the one before. At boot the same model cools from noise to order.
 
-**Books, wherever they come from.** The library shows covers in pages, with the last book read one touch away. Its second section holds the PDFs that Telegram has downloaded: they are read and written on in a copy, and each change goes back to the file of Telegram, unless both have changed. In Manga the same section holds comics. In both, hold a cover to rename or delete the file.
+**Books, wherever they come from.** The library shows covers in pages, with the last book read one touch away. Its second section holds the PDFs that Telegram has downloaded: they are read and written on in a copy, and each change goes back to the file of Telegram, unless both have changed. In Manga the same section holds comics, which are read in Carta too. In both, hold a cover to rename or delete the file.
 
 The interface speaks English and Italian.
 
@@ -113,7 +113,7 @@ The next reboot returns to the stock system. Once a build has started well, `too
 | [`packages/apps/BooxHome/`](packages/apps/BooxHome) | Home screen, library, lock screen, buttons of the shade |
 | [`packages/apps/BooxWeb/`](packages/apps/BooxWeb) | A browser that turns the pages, with a view of only the text; PDFs open in Carta |
 | [`packages/apps/BooxVoice/`](packages/apps/BooxVoice) | A recorder that writes what it hears while one speaks, Italian and English, without the network. Installed apart from the image |
-| [`mihon/`](mihon) | Mihon with a reader that lays strips and pages on whole sheets. Installed apart from the image |
+| [`mihon/`](mihon) | Mihon only to find and download comics, which are read in Carta. Installed apart from the image |
 | [`packages/apps/BooxUi/`](packages/apps/BooxUi) | Type, menus and icons shared by the apps |
 | [`tools/`](tools) | Temporary boot, waveform, quick reload |
 | [`docs/`](docs) | [Hardware](docs/hardware.md) · [Panel](docs/epdc.md) · [Pen](docs/pen.md) · [Building](docs/building.md) · [Root](docs/root.md) · [Safety](docs/safety.md) |
@@ -127,7 +127,7 @@ If you have another Boox, notes on how its panel differs are welcome in the issu
 
 ## Thanks
 
-To [Mihon](https://github.com/mihonapp/mihon) and the people who write it. It is the manga reader of this tablet. We changed how it lays pages on paper and how it looks in black and white; all that finds, keeps and opens the comics is their work (Apache 2.0). Please do not take problems with our version to them.
+To [Mihon](https://github.com/mihonapp/mihon) and the people who write it. It finds the manga of this tablet. We took out its reader and changed how it looks in black and white; all that finds, downloads and keeps the comics is their work (Apache 2.0). Please do not take problems with our version to them.
 
 To [Paranoid Android](https://github.com/AOSPA), from which the Android 17 build takes the "keep awake" tile, the quieter screenshots and a few small fixes (Apache 2.0; the tile comes from CyanogenMod and LineageOS before that).
 

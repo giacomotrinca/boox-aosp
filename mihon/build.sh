@@ -7,6 +7,8 @@ here=$(cd "$(dirname "$0")" && pwd); src=$here/out/src; tag=v0.21.3
 if [ ! -d "$src" ]; then
   git clone --depth 1 --branch "$tag" https://github.com/mihonapp/mihon "$src"
   git -C "$src" apply --whitespace=nowarn "$here/mihon.patch"
+  # The reader: its files are only named, so that the patch does not carry all their lines
+  (cd "$src" && xargs -d '\n' rm -- < "$here/removed.txt")
   mkdir -p "$src/presentation-core/src/main/res/font"
   cp "$here"/../packages/apps/BooxUi/res/font/atkinson.ttf "$src/presentation-core/src/main/res/font/"
 fi

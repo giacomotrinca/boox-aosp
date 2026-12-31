@@ -2,11 +2,16 @@ package org.booxaosp.carta.doc
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PointF
+import android.graphics.Rect
+import android.graphics.RectF
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
@@ -16,7 +21,7 @@ class ComicDoc(file: File) : Doc {
     private val pages: List<ZipEntry> = zip.entries().asSequence()
         .filter { !it.isDirectory && !it.name.substringAfterLast('/').startsWith(".") && it.name.substringAfterLast('.').lowercase() in IMAGES }
         .sortedWith { a, b -> natural(a.name, b.name) }.toList()
-    private val sizes = HashMap<Int, PointF>()
+    private val sizes = ConcurrentHashMap<Int, PointF>()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     override val count = pages.size
@@ -30,11 +35,35 @@ class ComicDoc(file: File) : Doc {
     override fun draw(page: Int, into: Bitmap, matrix: Matrix) {
         val scale = matrix.mapRadius(1f)
         val o = BitmapFactory.Options().apply { inSampleSize = sample(scale) }
-        val image = zip.getInputStream(pages[page]).use { BitmapFactory.decodeStream(it, null, o) } ?: return
         val size = size(page)
+        if (size.x * size.y / (o.inSampleSize * o.inSampleSize) > LARGE && part(page, into, matrix, o)) return
+        val image = zip.getInputStream(pages[page]).use { BitmapFactory.decodeStream(it, null, o) } ?: return
         val m = Matrix().apply { setScale(size.x / image.width, size.y / image.height); postConcat(matrix) }
         Canvas(into).drawBitmap(image, m, paint)
         image.recycle()
+    }
+
+    /** Of a very long strip only what is in sight is read: whole, it would not fit in the memory. False if it cannot be cut. */
+    private fun part(page: Int, into: Bitmap, matrix: Matrix, o: BitmapFactory.Options): Boolean = try {
+        val seen = RectF(0f, 0f, into.width.toFloat(), into.height.toFloat())
+        Matrix().also { matrix.invert(it) }.mapRect(seen)
+        val cut = Rect().also(seen::roundOut).apply { inset(-2, -2) }
+        val size = size(page)
+        val decoder = zip.getInputStream(pages[page]).use { BitmapRegionDecoder.newInstance(it) }
+        if (decoder == null) false else try {
+            if (cut.intersect(0, 0, size.x.toInt(), size.y.toInt())) decoder.decodeRegion(cut, o)?.let { image ->
+                Canvas(into).run {
+                    concat(matrix)
+                    drawBitmap(image, null, cut, paint)
+                }
+                image.recycle()
+            }
+            true
+        } finally {
+            decoder.recycle()
+        }
+    } catch (e: IOException) {
+        false
     }
 
     override fun key(page: Int) = pages[page].name
@@ -45,6 +74,9 @@ class ComicDoc(file: File) : Doc {
 
     companion object {
         private val IMAGES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif")
+
+        /** Pixels: 8 millions are 32 MB. */
+        private const val LARGE = 8_000_000
 
         fun sample(scale: Float): Int {
             var s = 1

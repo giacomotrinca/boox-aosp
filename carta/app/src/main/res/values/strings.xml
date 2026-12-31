@@ -21,6 +21,8 @@
     <string name="page_of">page %1$d of %2$d</string>
     <string name="unread">not opened yet</string>
     <plurals name="pages"><item quantity="one">%d page</item><item quantity="other">%d pages</item></plurals>
+    <plurals name="chapters"><item quantity="one">%d chapter</item><item quantity="other">%d chapters</item></plurals>
+    <string name="finished">read</string>
     <string name="underline">Underline</string>
     <string name="double_line">Double line</string>
     <string name="dashed">Dashed</string>
@@ -40,6 +42,10 @@
     <string name="marked">Marked passages</string>
     <string name="no_marks">Nothing marked yet. Pass the pen over a line with the marking tool.</string>
     <string name="text_size">Size of the text</string>
+    <string name="way">Direction of reading</string>
+    <string name="way_right">From left to right</string>
+    <string name="way_left">From right to left</string>
+    <string name="way_down">From top to bottom</string>
     <string name="contrast">Contrast</string>
     <string name="share">Share</string>
     <string name="share_pdf">Share as PDF</string>

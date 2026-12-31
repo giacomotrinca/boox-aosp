@@ -29,6 +29,8 @@ import org.booxaosp.carta.data.Item
 import org.booxaosp.carta.data.Library
 import org.booxaosp.carta.data.Mark
 import org.booxaosp.carta.data.Paper
+import org.booxaosp.carta.data.Piece
+import org.booxaosp.carta.data.Series
 import org.booxaosp.carta.data.Style
 import org.booxaosp.carta.doc.ComicDoc
 import org.booxaosp.carta.doc.EpubDoc
@@ -38,6 +40,7 @@ import org.booxaosp.carta.doc.PdfDoc
 import org.booxaosp.carta.doc.Setting
 import org.booxaosp.carta.page.Book
 import org.booxaosp.carta.page.Tool
+import org.booxaosp.carta.page.Way
 import java.io.File
 import java.io.FileOutputStream
 
@@ -52,8 +55,11 @@ class Desk(app: Application) : AndroidViewModel(app) {
     private val covers = Dispatchers.IO.limitedParallelism(2)
     private val prefs = app.getSharedPreferences("desk", Context.MODE_PRIVATE)
 
-    var items by mutableStateOf<List<Item>?>(null)
+    var pieces by mutableStateOf<List<Piece>?>(null)
         private set
+
+    /** The series that is open in the library. */
+    var folder by mutableStateOf<File?>(null)
     var book by mutableStateOf<Book?>(null)
         private set
     var opening by mutableStateOf<Item?>(null)
@@ -62,6 +68,13 @@ class Desk(app: Application) : AndroidViewModel(app) {
     var unsaved by mutableStateOf(false)
         private set
     var page by mutableIntStateOf(0)
+
+    /** The last page in sight: with two side by side it is the one after [page]. */
+    private var seen = 0
+
+    /** How much of the page is still below the screen, in a comic that goes down. */
+    var rest: Float? = null
+        private set
 
     /** Grows at each edit, for what must be looked at again. */
     var edits by mutableIntStateOf(0)
@@ -88,6 +101,20 @@ class Desk(app: Application) : AndroidViewModel(app) {
         contrast = value
         book?.let { prefs.edit().putInt("contrast ${it.item.path}", value).apply() }
     }
+
+    /** Which way the open book goes on. Only comics have a choice, and it is one for all the chapters of a story. */
+    var way by mutableStateOf(Way.RIGHT)
+        private set
+
+    fun take(way: Way) {
+        val item = book?.item?.takeIf { it.kind == Kind.COMIC } ?: return
+        this.way = way
+        seen = page // the page beside is no longer in sight
+        rest = null
+        prefs.edit().putString("way ${Library.story(item.file).path}", way.name).apply()
+    }
+
+    private fun wayOf(item: Item) = runCatching { Way.valueOf(prefs.getString("way ${Library.story(item.file).path}", null)!!) }.getOrDefault(Way.RIGHT)
 
     val tool: Tool get() = when (kind) {
         ToolKind.PEN -> Tool.Pen(widths[pen])
@@ -118,7 +145,11 @@ class Desk(app: Application) : AndroidViewModel(app) {
 
     fun look() {
         looking?.cancel()
-        looking = viewModelScope.launch { items = withContext(covers) { library.items() } }
+        looking = viewModelScope.launch {
+            val now = withContext(covers) { library.pieces() }
+            pieces = now
+            if (now.none { it is Series && it.folder == folder }) folder = null
+        }
     }
 
     fun create(title: String, paper: Paper) = viewModelScope.launch {
@@ -130,13 +161,22 @@ class Desk(app: Application) : AndroidViewModel(app) {
     val lastPaper get() = runCatching { Paper.valueOf(prefs.getString("paper", null)!!) }.getOrDefault(Paper.DOTS)
 
     fun rename(item: Item, name: String) = viewModelScope.launch {
-        withContext(worker) { library.rename(item, name) }
+        withContext(worker) { library.rename(item, name) }?.let { to -> keep(item.path, to.path) }
         look()
     }
 
     fun delete(item: Item) = viewModelScope.launch {
-        withContext(worker) { library.delete(item) }
+        if (withContext(worker) { library.delete(item) }) keep(item.path, null)
         look()
+    }
+
+    /** What was chosen for a file goes with it when it changes its name, and ends with it. */
+    private fun keep(from: String, to: String?) {
+        if (from == to) return
+        val edit = prefs.edit()
+        prefs.getString("way $from", null)?.let { edit.remove("way $from"); if (to != null) edit.putString("way $to", it) }
+        if (prefs.contains("contrast $from")) prefs.getInt("contrast $from", 0).let { edit.remove("contrast $from"); if (to != null) edit.putInt("contrast $to", it) }
+        edit.apply()
     }
 
     // The open book
@@ -168,6 +208,9 @@ class Desk(app: Application) : AndroidViewModel(app) {
             opening = null
             if (made == null || made.first.doc.count == 0) failed = item else {
                 page = made.second
+                seen = page
+                rest = item.rest
+                way = if (item.kind == Kind.COMIC) wayOf(item) else Way.RIGHT
                 contrast = prefs.getInt("contrast ${item.path}", 0)
                 book = made.first
                 keepPlace()
@@ -194,15 +237,20 @@ class Desk(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun onPage(at: Int) {
+    fun onPage(at: Int, last: Int, rest: Float?) {
+        // The same page again, now alone, because the tablet was turned or the page enlarged: the other was seen all the same
+        seen = if (at == page) maxOf(seen, last) else last
         page = at
+        this.rest = rest
         keepPlace()
     }
 
     private fun keepPlace() {
         val b = book ?: return
-        val at = page
-        viewModelScope.launch(worker) { runCatching { library.leave(b.item.file, at, b.doc.count, b.doc.key(at.coerceIn(0, b.doc.count - 1))) } }
+        // A comic is finished when its last page was seen, also on the right of another
+        val at = if (b.item.kind == Kind.COMIC && seen == b.doc.count - 1) seen else page
+        val rest = rest
+        viewModelScope.launch(worker) { runCatching { library.leave(b.item.file, at, b.doc.count, b.doc.key(at.coerceIn(0, b.doc.count - 1)), rest) } }
     }
 
     private var saving: Job? = null

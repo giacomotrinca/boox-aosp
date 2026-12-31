@@ -13,6 +13,7 @@ One look for home, shade, settings, keyboard, Carta, Manga, PaperHub, Voice and 
 4. **Rulers, not sliders.** Light, warmth, volume, pages: a line with ticks and the notch, the name on the left and the
    number on the right. Dragging changes the number; the page changes when the finger is lifted.
 5. **The edges turn the page.** 14 % of the width on each side, 170 dp at most. All the rest is for the hands and for the menu.
+   A comic read to the left exchanges the two sides; one read downwards goes on a screen at a time, also from top and bottom.
 6. **Nothing asks after a mark.** Pen, colour, kind of underlining are chosen once and stay.
 
 ## Measures

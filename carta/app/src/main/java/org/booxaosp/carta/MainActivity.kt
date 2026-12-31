@@ -17,6 +17,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import org.booxaosp.carta.data.Library
 import org.booxaosp.carta.ui.LibraryScreen
@@ -38,13 +39,14 @@ class MainActivity : ComponentActivity() {
         if (state == null) asked(intent)
         setContent {
             val book = desk.book
+            val kept = rememberSaveableStateHolder()
             LaunchedEffect(book != null) { bars(book == null) }
             when {
                 !allowed -> NoFiles {
                     startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
                 }
                 book != null -> PageScreen(desk, book)
-                else -> LibraryScreen(desk)
+                else -> kept.SaveableStateProvider("library") { LibraryScreen(desk) }
             }
         }
     }
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent.action == ACTION_LIBRARY) {
+            desk.folder = null
             if (desk.book != null) desk.close()
             return
         }

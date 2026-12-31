@@ -32,6 +32,7 @@ import org.booxaosp.carta.data.Mark
 import org.booxaosp.carta.data.Sheet
 import org.booxaosp.carta.data.Stroke
 import org.booxaosp.carta.data.Style
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -50,7 +51,8 @@ sealed interface Tool {
 @SuppressLint("ViewConstructor")
 class PageView(context: Context, private val worker: CoroutineDispatcher) : View(context) {
     interface Listener {
-        fun onPage(page: Int)
+        /** [last] is the last page in sight, [rest] how much of a comic that goes down is still below the screen, else null. */
+        fun onPage(page: Int, last: Int, rest: Float?)
         fun onEdited()
         fun onMark(page: Int, mark: Mark)
         fun onSelected(count: Int)
@@ -58,10 +60,10 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     }
 
     /** Where a page goes. Two pages lean on the line between them: 1 to the right of their place, -1 to the left. */
-    private class Slot(val page: Int, val area: Rect, val lean: Int = 0)
+    private class Slot(val page: Int, val area: Rect, val lean: Int = 0, val top: Float = 0f)
 
     /** A page ready to be shown. */
-    private class Ready(val look: String, val lean: Int, val page: Int, val matrix: Matrix, val back: Matrix, val picture: Bitmap, val ink: Bitmap, val key: String, val sheet: Sheet, var marks: List<Pair<Mark, List<RectF>>>, val found: List<RectF>)
+    private class Ready(val look: String, val lean: Int, val top: Float, val page: Int, val matrix: Matrix, val back: Matrix, val picture: Bitmap, val ink: Bitmap, val key: String, val sheet: Sheet, var marks: List<Pair<Mark, List<RectF>>>, val found: List<RectF>)
 
     lateinit var listener: Listener
     private var scope: CoroutineScope? = null
@@ -71,6 +73,9 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     private var shown = emptyList<Ready>()
     private var ahead = emptyList<Ready>()
     private var job: Job? = null
+
+    /** The sheets written on while the next pages were being prepared: those may have the old ink. */
+    private val touched = HashSet<String>()
     private var zoom = 1f
     private var panX = 0f
     private var panY = 0f
@@ -89,6 +94,17 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         set(value) {
             if (field == value) return
             field = value
+            refresh()
+        }
+
+    /** Only comics go another way than to the right. */
+    var way = Way.RIGHT
+        set(value) {
+            if (field == value) return
+            field = value
+            zoom = 1f
+            panY = 0f
+            measured = -1
             refresh()
         }
 
@@ -134,13 +150,20 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         // The stroke that turns the page from the right side is ours, not the one to go back
         systemGestureExclusionRects = listOf(Rect(w - (170 * density).toInt(), 0, w, h))
+        if (ow > 0 && zoom == 1f) panY *= w.toFloat() / ow
         lay()
     }
 
-    fun open(book: Book, page: Int) {
+    fun open(book: Book, page: Int, way: Way = Way.RIGHT, rest: Float? = null) {
+        this.book = null // so that a new way does not draw the old book again
+        this.way = way
         this.book = book
         this.page = page
         zoom = 1f
+        panY = 0f
+        resting = rest
+        measured = -1
+        known.clear()
         version++
         lay()
     }
@@ -162,7 +185,39 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     /** Two pages drawn with the same one are the same picture. */
     private val look get() = "$zoom/$version"
 
-    private val spread get() = width > height && zoom == 1f && book?.upright == true
+    /** Where to go in a strip, as soon as it is known how wide the screen is. */
+    private var resting: Float? = null
+
+    /** What is still to be read of the page [measured]. */
+    private var below = 0f
+    private var measured = -1
+    private var back = false
+
+    /** The sizes of the pages around, for a comic that goes down: they are read by the worker, and a turn needs them. */
+    private val known: MutableMap<Int, PointF> = ConcurrentHashMap()
+
+    private suspend fun learn(b: Book, vararg pages: Int) {
+        val new = pages.filter { it in 0 until b.doc.count && it !in known }
+        // A page that cannot be read has no size; that it cannot be drawn is told when it is its turn
+        if (new.isNotEmpty()) withContext(worker) { new.map { runCatching { b.doc.size(it) }.getOrDefault(PointF(1f, 1f)) } }.let { if (book === b) known.putAll(new.zip(it)) }
+    }
+
+    private val spread get() = way != Way.DOWN && width > height && zoom == 1f && book?.upright == true
+
+    /** The scale at which a page fills its place: a strip that goes down is as wide as the screen. */
+    private fun fit(size: PointF, area: Rect) =
+        if (way == Way.DOWN && Column.isStrip(size.x, size.y, area.width(), area.height())) area.width() / size.x
+        else minOf(area.width() / size.x, area.height() / size.y)
+
+    private fun column(b: Book, zoom: Float = 1f) = Rect(0, 0, width, height).let { area -> Column(height.toFloat(), b.doc.count) { p -> known[p]?.let { it.y * fit(it, area) * zoom } ?: 1f } }
+
+    /** Turned on its side, or enlarged, the screen holds less of the page: what was read stays read, unless one goes back. */
+    private fun measure(b: Book) {
+        val now = column(b, zoom).rest(Spot(page, panY))
+        below = if (page == measured && !back) minOf(below, now) else now
+        measured = page
+        back = false
+    }
 
     fun go(to: Int) {
         val count = book?.doc?.count ?: return
@@ -170,12 +225,26 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         if (p == page && shown.isNotEmpty()) return
         page = p
         panY = 0f
+        measured = -1
         lay()
     }
 
     fun turn(forward: Boolean) {
+        back = !forward
         if (zoom > 1f && scroll(if (forward) 1 else -1)) return
         val b = book ?: return
+        if (way == Way.DOWN && zoom == 1f) {
+            scope?.launch {
+                learn(b, page - 1, page, page + 1)
+                if (book !== b || way != Way.DOWN || zoom != 1f) return@launch
+                val to = column(b).step(Spot(page, panY), forward) ?: return@launch
+                back = !forward
+                page = to.page
+                panY = to.top
+                lay()
+            }
+            return
+        }
         val (first, last) = if (spread) b.pair(page) else page to page
         val to = if (forward) last + 1 else first - 1
         if (to !in 0 until b.doc.count) return
@@ -202,28 +271,48 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         val b = book ?: return
         val s = scope ?: return
         if (width == 0 || height == 0) return
+        if (way == Way.DOWN && page !in known) {
+            job?.cancel()
+            job = s.launch {
+                learn(b, page)
+                if (book === b) lay()
+            }
+            return
+        }
         slots = if (spread) {
             val (first, second) = b.pair(page)
-            listOf(Slot(first, Rect(0, 0, width / 2, height), 1), Slot(second, Rect(width / 2, 0, width / 2 * 2, height), -1)).filter { it.page in 0 until b.doc.count }
-        } else listOf(Slot(page, Rect(0, 0, width, height)))
+            val left = Rect(0, 0, width / 2, height)
+            val right = Rect(width / 2, 0, width / 2 * 2, height)
+            listOf(Slot(first, if (way == Way.LEFT) right else left, lean(true)), Slot(second, if (way == Way.LEFT) left else right, lean(false))).filter { it.page in 0 until b.doc.count }
+        } else {
+            if (zoom == 1f) panY = if (way != Way.DOWN) 0f else column(b).run { resting?.let { top(page, it) } ?: panY.coerceIn(0f, limit(page)) }
+            resting = null
+            listOf(Slot(page, Rect(0, 0, width, height), top = panY))
+        }
+        if (way == Way.DOWN) measure(b)
+        touched.clear()
         drop()
         val now = slots
         job?.cancel()
-        listener.onPage(if (now.any { it.page == page }) page else now.first().page)
+        listener.onPage(if (now.any { it.page == page }) page else now.first().page, now.last().page, if (way == Way.DOWN) below else null)
         val kept = (shown + ahead).filter { zoom == 1f && it.look == look && it.picture.width == now.first().area.width() && it.picture.height == height }
         job = s.launch {
             try {
-                val fresh = withContext(worker) { now.map { slot -> ensureActive(); kept.firstOrNull { it.page == slot.page && it.lean == slot.lean } ?: prepare(b, slot.page, slot.area, slot.lean) } }
+                val fresh = withContext(worker) { now.map { slot -> ensureActive(); kept.firstOrNull { it.fills(slot) } ?: prepare(b, slot) } }
                 shown = fresh
                 armInk()
                 invalidate()
                 if (zoom == 1f) {
                     val step = now.size
-                    val side = { p: Int -> if (step == 1 && slots.first().lean == 0) 0 else if (b.pair(p).first == p) 1 else -1 }
-                    ahead = withContext(worker) {
-                        (if (step == 1) listOf(now.last().page + 1, now.first().page - 1) else listOf(now.last().page + 1, now.last().page + 2, now.first().page - 1, now.first().page - 2)).filter { it in 0 until b.doc.count }
-                            .map { p -> ensureActive(); kept.firstOrNull { it.page == p && it.lean == side(p) } ?: prepare(b, p, now.first().area, side(p)) }
+                    val side = { p: Int -> if (step == 1 && now.first().lean == 0) 0 else lean(b.pair(p).first == p) }
+                    if (way == Way.DOWN) learn(b, page - 1, page + 1)
+                    val next = withContext(worker) {
+                        if (way == Way.DOWN) column(b).let { c -> listOf(true, false).mapNotNull { c.step(Spot(now.first().page, now.first().top), it) } }
+                            .map { ensureActive(); Slot(it.page, now.first().area, top = it.top).let { s -> kept.firstOrNull { it.fills(s) } ?: prepare(b, s) } }
+                        else (if (step == 1) listOf(now.last().page + 1, now.first().page - 1) else listOf(now.last().page + 1, now.last().page + 2, now.first().page - 1, now.first().page - 2)).filter { it in 0 until b.doc.count }
+                            .map { p -> ensureActive(); Slot(p, now.first().area, side(p)).let { s -> kept.firstOrNull { it.fills(s) } ?: prepare(b, s) } }
                     }
+                    ahead = next.filter { it.key !in touched }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -234,15 +323,22 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         }
     }
 
-    private fun prepare(b: Book, page: Int, area: Rect, lean: Int): Ready {
+    /** The first of two pages is on the left, unless one reads to the left: both lean on the middle. */
+    private fun lean(first: Boolean) = if (first == (way != Way.LEFT)) 1 else -1
+
+    private fun Ready.fills(s: Slot) = page == s.page && lean == s.lean && top == s.top
+
+    private fun prepare(b: Book, slot: Slot): Ready {
+        val page = slot.page
+        val area = slot.area
+        val lean = slot.lean
         val began = SystemClock.uptimeMillis()
         val size = b.doc.size(page)
-        val fit = minOf(area.width() / size.x, area.height() / size.y)
-        val scale = fit * zoom
+        val scale = fit(size, area) * zoom
         val w = size.x * scale
         val h = size.y * scale
         val x = if (w <= area.width()) (area.width() - w) * (1 + lean) / 2 else -panX.coerceIn(0f, w - area.width())
-        val y = if (h <= area.height()) (area.height() - h) / 2 else -panY.coerceIn(0f, h - area.height())
+        val y = if (h <= area.height()) (area.height() - h) / 2 else -slot.top.coerceIn(0f, h - area.height())
         if (zoom > 1f) post {
             panX = maxOf(0f, -x)
             panY = maxOf(0f, -y)
@@ -266,7 +362,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         }
         val found = if (wanted.isBlank()) emptyList() else b.doc.search(page, wanted)
         Log.d("Carta", "Page ${page + 1} drawn in ${drawn - began} ms, grays in ${SystemClock.uptimeMillis() - drawn}")
-        return Ready(look, lean, page, matrix, Matrix().also { matrix.invert(it) }, picture, ink, b.key(page), sheet, b.marks(page, sheet), found)
+        return Ready(look, lean, slot.top, page, matrix, Matrix().also { matrix.invert(it) }, picture, ink, b.key(page), sheet, b.marks(page, sheet), found)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -282,7 +378,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
             r.marks.forEach { (m, lines) -> lines.forEach { drawMark(canvas, m.style, r, it) } }
             canvas.drawBitmap(r.ink, 0f, 0f, inkPaint)
             canvas.restore()
-            if (i > 0) canvas.drawLine(area.left.toFloat(), 0f, area.left.toFloat(), height.toFloat(), inkPaint.apply { strokeWidth = 2f })
+            if (shown.size > 1 && area.left > 0) canvas.drawLine(area.left.toFloat(), 0f, area.left.toFloat(), height.toFloat(), inkPaint.apply { strokeWidth = 2f })
         }
         val r = active ?: return
         val area = area(r)
@@ -370,6 +466,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     private fun settle(b: Book, edit: Edit) {
         // The sheets of the next pages may be the same one, in a book cut in chapters
         ahead = ahead.filter { it.key != edit.key }
+        touched += edit.key
         for (r in shown) if (r.key == edit.key) {
             if (edit.gone.isEmpty() && edit.added.isNotEmpty()) Canvas(r.ink).run {
                 concat(r.matrix)
@@ -654,9 +751,10 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
             panY -= dy
             return lay()
         }
-        if (abs(dx) > 40 * density && abs(dx) > abs(dy)) {
-            val side = side(from.x)
-            if (side > 0 && dx < 0) turn(true) else if (side < 0 && dx > 0) turn(false)
+        if (way == Way.DOWN) {
+            if (abs(dy) > 40 * density && abs(dy) > abs(dx)) turn(dy < 0)
+        } else if (abs(dx) > 40 * density && abs(dx) > abs(dy)) {
+            if (side(from.x) * dx < 0) turn(onward(from.x, from.y) > 0)
         }
     }
 
@@ -664,6 +762,13 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     private fun side(x: Float): Int {
         val edge = minOf(width * .14f, 170 * density)
         return if (x < edge) -1 else if (x > width - edge) 1 else 0
+    }
+
+    /** Where a touch leads: 1 on, -1 back, 0 nowhere. Going down, also the top and the bottom turn the page. */
+    private fun onward(x: Float, y: Float): Int {
+        val side = side(x)
+        val edge = minOf(height * .14f, 170 * density)
+        return if (way == Way.LEFT) -side else if (way == Way.RIGHT || side != 0) side else if (y < edge) -1 else if (y > height - edge) 1 else 0
     }
 
     private fun enlarge(to: Float, around: PointF) {
@@ -676,7 +781,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         page = r.page
         zoom = z
         val size = book?.doc?.size(page) ?: return
-        val scale = minOf(width / size.x, height / size.y) * z
+        val scale = fit(size, Rect(0, 0, width, height)) * z
         panX = maxOf(0f, p[0] * scale - around.x)
         panY = maxOf(0f, p[1] * scale - around.y)
         lay()
@@ -692,7 +797,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
             r.marks.firstOrNull { (_, lines) -> lines.any { it.contains(p[0], p[1]) } }?.let { return listener.onMark(r.page, it.first) }
             scope?.launch {
                 val to = withContext(worker) { runCatching { b.doc.link(r.page, PointF(p[0], p[1])) }.getOrNull() }
-                if (to != null) go(to) else side(x).let { if (it != 0) turn(it > 0) }
+                if (to != null) go(to) else onward(x, y).let { if (it != 0) turn(it > 0) }
             }
         }
     }

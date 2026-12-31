@@ -8,8 +8,8 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 
-/** Something in the library, with the place where it was left. */
-data class Item(val file: File, val kind: Kind, val title: String, val opened: Long, val page: Int, val count: Int, val place: String?) {
+/** Something in the library, with the place where it was left; [rest] is how much of the page was still to be read, if it went down. */
+data class Item(val file: File, val kind: Kind, val title: String, val opened: Long, val page: Int, val count: Int, val place: String?, val rest: Float? = null) {
     val path: String get() = file.path
 }
 
@@ -23,6 +23,9 @@ class Library(context: Context) {
         folder.walkTopDown().maxDepth(6).onEnter { !it.name.startsWith(".") && it != BIN && it != MARKS && it != CHAPTERS }.filter { it.isFile && !it.name.startsWith(".") }
     }.distinctBy { it.path }.mapNotNull(::item).sortedByDescending { it.opened }.toList()
 
+    /** The same, with the chapters of each comic together. */
+    fun pieces(): List<Piece> = pieces(items(), LOOSE)
+
     fun item(file: File): Item? {
         val kind = when (file.extension.lowercase()) {
             "pdf" -> Kind.PDF
@@ -34,15 +37,15 @@ class Library(context: Context) {
         val p = prefs.getString(file.path, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         return Item(
             file, kind, file.nameWithoutExtension.replace('_', ' '), p?.optLong("time") ?: file.lastModified(),
-            p?.optInt("page") ?: 0, p?.optInt("count") ?: 0, p?.optString("place")?.ifEmpty { null },
+            p?.optInt("page") ?: 0, p?.optInt("count") ?: 0, p?.optString("place")?.ifEmpty { null }, p?.optDouble("rest")?.toFloat()?.takeUnless { it.isNaN() },
         )
     }
 
     /** Those that were opened here, the last one first. */
     fun recent(limit: Int): List<Item> = prefs.all.keys.map(::File).filter { it.isFile }.mapNotNull(::item).sortedByDescending { it.opened }.take(limit)
 
-    fun leave(file: File, page: Int, count: Int, place: String) = prefs.edit().putString(
-        file.path, JSONObject().put("time", System.currentTimeMillis()).put("page", page).put("count", count).put("place", place).toString(),
+    fun leave(file: File, page: Int, count: Int, place: String, rest: Float? = null) = prefs.edit().putString(
+        file.path, JSONObject().put("time", System.currentTimeMillis()).put("page", page).put("count", count).put("place", place).put("rest", rest?.toDouble() as Any?).toString(),
     ).apply()
 
     /** The marks of a book are found by what the file contains, so that they follow it when it is moved or renamed. */
@@ -89,6 +92,12 @@ class Library(context: Context) {
         /** What Manga has downloaded to read by itself: hundreds of chapters, that would bury everything else. */
         private val CHAPTERS = File(ROOT, "Manga/downloads")
         private val FOLDERS = listOf("Documents", "Books", "Download", "Manga")
+
+        /** Here things only arrive: what is in the same folder has nothing else in common. */
+        private val LOOSE = FOLDERS.flatMapTo(HashSet()) { listOf(File(ROOT, it), File(ROOT, "$it/Telegram")) }
+
+        /** What the chapters of a story have in common: their folder. A comic by itself has only its own file. */
+        fun story(comic: File): File = comic.parentFile?.takeIf { it !in LOOSE } ?: comic
 
         fun holds(file: File) = FOLDERS.any { file.startsWith(File(ROOT, it)) }
 

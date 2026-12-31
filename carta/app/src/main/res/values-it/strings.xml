@@ -21,6 +21,8 @@
     <string name="page_of">pagina %1$d di %2$d</string>
     <string name="unread">non ancora aperto</string>
     <plurals name="pages"><item quantity="one">%d pagina</item><item quantity="many">%d pagine</item><item quantity="other">%d pagine</item></plurals>
+    <plurals name="chapters"><item quantity="one">%d capitolo</item><item quantity="many">%d capitoli</item><item quantity="other">%d capitoli</item></plurals>
+    <string name="finished">letto</string>
     <string name="underline">Sottolinea</string>
     <string name="double_line">Doppia riga</string>
     <string name="dashed">Tratteggio</string>
@@ -40,6 +42,10 @@
     <string name="marked">Passi segnati</string>
     <string name="no_marks">Ancora niente di segnato. Con lo strumento per segnare, passa la penna su una riga.</string>
     <string name="text_size">Grandezza del testo</string>
+    <string name="way">Verso di lettura</string>
+    <string name="way_right">Da sinistra a destra</string>
+    <string name="way_left">Da destra a sinistra</string>
+    <string name="way_down">Dall\'alto in basso</string>
     <string name="contrast">Contrasto</string>
     <string name="share">Condividi</string>
     <string name="share_pdf">Condividi come PDF</string>

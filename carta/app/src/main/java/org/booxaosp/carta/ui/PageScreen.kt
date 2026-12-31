@@ -68,6 +68,7 @@ import org.booxaosp.carta.doc.Kind
 import org.booxaosp.carta.doc.NotebookDoc
 import org.booxaosp.carta.page.Book
 import org.booxaosp.carta.page.PageView
+import org.booxaosp.carta.page.Way
 
 private sealed interface Open {
     data class Pen(val which: Int) : Open
@@ -94,7 +95,7 @@ fun PageScreen(desk: Desk, book: Book) {
 
     DisposableEffect(view) {
         view.listener = object : PageView.Listener {
-            override fun onPage(page: Int) = desk.onPage(page)
+            override fun onPage(page: Int, last: Int, rest: Float?) = desk.onPage(page, last, rest)
             override fun onEdited() = desk.onEdited()
             override fun onMark(page: Int, mark: Mark) { open = Open.About(mark) }
             override fun onSelected(count: Int) { held = count }
@@ -102,7 +103,8 @@ fun PageScreen(desk: Desk, book: Book) {
         }
         onDispose { }
     }
-    LaunchedEffect(book) { view.open(book, desk.page) }
+    LaunchedEffect(book) { view.open(book, desk.page, desk.way, desk.rest) }
+    LaunchedEffect(desk.way) { view.way = desk.way }
     LaunchedEffect(desk.kind, desk.pen, desk.widths) { view.tool = desk.tool }
     LaunchedEffect(desk.style) { view.style = desk.style }
     LaunchedEffect(desk.contrast) { view.contrast = desk.contrast }
@@ -191,6 +193,11 @@ fun PageScreen(desk: Desk, book: Book) {
                                 Ruler(SIZES.indexOfFirst { it >= desk.textSize }.coerceAtLeast(0), SIZES.size, stringResource(R.string.text_size), Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 32.dp)) { desk.resize(SIZES[it]) }
                             }
                         }
+                        if (book.item.kind == Kind.COMIC) {
+                            Heading(stringResource(R.string.way))
+                            Way.entries.forEach { w -> Entry(stringResource(wayName(w)), w == desk.way, onClick = { desk.take(w); close() }) { Glyph(wayIcon(w)) } }
+                            Rule()
+                        }
                         if (book.item.kind == Kind.PDF || book.item.kind == Kind.COMIC) {
                             if (book.item.kind == Kind.PDF) Rule()
                             Heading(stringResource(R.string.contrast))
@@ -267,6 +274,18 @@ private val WIDTHS = listOf(.6f, .8f, 1f, 1.15f, 1.4f, 1.7f, 2f, 2.3f, 2.8f, 3.4
 private val SIZES = listOf(17f, 19f, 21f, 23f, 25f, 27f, 30f, 33f, 37f)
 
 private fun copy(context: Context, text: String) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
+
+private fun wayName(w: Way) = when (w) {
+    Way.RIGHT -> R.string.way_right
+    Way.LEFT -> R.string.way_left
+    Way.DOWN -> R.string.way_down
+}
+
+private fun wayIcon(w: Way) = when (w) {
+    Way.RIGHT -> Icons.Right
+    Way.LEFT -> Icons.Left
+    Way.DOWN -> Icons.Down
+}
 
 private fun styleName(s: Style) = when (s) {
     Style.UNDERLINE -> R.string.underline

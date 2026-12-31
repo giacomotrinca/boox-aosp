@@ -73,6 +73,8 @@ The layout, the gestures and the dock are those of Android 17. What changes is w
 
 **Swipe to unlock, the way you hold it.** The tablet has no motion sensor, so the direction of the swipe sets the rotation. The bottom button wakes it up.
 
+**Locked with the key, it is alone.** Wi-Fi and Bluetooth go off with the screen and come back when you wake the tablet, if they were on. When the screen goes off by itself they stay as they are, so a download can finish.
+
 <table>
   <tr>
     <td width="50%" valign="top"><img src="./assets/screenshots/shade.png" alt="The shade: rulers for light, warmth and volume, and a table of commands drawn with thin lines"></td>
@@ -104,7 +106,7 @@ The interface speaks English and Italian.
 | SELinux | Enforcing |
 | Bluetooth | Turns on; no headset or keyboard tried yet |
 | Microphone, headset | Not tried on Android 17 |
-| Battery in sleep | Not measured |
+| Battery in sleep | About 1% an hour with the Wi-Fi on, one night. With the Wi-Fi off, not measured yet |
 | Automatic rotation | The tablet has no motion sensor |
 
 Onyx's apps are not part of this repository, and neither is any other Onyx file.

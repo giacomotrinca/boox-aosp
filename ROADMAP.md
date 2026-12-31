@@ -89,7 +89,9 @@ A recorder for lessons, meetings and conversations that writes what it hears, in
 
 ## 8. Daily use
 
-- [ ] Battery life in sleep, measured, then improved
+- [x] What keeps the tablet awake at night, measured: the Wi-Fi woke it 280 times an hour. Locked with the key, Wi-Fi and Bluetooth now go off
+- [ ] The same night with the Wi-Fi off, measured
+- [ ] Screen on and nothing moving: a thread of the display driver (`crtc_event`) takes a tenth of a processor core. It needs a kernel of ours
 - [ ] Notes and books synchronized with a computer, without a cloud
 - [ ] Audio, Wi-Fi and Bluetooth tested in depth
 - [x] A keyboard for paper: the one of Android with keys drawn by a line, black icons, no pop-ups at each touch, accents first when an Italian vowel is held

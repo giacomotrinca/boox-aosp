@@ -37,6 +37,8 @@ final class LockScreen {
     private final Handler mMain = new Handler(Looper.getMainLooper());
     private Page mPage;
     private boolean mAsleep;
+    /** Locked with the key, and not opened since: only then Wi-Fi and Bluetooth sleep too. */
+    private boolean mByKey;
 
     static LockScreen get(Context c) {
         if (sInstance == null) sInstance = new LockScreen(c.getApplicationContext());
@@ -67,6 +69,8 @@ final class LockScreen {
             mMain.post(() -> {
                 mAsleep = true;
                 show();
+                mByKey |= Radio.byKey(mContext);
+                if (mByKey) Radio.sleep(mContext);
                 mPage.getViewTreeObserver().registerFrameCommitCallback(
                         () -> mMain.postDelayed(drawn, PANEL_MS));
                 mPage.invalidate();
@@ -85,6 +89,7 @@ final class LockScreen {
     private void wake() {
         mAsleep = false;
         show();
+        Radio.wake(mContext);
         Art.next(mContext, 5000);
     }
 
@@ -115,6 +120,7 @@ final class LockScreen {
         Settings.System.putInt(mContext.getContentResolver(), Settings.System.USER_ROTATION, (now + turn) % 4);
         mWindows.removeView(mPage);
         mPage = null;
+        mByKey = false;
     }
 
     private final class Page extends FrameLayout {

@@ -4277,7 +4277,7 @@ index e7e8d4c..8385ca3 100644
          }
      }
 diff --git a/app/src/main/java/eu/kanade/tachiyomi/data/download/Downloader.kt b/app/src/main/java/eu/kanade/tachiyomi/data/download/Downloader.kt
-index ca17339..667e5b6 100644
+index ca17339..f69df05 100644
 --- a/app/src/main/java/eu/kanade/tachiyomi/data/download/Downloader.kt
 +++ b/app/src/main/java/eu/kanade/tachiyomi/data/download/Downloader.kt
 @@ -116,6 +116,13 @@ class Downloader(
@@ -4318,7 +4318,19 @@ index ca17339..667e5b6 100644
  
          launchDownloaderJob()
  
-@@ -500,11 +510,8 @@ class Downloader(
+@@ -443,7 +453,10 @@ class Downloader(
+             return
+         }
+ 
+-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
++        // The pages wait in our own cache: among the files of everybody each of them, renamed, is searched by the system
++        // for pictures, which keeps the processor busy for hours after a long download
++        mangaDir.findFile(chapterDirname + TMP_DIR_SUFFIX)?.delete()
++        val tmpDir = UniFile.fromFile(File(context.cacheDir, "downloads/${download.chapter.id}").apply { mkdirs() })!!
+ 
+         try {
+             // If the page list already exists, start from the file
+@@ -500,11 +513,8 @@ class Downloader(
              )
  
              // Only rename the directory if it's downloaded

@@ -90,6 +90,8 @@ class Library(context: Context) {
         private val CHAPTERS = File(ROOT, "Manga/downloads")
         private val FOLDERS = listOf("Documents", "Books", "Download", "Manga")
 
+        fun holds(file: File) = FOLDERS.any { file.startsWith(File(ROOT, it)) }
+
         fun clean(name: String) = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().trimStart('.').take(120).ifBlank { "Senza nome" }
 
         fun free(folder: File, name: String, extension: String): File {

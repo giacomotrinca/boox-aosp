@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.system.Os
+import android.util.Log
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
@@ -84,7 +86,8 @@ class MainActivity : ComponentActivity() {
         intent.data = null
         if (!Environment.isExternalStorageManager()) return
         Thread {
-            val file = runCatching { if (uri.scheme == "file") File(uri.path!!).canonicalFile.takeIf { it.canRead() } else copy(uri) }.getOrNull()
+            val file = runCatching { if (uri.scheme == "file") File(uri.path!!).canonicalFile.takeIf { it.canRead() } else here(uri) ?: copy(uri) }
+                .onFailure { Log.w("Carta", "Cannot take the file", it) }.getOrNull()
             val item = file?.let(desk.library::item) ?: return@Thread
             runOnUiThread { desk.open(item) }
         }.start()
@@ -94,6 +97,13 @@ class MainActivity : ComponentActivity() {
         const val ACTION_NEW = "org.booxaosp.carta.action.NEW"
         const val ACTION_LIBRARY = "org.booxaosp.carta.action.LIBRARY"
     }
+
+    /** The file itself, if it is already in one of our folders, as a download is: then a copy would only be a second one. */
+    private fun here(uri: Uri): File? = runCatching {
+        val path = contentResolver.openFileDescriptor(uri, "r")?.use { Os.readlink("/proc/self/fd/${it.fd}") } ?: return null
+        val file = File(path.replaceFirst(Regex("^(/mnt/user/\\d+/emulated|/data/media)/\\d+"), Library.ROOT.path))
+        file.takeIf { Library.holds(it) && it.canRead() }
+    }.onFailure { Log.w("Carta", "Cannot see where the file is", it) }.getOrNull()
 
     private fun copy(uri: Uri): File? {
         val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: return null

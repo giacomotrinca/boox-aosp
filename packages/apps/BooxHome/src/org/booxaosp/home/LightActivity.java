@@ -11,7 +11,7 @@ public class LightActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LightPanel p = new LightPanel(this, false);
+        LightPanel p = new LightPanel(this);
         int pad = Math.round(28 * getResources().getDisplayMetrics().density);
         p.setPadding(pad, pad, pad, pad);
         setContentView(p);

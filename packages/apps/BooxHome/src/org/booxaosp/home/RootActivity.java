@@ -5,7 +5,9 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
@@ -16,11 +18,14 @@ import org.booxaosp.ui.Type;
 /** "Give this app full control?". Without an answer the app gets no root, and may ask again. */
 public class RootActivity extends Activity {
     private static final long TIME = 29_000; // booxsud stops waiting after 30 seconds
+    private static final long READING = 1000; // a touch meant for what was there before is not an answer
     private int mRequest;
+    private long mAsked;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setHideOverlayWindows(true); // nobody writes something else over the question
         mRequest = getIntent().getIntExtra("request", -1);
         String pkg = getIntent().getStringExtra("package");
         CharSequence name = pkg;
@@ -49,11 +54,12 @@ public class RootActivity extends Activity {
         box.addView(buttons);
         GradientDrawable paper = new GradientDrawable();
         paper.setColor(Color.WHITE);
-        paper.setStroke(dp(2), Color.BLACK);
+        paper.setStroke(Math.round(1.5f * getResources().getDisplayMetrics().density), Color.BLACK);
         getWindow().setBackgroundDrawable(paper);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         setContentView(box);
         setFinishOnTouchOutside(false);
+        mAsked = SystemClock.uptimeMillis();
         box.postDelayed(this::finish, TIME); // no answer: asked again next time
     }
 
@@ -63,7 +69,8 @@ public class RootActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(28), dp(16), dp(28), dp(16));
         t.setMinHeight(dp(64));
-        t.setFilterTouchesWhenObscured(true); // no other window may hide the question
+        t.setOnTouchListener((v, e) -> SystemClock.uptimeMillis() - mAsked < READING
+                || (e.getFlags() & (MotionEvent.FLAG_WINDOW_IS_OBSCURED | MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) != 0);
         t.setOnClickListener((View v) -> answer(allow));
         row.addView(t);
     }

@@ -34,4 +34,5 @@
     <string name="copied">Copiato</string>
     <string name="silence">Nessuna parola</string>
     <string name="cannot_share">Non riesco a condividerlo</string>
+    <string name="deaf">il microfono è di un\'altra app: non si sente nulla</string>
 </resources>

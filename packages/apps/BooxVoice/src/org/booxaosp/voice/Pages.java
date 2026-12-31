@@ -15,6 +15,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
 
+import org.booxaosp.ui.Notch;
 import org.booxaosp.ui.Type;
 
 import java.util.ArrayList;
@@ -42,6 +43,7 @@ final class Pages extends View {
     private final TextPaint mText;
     private final TextPaint mTime;
     private final Paint mLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Notch mNotch;
     private final float mDensity;
     private final Reader mReader;
     private final GestureDetector mGestures;
@@ -59,6 +61,7 @@ final class Pages extends View {
     Pages(Context c, Reader reader) {
         super(c);
         mReader = reader;
+        mNotch = new Notch(c);
         mDensity = getResources().getDisplayMetrics().density;
         TextView model = Type.body(new TextView(c), 27, 450);
         mText = new TextPaint(model.getPaint());
@@ -240,15 +243,9 @@ final class Pages extends View {
                 float base = s.y + l.getLineBaseline(0);
                 String t = Take.clock(p.from);
                 mTime.setColor(Color.BLACK);
-                if (s.para == mAt) { // being heard
-                    mLine.setStyle(Paint.Style.FILL);
-                    mLine.setColor(Color.BLACK);
-                    c.drawRect(0, base - dp(25), mTime.measureText(t) + dp(16), base + dp(8), mLine);
-                    mTime.setColor(Color.WHITE);
-                    c.drawText(t, dp(8), base, mTime);
-                } else {
-                    c.drawText(t, 0, base, mTime);
-                }
+                boolean heard = s.para == mAt;
+                if (heard) mNotch.draw(c, 0, base - dp(9));
+                c.drawText(t, heard ? dp(20) : 0, base, mTime);
             }
             if (p.marked) {
                 mLine.setStyle(Paint.Style.FILL);

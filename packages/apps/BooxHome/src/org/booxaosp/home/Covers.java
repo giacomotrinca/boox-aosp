@@ -42,9 +42,11 @@ final class Covers {
                 default: break;
             }
             if (b != null) {
-                try (FileOutputStream out = new FileOutputStream(cache)) {
+                File half = new File(cache.getPath() + ".new"); // never half a cover, if the battery dies
+                try (FileOutputStream out = new FileOutputStream(half)) {
                     b.compress(Bitmap.CompressFormat.PNG, 100, out);
                 }
+                if (!half.renameTo(cache)) half.delete();
             }
         } catch (IOException | RuntimeException | OutOfMemoryError e) {
             android.util.Log.w("BooxHome", "Cover not read", e); // damaged or protected book

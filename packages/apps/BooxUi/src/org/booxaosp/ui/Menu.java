@@ -11,7 +11,7 @@ import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** A list of entries in a rounded frame, the same as in Notes and in the reader. */
+/** A list of entries in a frame. The chosen one has the notch. */
 public final class Menu {
     public static final int WIDE_DP = 450;
     public final PopupWindow win;
@@ -40,7 +40,7 @@ public final class Menu {
         float d = c.getResources().getDisplayMetrics().density;
         GradientDrawable g = new GradientDrawable();
         g.setColor(Color.WHITE);
-        g.setStroke(Math.round(2.3f * d), Color.BLACK);
+        g.setStroke(Math.round(1.5f * d), Color.BLACK);
         return g;
     }
 
@@ -64,13 +64,10 @@ public final class Menu {
     }
 
     public Menu add(String name, boolean on, Runnable go) {
-        TextView t = Type.display(new TextView(mContext), 35, 700);
+        TextView t = Type.display(new TextView(mContext), 35, on ? 600 : 400);
         t.setText(name);
         t.setPadding(dp(30), dp(15), dp(30), dp(15));
-        if (on) {
-            t.setTextColor(Color.WHITE);
-            t.setBackgroundColor(Color.BLACK);
-        }
+        if (on) t.setBackground(new Notch(mContext));
         t.setOnClickListener(v -> {
             win.dismiss();
             mRoot.post(go);

@@ -8,12 +8,17 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** A recording and what is said in it. The text is also in a plain file, written while one speaks. */
 final class Take {
@@ -86,8 +91,28 @@ final class Take {
                 Log.w("BooxVoice", "Not read: " + f, e);
             }
         }
+        orphans(out);
         out.sort((a, b) -> Long.compare(b.date, a.date));
         return out;
+    }
+
+    /** Sound whose page was lost or is unreadable: it has a name of its own, and will be written again. */
+    private static void orphans(List<Take> known) {
+        Set<String> ids = new HashSet<>();
+        for (Take t : known) ids.add(t.id);
+        String[] names = DATA.list();
+        if (names != null) for (String n : names) {
+            if (!n.endsWith(".wav") && !n.endsWith(".m4a")) continue;
+            Take t = new Take();
+            t.id = n.substring(0, n.length() - 4);
+            if (!ids.add(t.id) || Scribe.working(t.id)) continue;
+            t.date = new File(DATA, n).lastModified();
+            t.title = new SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.ROOT).format(new Date(t.date));
+            File bad = new File(DATA, t.id + ".json");
+            if (bad.exists() && !bad.renameTo(new File(DATA, t.id + ".json.damaged"))) continue;
+            t.save();
+            known.add(t);
+        }
     }
 
     private static Take read(File f) throws IOException, JSONException {
@@ -122,7 +147,10 @@ final class Take {
     /** Never leaves half a file: a new one takes the place of the old one. */
     private static void put(File f, String s) throws IOException {
         File next = new File(f.getPath() + ".new");
-        java.nio.file.Files.write(next.toPath(), s.getBytes(StandardCharsets.UTF_8));
+        try (FileOutputStream out = new FileOutputStream(next)) {
+            out.write(s.getBytes(StandardCharsets.UTF_8));
+            out.getFD().sync();
+        }
         if (!next.renameTo(f)) throw new IOException("Not written: " + f);
     }
 

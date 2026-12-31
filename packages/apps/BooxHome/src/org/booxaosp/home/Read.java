@@ -4,25 +4,37 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.view.View;
 
-/** How much of a book has been read: a thin line for all of it, a thick one for what is done. */
+/** How much of a book has been read: a small ruler with its notch, as in the library. Nothing, if less than 0. */
 final class Read extends View {
-    private final Paint mInk = new Paint();
+    private final Paint mInk = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float mRead;
-    private final float mHigh;
 
-    Read(Context c, float read, int highDp) {
+    Read(Context c, float read) {
         super(c);
         mRead = read;
-        mHigh = highDp * getResources().getDisplayMetrics().density;
         mInk.setColor(Color.BLACK);
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        float y = getHeight() / 2f;
-        c.drawRect(0, y - 1, getWidth(), y + 1, mInk);
-        if (mRead > 0) c.drawRect(0, y - mHigh / 2, Math.max(mHigh, getWidth() * mRead), y + mHigh / 2, mInk);
+        if (mRead < 0) return;
+        float dp = getResources().getDisplayMetrics().density;
+        float line = 1.5f * dp;
+        float y = 12 * dp;
+        float w = getWidth();
+        mInk.setStrokeWidth(line);
+        c.drawLine(0, y, w, y, mInk);
+        c.drawLine(line / 2, y, line / 2, y - 7 * dp, mInk);
+        c.drawLine(w - line / 2, y, w - line / 2, y - 7 * dp, mInk);
+        float x = 7 * dp + (w - 14 * dp) * Math.min(1, mRead);
+        Path notch = new Path();
+        notch.moveTo(x, y);
+        notch.lineTo(x - 7 * dp, y + 11 * dp);
+        notch.lineTo(x + 7 * dp, y + 11 * dp);
+        notch.close();
+        c.drawPath(notch, mInk);
     }
 }

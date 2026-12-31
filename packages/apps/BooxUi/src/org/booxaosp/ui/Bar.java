@@ -1,9 +1,9 @@
 package org.booxaosp.ui;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
@@ -19,7 +19,7 @@ import android.widget.TextView;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/** The rounded bar near what one has chosen: commands, a new name, a question. */
+/** The bar near what one has chosen: commands, a new name, a question. */
 public final class Bar {
     public static final int HIGH_DP = 80;
     public static final int CELL_DP = 78;
@@ -49,20 +49,19 @@ public final class Bar {
         return this;
     }
 
-    public Bar word(String s, boolean black, Runnable go) {
-        TextView t = Type.display(new TextView(mContext), 35, 700);
+    /** The main one is in bold. */
+    public Bar word(String s, boolean main, Runnable go) {
+        TextView t = Type.display(new TextView(mContext), 35, main ? 600 : 400);
         t.setText(s);
         t.setSingleLine();
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(21), 0, dp(21), 0);
-        if (black) { // always the last: the black reaches the edge
-            t.setTextColor(Color.WHITE);
-            t.setBackgroundColor(Color.BLACK);
-            t.setPadding(dp(26), 0, dp(36), 0);
-            box.setPadding(dp(18), 0, 0, 0);
-        }
         if (go != null) t.setOnClickListener(x -> go.run());
-        box.addView(t, new LinearLayout.LayoutParams(-2, -1));
+        // A question may be long: it is what gives way, not the answers
+        boolean question = go == null && !s.isEmpty();
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        box.addView(t, question ? new LinearLayout.LayoutParams(0, -1, 100) : new LinearLayout.LayoutParams(-2, -1));
+        if (question) t.setGravity(Gravity.CENTER_VERTICAL);
         return this;
     }
 
@@ -79,10 +78,10 @@ public final class Bar {
     }
 
     private EditText field(View root, String old, String hint, int middle, int y) {
-        EditText e = Type.display(new EditText(mContext), 39, 700);
+        EditText e = Type.display(new EditText(mContext), 39, 400);
         e.setText(old);
         e.setHint(hint);
-        e.setHintTextColor(0xff777777);
+        e.setHintTextColor(0xff747474);
         e.setBackground(null);
         e.setPadding(dp(8), 0, dp(8), 0);
         e.setSingleLine();

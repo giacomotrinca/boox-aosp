@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.AudioRecordingConfiguration;
 import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.IBinder;
@@ -27,6 +28,7 @@ public class Scribe extends Service {
     private static final String TAG = "BooxVoice";
     private static final int LATE = 45 * Cutter.RATE; // sound waiting to be written: time to hurry
     private static final int LONG = 28 * Cutter.RATE;
+    private static final int TRIES = 3;
 
     private static final class Piece {
         final Take take;
@@ -51,6 +53,8 @@ public class Scribe extends Service {
     private volatile boolean mPaused;
     private volatile boolean mListening;
     private volatile boolean mLost; // the microphone went away
+    private volatile boolean mDeaf; // it is there, but gives silence
+    private int mFailed; // times the writer did not even begin
     private volatile Take mWriting; // whose text is being written
     private volatile float mDone; // of the text to write again, 0..1
     private final ArrayDeque<Piece> mWaiting = new ArrayDeque<>();
@@ -105,6 +109,17 @@ public class Scribe extends Service {
             for (Take x : sLive.mToFinish) if (x.id.equals(t.id)) return x;
         }
         return t;
+    }
+
+    /** Whether this sound is being made now: its page may not be there yet. */
+    static boolean working(String id) {
+        Take next = sNext, live = recording();
+        return next != null && next.id.equals(id) || live != null && live.id.equals(id);
+    }
+
+    /** Another application has taken the microphone: what is said is not heard. */
+    static boolean deaf() {
+        return sLive != null && sLive.mDeaf;
     }
 
     static void record(Context c, Take t) {
@@ -243,6 +258,8 @@ public class Scribe extends Service {
                 }
                 if (t.length / 1000 != before) {
                     peak = 0;
+                    AudioRecordingConfiguration now = r.getActiveRecordingConfiguration();
+                    mDeaf = now != null && now.isClientSilenced();
                     changed();
                 }
             }
@@ -253,6 +270,7 @@ public class Scribe extends Service {
             r.release();
             cut.end();
         }
+        mDeaf = false;
         mTake = null;
         toFinish(t);
         UI.post(() -> { if (sLive == this) startForeground(1, note()); });
@@ -279,17 +297,21 @@ public class Scribe extends Service {
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 2);
             try (Whisper w = new Whisper(getAssets())) {
                 w.warm();
+                mFailed = 0;
                 while (work(w)) { /* there is more */ }
             } catch (RuntimeException | LinkageError e) {
                 Log.e(TAG, "Not written", e);
+                mFailed++;
             }
             UI.post(() -> {
                 mHand = null;
                 boolean more;
                 synchronized (mToFinish) {
+                    // The sound stays: it will be tried again when the application is opened
+                    if (mFailed >= TRIES) mToFinish.clear();
                     more = !mToFinish.isEmpty();
                 }
-                if (more || mTake != null) write();
+                if (more || mTake != null) UI.postDelayed(this::write, mFailed == 0 ? 0 : 5000);
                 else if (stopSelfResult(mStart)) { // otherwise a new request is on its way
                     sLive = null;
                     mAwake.release();
@@ -334,8 +356,15 @@ public class Scribe extends Service {
             Whisper.stop(false);
             try (Wav wav = new Wav(t.wav(), false)) {
                 piece(w, p, wav, good);
-            } catch (IOException e) {
-                Log.e(TAG, "Not read again", e);
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "Left for later", e);
+                Take.Bit hole = new Take.Bit(); // a draft without words: complete() writes it
+                hole.from = (int) (p.from / 16);
+                hole.to = (int) (p.to / 16);
+                hole.text = "";
+                hole.starts = p.starts;
+                hole.draft = true;
+                if (!t.deleted) t.add(hole);
             }
             mWriting = null;
             changed();
@@ -349,15 +378,16 @@ public class Scribe extends Service {
         if (t == null) return false;
         mWriting = t;
         mDone = 0;
+        boolean failed = false;
         try {
             complete(w, t);
         } catch (IOException | RuntimeException e) {
             if (!t.deleted) Log.e(TAG, "Not finished", e);
-            t.done = true; // not to try for ever
+            failed = true; // not to try for ever: again when the application is opened
             t.save();
         }
         synchronized (mToFinish) {
-            if (t.done || t.deleted) mToFinish.remove(t);
+            if (failed || t.done || t.deleted) mToFinish.remove(t);
         }
         mWriting = null;
         changed();
@@ -391,7 +421,7 @@ public class Scribe extends Service {
         String language = t.language.equals("auto") ? w.guess(pcm, 0, pcm.length) : t.language;
         if (t.language.equals("auto")) before = "";
         String s = w.write(pcm, 0, pcm.length, language, before, good);
-        if (s == null) return null;
+        if (s == null) throw new IOException("Interrupted"); // not the same as silence
         Take.Bit b = new Take.Bit();
         b.from = (int) (from / 16);
         b.to = (int) (to / 16);

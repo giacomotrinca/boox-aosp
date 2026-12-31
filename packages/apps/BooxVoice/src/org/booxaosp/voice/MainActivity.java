@@ -189,9 +189,9 @@ public class MainActivity extends Activity implements Pages.Reader {
         };
         page.setPadding(dp(SIDE_DP), dp(STATUS_DP + 12), dp(SIDE_DP), 0);
         if (found.isEmpty()) {
-            TextView none = Type.display(new TextView(this), 52, 600);
+            TextView none = Type.display(new TextView(this), 40, 400);
             none.setText(mQuery.isEmpty() ? R.string.nothing : R.string.none_found);
-            none.setLineSpacing(0, 1.05f);
+            none.setLineSpacing(0, 1.25f);
             none.setMaxWidth(dp(860));
             none.setPadding(0, dp(40), 0, 0);
             page.addView(none, new FrameLayout.LayoutParams(-2, -2));
@@ -241,10 +241,10 @@ public class MainActivity extends Activity implements Pages.Reader {
                 m.show(mRoot.getWidth(), mRoot.getHeight() - dp(FOOT_DP) - dp(330));
             });
             foot.addView(language, new LinearLayout.LayoutParams(-2, -1));
-            foot.addView(black(R.drawable.ic_mic, getString(R.string.record), this::record), new LinearLayout.LayoutParams(-2, -1));
+            foot.addView(main(R.drawable.ic_mic, getString(R.string.record), this::record), new LinearLayout.LayoutParams(-2, -1));
         } else {
-            LinearLayout go = black(R.drawable.ic_mic, Take.clock(live.length), () -> open(live));
-            mListTime = (TextView) go.getChildAt(1);
+            LinearLayout go = main(R.drawable.ic_mic, Take.clock(live.length), () -> open(live));
+            mListTime = (TextView) go.getChildAt(2);
             mListTime.setFontFeatureSettings("tnum");
             mListed = listed();
             foot.addView(go, new LinearLayout.LayoutParams(-2, -1));
@@ -435,7 +435,7 @@ public class MainActivity extends Activity implements Pages.Reader {
                 show();
             });
             foot.addView(pause, new LinearLayout.LayoutParams(-2, -1));
-            foot.addView(black(0, getString(R.string.stop), Scribe::stop), new LinearLayout.LayoutParams(-2, -1));
+            foot.addView(main(0, getString(R.string.stop), Scribe::stop), new LinearLayout.LayoutParams(-2, -1));
         } else {
             foot.addView(icon(R.drawable.ic_more, R.string.more, this::more));
             foot.setPadding(dp(8), 0, dp(12), 0);
@@ -463,7 +463,7 @@ public class MainActivity extends Activity implements Pages.Reader {
         }
         else if (mPlayer == null) set(mTime, Take.clock(mTake.length));
         String state = getString(name(mTake.language));
-        if (mLive) state += "  ·  " + getString(Scribe.paused() ? R.string.paused : R.string.recording);
+        if (mLive) state += "  ·  " + getString(Scribe.paused() ? R.string.paused : Scribe.deaf() ? R.string.deaf : R.string.recording);
         else if (p >= 0) state += "  ·  " + getString(R.string.finishing, Math.round(p * 100));
         else {
             Date d = new Date(mTake.date);
@@ -622,7 +622,7 @@ public class MainActivity extends Activity implements Pages.Reader {
                 .add(getString(R.string.copy_all), false, () -> copy(t.plain()))
                 .add(getString(R.string.share_text), false, () -> shareText(t));
         if (t.packed().exists()) m.add(getString(R.string.share_sound), false, () -> shareSound(t));
-        if (t.done) {
+        if (t.done && t.sound().exists()) { // without the sound the text could not come back
             m.line().head(getString(R.string.again));
             for (int i = 0; i < 2; i++) {
                 String l = LANGUAGES[i];
@@ -745,22 +745,23 @@ public class MainActivity extends Activity implements Pages.Reader {
         return t;
     }
 
-    /** The main command, in black, at the right end: under the thumb. */
-    private LinearLayout black(int icon, String s, Runnable go) {
+    /** The main command, in bold beside a line, at the right end: under the thumb. */
+    private LinearLayout main(int icon, String s, Runnable go) {
         LinearLayout v = row();
-        v.setBackgroundColor(Color.BLACK);
-        v.setPadding(dp(32), 0, dp(44), 0);
+        v.addView(edge(Color.BLACK), new LinearLayout.LayoutParams(dp(1) + 1, -1));
+        v.setPadding(0, 0, dp(44), 0);
         if (icon != 0) {
             ImageView i = new ImageView(this);
             i.setImageResource(icon);
-            i.setColorFilter(Color.WHITE);
+            i.setColorFilter(Color.BLACK);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(44));
-            p.rightMargin = dp(14);
+            p.leftMargin = dp(32);
+            p.rightMargin = -dp(20);
             v.addView(i, p);
         }
         TextView t = Type.display(new TextView(this), 42, 750);
         t.setText(s);
-        t.setTextColor(Color.WHITE);
+        t.setPadding(dp(32), 0, 0, 0);
         v.addView(t);
         v.setContentDescription(s);
         v.setOnClickListener(x -> go.run());

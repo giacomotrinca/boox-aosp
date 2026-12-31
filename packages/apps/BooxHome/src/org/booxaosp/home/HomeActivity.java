@@ -2,28 +2,19 @@ package org.booxaosp.home;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
-import android.graphics.drawable.AdaptiveIconDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
-import android.os.BatteryManager;
 import android.os.Bundle;
-import android.os.StrictMode;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.GestureDetector;
@@ -44,20 +35,17 @@ import org.booxaosp.ui.Menu;
 import org.booxaosp.ui.Type;
 
 import java.io.File;
-import java.text.Collator;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.function.Function;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** Home screen for e-ink: black and white, no animations, no scrolling, one redraw per gesture. */
 public class HomeActivity extends Activity {
-    private static final String NOTES = "com.onyx.android.note";
-    private static final String READER = "com.onyx.kreader";
     static final String MANGA = "app.mihon.boox";
     /** Ways to see the books, in the order of the button that changes them. */
     private static final int COVERS = 0;
@@ -65,33 +53,26 @@ public class HomeActivity extends Activity {
     private static final int[] VIEW_NAMES = {R.string.view_covers, R.string.view_list};
     private static final int[] ORDER_NAMES = {R.string.by_read, R.string.by_title, R.string.by_arrival};
     private static final int HEAD_DP = 104; // name of the page and what one can do with it
-    private static final int RESUME_DP = 132; // the last book read, above the others
-    private static final int SIDE_DP = 64; // the same margin on every page
+    static final int SIDE_DP = 64; // the same margin on every page
     private static final int UNDER_DP = 96; // the line and the name under a cover
     private static final int STATUS_DP = 44; // the status bar, over the page
-    static final int SKY_DP = 742; // height in portrait
+    private static final int COVER_DP = (1245 - 2 * SIDE_DP - 2 * 40) / 3; // three side by side in portrait
+    static final int SKY_DP = 660; // height in portrait
     private static final int DOCK_DP = 125; // room for the bar of the apps, which Android draws over this screen
     static final int SKY_WIDE_DP = 830; // width in landscape
 
-    private static final class App {
-        String label;
-        String pkg;
-        String cls;
-    }
-
     private SharedPreferences mPrefs;
     private FrameLayout mRoot;
-    private final ExecutorService mCovers = Executors.newSingleThreadExecutor();
+    /** One thread. What is asked when the screen is already gone is dropped, not an error. */
+    private final ExecutorService mCovers = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
+            new ThreadPoolExecutor.DiscardPolicy());
     private int mScreen; // changes with every screen: covers that arrive late are dropped
-    private TextView mClock;
-    private TextView mDate;
+    private Sky mSky;
     private List<App> mApps = new ArrayList<>();
     private int mPage = -1; // -1 = home, otherwise a page of apps or books
-    private boolean mLibrary; // the pages show books
-    private boolean mShelfNext; // a book was opened from its card: who closes it finds the shelf
-    private boolean mChat; // only those that came from Telegram
-    private boolean mChats; // there are some
-    private List<File> mBooks = new ArrayList<>();
+    private boolean mLibrary; // the pages show the books that came from Telegram; all the others are in our app
+    private List<File> mAllBooks = new ArrayList<>();
+    private List<File> mBooks = new ArrayList<>(); // those with the words looked for
     private String mQuery = ""; // the books shown have it in the title
     private GestureDetector mGestures;
     private boolean mOnBar;
@@ -105,7 +86,8 @@ public class HomeActivity extends Activity {
     private final BroadcastReceiver mPackages = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            loadApps();
+            mApps = App.all(HomeActivity.this);
+            mPage = Math.min(mPage, pages() - 1); // the last page may have been of that app alone
             show();
         }
     };
@@ -113,13 +95,13 @@ public class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        // NeoReader wants the real path of the book (file://).
-        StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
         mPrefs = getSharedPreferences("home", MODE_PRIVATE);
         mRoot = new FrameLayout(this);
         mRoot.setBackgroundColor(Color.WHITE);
         setContentView(mRoot);
-        getWindow().setStatusBarColor(Color.TRANSPARENT); // the sky reaches the edge
+        getWindow().setStatusBarColor(Color.TRANSPARENT); // the sky reaches the edges
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarContrastEnforced(false);
         mGestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
@@ -132,7 +114,7 @@ public class HomeActivity extends Activity {
                 return true;
             }
         });
-        loadApps();
+        mApps = App.all(this);
         Chat.watch(this);
         if (Art.missing(this)) Art.next(this, 0);
         IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
@@ -162,24 +144,22 @@ public class HomeActivity extends Activity {
         show(); // reads the recent books again
         syncBooks(0);
         syncBooks(1500); // the reader writes its page while it closes
-        mRoot.postDelayed(mArrivals, 5000);
     }
 
     /** Books may arrive while one is looking at the library. */
     private final Runnable mArrivals = new Runnable() {
         @Override
         public void run() {
+            if (!mLibrary || mPage < 0) return; // show() starts it again
             mRoot.postDelayed(this, 5000);
-            if (!mLibrary || mPage < 0 || !hasWindowFocus()) return; // not under an open menu
-            boolean chat = mChat;
+            if (!hasWindowFocus()) return; // not under an open menu
             int order = order();
             String query = mQuery;
             mCovers.execute(() -> {
-                List<File> now = find(Books.all(HomeActivity.this, chat, order), query);
-                boolean chats = !Chat.books(HomeActivity.this).isEmpty();
+                List<File> now = find(Books.all(HomeActivity.this, true, order), query);
                 runOnUiThread(() -> {
-                    if (!mLibrary || mPage < 0 || !hasWindowFocus() || chat != mChat || order != order() || !query.equals(mQuery)) return;
-                    if (!now.equals(mBooks) || chats != mChats) again();
+                    if (!mLibrary || mPage < 0 || !hasWindowFocus() || order != order() || !query.equals(mQuery)) return;
+                    if (!now.equals(mBooks)) again();
                 });
             });
         }
@@ -202,13 +182,6 @@ public class HomeActivity extends Activity {
     protected void onStop() {
         unregisterReceiver(mTick);
         mRoot.removeCallbacks(mArrivals);
-        if (mShelfNext && mPage < 0) { // out of sight: onStart draws it
-            mQuery = "";
-            mChat = false;
-            mLibrary = true;
-            mPage = 0;
-        }
-        mShelfNext = false;
         super.onStop();
     }
 
@@ -285,14 +258,6 @@ public class HomeActivity extends Activity {
         return Math.max(0, page) * perPage();
     }
 
-    /** The book to go on with, or null. */
-    private File last() {
-        if (!mLibrary || !mQuery.isEmpty()) return null;
-        File last = null;
-        for (File b : mBooks) if (Books.opened(this, b) > (last == null ? 0 : Books.opened(this, last))) last = b;
-        return last;
-    }
-
     private int order() {
         return Math.floorMod(mPrefs.getInt("order", 0), ORDER_NAMES.length);
     }
@@ -322,39 +287,25 @@ public class HomeActivity extends Activity {
         show();
     }
 
-    private void loadApps() {
-        PackageManager pm = getPackageManager();
-        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        List<App> apps = new ArrayList<>();
-        for (ResolveInfo r : pm.queryIntentActivities(i, 0)) {
-            if (r.activityInfo.packageName.equals("com.android.privatespace")) continue; // not an app: "Add"
-            App a = new App();
-            a.label = r.loadLabel(pm).toString();
-            a.pkg = r.activityInfo.packageName;
-            a.cls = r.activityInfo.name;
-            apps.add(a);
-        }
-        Collator c = Collator.getInstance();
-        apps.sort((x, y) -> c.compare(x.label, y.label));
-        mApps = apps;
-    }
-
     // ---- Screens ----
 
     private void show() {
         mScreen++;
-        mClock = mDate = null;
+        mSky = null;
         mRoot.removeAllViews();
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -1);
         if (mPage >= 0 || !wide()) p.bottomMargin = dp(DOCK_DP);
         mRoot.addView(mPage < 0 ? homeScreen() : pagesScreen(), p);
         updateStatus();
         statusBar();
+        mRoot.removeCallbacks(mArrivals);
+        if (mLibrary && mPage >= 0) mRoot.postDelayed(mArrivals, 5000);
     }
 
     private void statusBar() {
         // On the decor view: the theme sets its light flag there, and flags of different views add up
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | (mPage < 0 && wide() ? View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION : 0) // there the sky reaches the bottom too
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     }
 
@@ -362,117 +313,105 @@ public class HomeActivity extends Activity {
         boolean wide = wide();
         LinearLayout v = wide ? new LinearLayout(this) : column();
 
-        FrameLayout top = new FrameLayout(this);
-        ImageView sky = new ImageView(this);
-        sky.setScaleType(ImageView.ScaleType.MATRIX); // dot for dot, from the top left corner
-        sky.setImageBitmap(Art.sky(this, wide));
-        top.addView(sky, new FrameLayout.LayoutParams(-1, -1));
-        mClock = Type.display(new TextView(this), 300, 800);
-        mClock.setFontFeatureSettings("tnum");
-        mClock.setLetterSpacing(-0.02f);
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-2, -2);
-        cp.leftMargin = dp(52);
-        cp.topMargin = dp(48);
-        top.addView(mClock, cp);
-        mDate = Type.display(new TextView(this), 44, 600);
-        FrameLayout.LayoutParams dp = new FrameLayout.LayoutParams(-2, -2);
-        dp.leftMargin = dp(64);
-        dp.topMargin = dp(352);
-        top.addView(mDate, dp);
-        v.addView(top, wide ? new LinearLayout.LayoutParams(dp(SKY_WIDE_DP), -1)
+        mSky = new Sky(this, wide);
+        v.addView(mSky, wide ? new LinearLayout.LayoutParams(dp(SKY_WIDE_DP), -1)
                 : new LinearLayout.LayoutParams(-1, dp(SKY_DP)));
         LinearLayout page = column();
+        page.setPadding(dp(SIDE_DP), dp(wide ? 72 : 0), dp(SIDE_DP), 0);
         v.addView(page, wide ? new LinearLayout.LayoutParams(0, -1, 1)
                 : new LinearLayout.LayoutParams(-1, 0, 1));
 
+        LinearLayout head = row();
+        TextView title = Type.body(text(getString(R.string.go_on)), 32, 600);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!Chat.books(this).isEmpty()) head.addView(way(R.string.telegram, this::telegram));
+        head.addView(way(R.string.library, () -> start(Last.library())));
+        page.addView(head, new LinearLayout.LayoutParams(-1, dp(64)));
+
         LinearLayout cards = wide ? column() : new LinearLayout(this);
-        cards.setPadding(dp(SIDE_DP), dp(wide ? 72 : 40), dp(SIDE_DP), 0);
-        card(cards, R.string.write, R.drawable.ic_note, () -> open(NOTES), Last::note);
-        card(cards, R.string.read, R.drawable.ic_book, this::library, Last::book);
-        card(cards, R.string.manga, R.drawable.ic_comics, () -> open(MANGA), Last::manga);
-        page.addView(cards, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, 0, 1);
+        at.topMargin = dp(12);
+        page.addView(cards, at);
+        resume(cards);
         LinearLayout.LayoutParams light = new LinearLayout.LayoutParams(-1, -2);
-        light.setMargins(dp(64), dp(20), dp(64), wide ? dp(DOCK_DP) : dp(4));
-        page.addView(new LightPanel(this, true), light);
+        light.setMargins(0, dp(24), 0, dp(wide ? DOCK_DP + 32 : 8));
+        page.addView(new LightPanel(this), light);
         return v;
     }
 
-    /**
-     * The name of an application, which opens it, and the last thing done there, to go on from: under it, or at its
-     * side in landscape.
-     */
-    private void card(LinearLayout cards, int name, int icon, Runnable app, Function<Context, Last> find) {
+    /** A word with the notch beside it: from here one goes to all the rest. */
+    private View way(int name, Runnable to) {
+        TextView t = Type.body(text(getString(name)), 26, 400);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.Drawable notch = getDrawable(R.drawable.notch);
+        notch.setBounds(0, 0, dp(14), dp(24));
+        t.setCompoundDrawables(null, null, notch, null);
+        t.setCompoundDrawablePadding(dp(12));
+        t.setPadding(dp(32), 0, 0, 0);
+        t.setMinHeight(dp(64));
+        t.setOnClickListener(x -> to.run());
+        return t;
+    }
+
+    /** The last three things done, whatever they were: one touch and one is there again. */
+    private void resume(LinearLayout cards) {
         boolean wide = wide();
-        TextView title = Type.display(text(getString(name) + " \u203a"), 60, 800); // the arrow: here is all the rest
-        title.setOnClickListener(x -> app.run());
+        int screen = mScreen;
+        mCovers.execute(() -> {
+            if (screen != mScreen) return;
+            List<Last> last = Last.all(this, 3);
+            runOnUiThread(() -> {
+                if (screen != mScreen) return;
+                if (last.isEmpty()) {
+                    TextView none = Type.body(text(getString(R.string.nothing_yet)), 24, 400);
+                    none.setMaxWidth(dp(720));
+                    cards.addView(none);
+                }
+                for (int i = 0; i < 3 && !last.isEmpty(); i++) {
+                    LinearLayout.LayoutParams p = wide ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(0, -1, 1);
+                    if (i > 0 && wide) p.topMargin = dp(24);
+                    if (i > 0 && !wide) p.leftMargin = dp(40);
+                    cards.addView(i < last.size() ? card(last.get(i), wide) : new View(this), p);
+                }
+            });
+        });
+    }
+
+    private View card(Last last, boolean wide) {
         ImageView picture = new ImageView(this);
         picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        ColorMatrix grey = new ColorMatrix();
-        grey.setSaturation(0);
-        picture.setColorFilter(new ColorMatrixColorFilter(grey));
+        ColorMatrix gray = new ColorMatrix();
+        gray.setSaturation(0);
+        picture.setColorFilter(new ColorMatrixColorFilter(gray));
         GradientDrawable edge = new GradientDrawable();
-        edge.setStroke(dp(2) + 1, Color.BLACK);
+        edge.setStroke(dp(1) + 1, Color.BLACK);
         picture.setForeground(edge);
-        picture.setBackground(edge);
-        picture.setClipToOutline(true);
-        picture.setOnClickListener(x -> app.run());
-        TextView what = Type.body(text(""), 24, 600);
-        TextView where = Type.body(text(""), 20, 500);
+        picture.setImageBitmap(last.picture);
+        TextView what = Type.body(text(last.name), 23, 600);
+        TextView where = Type.body(text(last.detail), 20, 400);
         for (TextView t : new TextView[] {what, where}) {
             t.setSingleLine();
             t.setEllipsize(TextUtils.TruncateAt.END);
         }
-        what.setPadding(0, dp(12), 0, 0);
-        LinearLayout v;
-        LinearLayout.LayoutParams at;
+        where.setPadding(0, dp(6), 0, 0);
+        Read read = new Read(this, last.read);
+        LinearLayout v = wide ? row() : column();
         if (wide) {
-            v = row();
-            v.addView(picture, new LinearLayout.LayoutParams(dp(196), -1));
+            v.addView(picture, new LinearLayout.LayoutParams(dp(180), dp(240)));
             LinearLayout side = column();
             side.setPadding(dp(32), 0, 0, 0);
-            side.addView(title, new LinearLayout.LayoutParams(-1, -2));
             side.addView(what);
             side.addView(where);
+            if (last.read >= 0) side.addView(read, new LinearLayout.LayoutParams(dp(320), dp(32)));
             v.addView(side, new LinearLayout.LayoutParams(0, -2, 1));
-            at = new LinearLayout.LayoutParams(-1, 0, 1);
-            if (cards.getChildCount() > 0) at.topMargin = dp(28);
         } else {
-            v = column();
-            v.addView(title, new LinearLayout.LayoutParams(-1, -2));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, 0, 1);
-            p.topMargin = dp(10);
-            v.addView(picture, p);
+            v.addView(picture, new LinearLayout.LayoutParams(-1, dp(COVER_DP * 4 / 3)));
+            v.addView(read, new LinearLayout.LayoutParams(-1, dp(32)));
             v.addView(what);
             v.addView(where);
-            at = new LinearLayout.LayoutParams(0, -1, 1);
-            if (cards.getChildCount() > 0) at.leftMargin = dp(34);
         }
-        cards.addView(v, at);
-        int screen = mScreen;
-        mCovers.execute(() -> {
-            if (screen != mScreen) return;
-            Last last = find.apply(this);
-            runOnUiThread(() -> {
-                if (screen != mScreen) return;
-                if (last == null || last.picture == null) {
-                    int side = dp(wide ? 52 : 120);
-                    picture.setPadding(side, side, side, side);
-                    picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    picture.setImageResource(icon);
-                    picture.setColorFilter(Color.BLACK);
-                    if (last == null) return;
-                } else {
-                    picture.setImageBitmap(last.picture);
-                }
-                what.setText(last.name);
-                where.setText(last.detail);
-                if (last.book != null) picture.setOnClickListener(x -> own(last.book, mine -> {
-                    mShelfNext = true;
-                    start(Books.open(this, mine));
-                }));
-                else if (last.open != null) picture.setOnClickListener(x -> start(last.open));
-            });
-        });
+        v.setOnClickListener(x -> start(last.open));
+        return v;
     }
 
     private View pagesScreen() {
@@ -480,7 +419,7 @@ public class HomeActivity extends Activity {
         int count = mLibrary ? mBooks.size() : mApps.size();
         View page;
         if (count == 0) {
-            TextView none = Type.body(text(getString(mQuery.isEmpty() ? R.string.no_books : R.string.none_found)), 26, 500);
+            TextView none = Type.body(text(getString(R.string.none_found)), 26, 500);
             none.setPadding(dp(SIDE_DP), dp(48), dp(SIDE_DP), 0);
             page = none;
         } else {
@@ -489,8 +428,6 @@ public class HomeActivity extends Activity {
         LinearLayout.LayoutParams head = new LinearLayout.LayoutParams(-1, dp(HEAD_DP));
         head.topMargin = dp(STATUS_DP);
         v.addView(head(), head);
-        File last = last();
-        if (last != null) v.addView(resume(last));
         v.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
         return v;
     }
@@ -516,20 +453,15 @@ public class HomeActivity extends Activity {
     /** What is shown and its commands, along the bottom edge: the same row as in Notes. */
     private View head() {
         LinearLayout bar = row();
-        String name = getString(mLibrary ? R.string.books : R.string.apps);
+        String name = getString(mLibrary ? R.string.telegram : R.string.apps);
         TextView title = Type.display(text(mQuery.isEmpty() || !mLibrary ? name : "“" + mQuery + "”"), 60, 800);
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setPadding(0, 0, dp(20), 0);
         title.setMaxWidth(dp(520));
-        if (mLibrary && mChats && mQuery.isEmpty()) {
-            bar.addView(section(R.string.books, false));
-            bar.addView(section(R.string.telegram, true));
-        } else {
-            if (mLibrary) title.setOnClickListener(x -> { if (!mQuery.isEmpty()) find(""); });
-            bar.addView(title, new LinearLayout.LayoutParams(-2, -1));
-        }
+        if (mLibrary) title.setOnClickListener(x -> { if (!mQuery.isEmpty()) find(""); });
+        bar.addView(title, new LinearLayout.LayoutParams(-2, -1));
         if (mLibrary) bar.addView(icon(R.drawable.ic_search, R.string.search, x -> search()));
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         if (pages() > 1) {
@@ -544,26 +476,6 @@ public class HomeActivity extends Activity {
         if (mLibrary) bar.addView(icon(R.drawable.ic_more, R.string.more, x -> more()));
         bar.setPadding(dp(SIDE_DP), 0, dp(SIDE_DP - 24), 0); // the icons have their own room around
         return bar;
-    }
-
-    /** The books, or those that came from Telegram: the one shown is a black block, as the sections of Manga. */
-    private View section(int name, boolean chat) {
-        TextView t = Type.display(text(getString(name)), 40, 800);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(28), 0, dp(28), 0);
-        if (chat == mChat) {
-            t.setTextColor(Color.WHITE);
-            GradientDrawable ink = new GradientDrawable();
-            ink.setColor(Color.BLACK);
-            t.setBackground(ink);
-        }
-        t.setOnClickListener(x -> {
-            if (chat == mChat) return;
-            mChat = chat;
-            find("");
-        });
-        t.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(68)));
-        return t;
     }
 
     private View icon(int icon, int name, View.OnClickListener l) {
@@ -582,7 +494,7 @@ public class HomeActivity extends Activity {
 
     private void find(String query) {
         mQuery = query;
-        loadBooks();
+        mBooks = find(mAllBooks, query);
         mPage = 0;
         show();
     }
@@ -598,7 +510,9 @@ public class HomeActivity extends Activity {
             int order = i;
             m.add(getString(ORDER_NAMES[i]), i == order(), () -> {
                 mPrefs.edit().putInt("order", order).apply();
-                find(mQuery);
+                loadBooks();
+                mPage = 0;
+                show();
             });
         }
         m.showLeftOf(mRoot.getWidth() - dp(SIDE_DP), dp(STATUS_DP + HEAD_DP));
@@ -613,7 +527,7 @@ public class HomeActivity extends Activity {
         LinearLayout shelf = column();
         shelf.setPadding(dp(SIDE_DP), dp(28), dp(SIDE_DP), 0);
         int width = ((wide ? 1660 : 1245) - 2 * SIDE_DP - (columns - 1) * 36) / columns;
-        int free = (wide ? 1245 : 1660) - STATUS_DP - HEAD_DP - DOCK_DP - 28 - (last() == null ? 0 : RESUME_DP + 2);
+        int free = (wide ? 1245 : 1660) - STATUS_DP - HEAD_DP - DOCK_DP - 28;
         int height = Math.min(width * 141 / 100, free / rows - UNDER_DP);
         for (int y = 0; y < rows; y++) {
             LinearLayout line = new LinearLayout(this);
@@ -626,39 +540,6 @@ public class HomeActivity extends Activity {
             shelf.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         return shelf;
-    }
-
-    /** The last book read, one touch away: the same strip as in Manga. */
-    private View resume(File b) {
-        LinearLayout v = row();
-        FrameLayout box = new FrameLayout(this);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(RESUME_DP - 24));
-        bp.leftMargin = dp(SIDE_DP);
-        v.addView(box, bp);
-        LinearLayout side = column();
-        side.setGravity(Gravity.CENTER_VERTICAL);
-        side.setPadding(dp(20), 0, dp(20), 0);
-        TextView title = Type.display(text(Books.title(b)), 36, 800);
-        title.setMaxLines(1);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        side.addView(title);
-        String page = Books.page(this, b);
-        if (!page.isEmpty()) side.addView(Type.body(text(page), 21, 400));
-        v.addView(side, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView go = Type.display(text(getString(R.string.go_on) + " \u203A"), 34, 700);
-        go.setTextColor(Color.WHITE);
-        go.setBackgroundColor(Color.BLACK);
-        go.setGravity(Gravity.CENTER);
-        go.setPadding(dp(40), 0, dp(40), 0);
-        v.addView(go, new LinearLayout.LayoutParams(-2, -1));
-        actions(v, b);
-        LinearLayout all = column();
-        all.addView(v, new LinearLayout.LayoutParams(-1, dp(RESUME_DP)));
-        View line = new View(this);
-        line.setBackgroundColor(Color.BLACK);
-        all.addView(line, new LinearLayout.LayoutParams(-1, dp(1) + 1));
-        cover(box, b, 200, RESUME_DP - 24);
-        return all;
     }
 
     /** Draws the cover in its place as soon as it is read. */
@@ -720,7 +601,7 @@ public class HomeActivity extends Activity {
             TextView type = Type.body(text(Books.type(b)), 20, 500);
             type.setPadding(dp(24), 0, dp(24), 0);
             line.addView(type);
-            line.addView(new Read(this, Books.read(this, b), 8), new LinearLayout.LayoutParams(dp(180), dp(8)));
+            line.addView(new Read(this, Books.read(this, b)), new LinearLayout.LayoutParams(dp(180), dp(32)));
             TextView at = Type.body(text(Books.page(this, b)), 20, 500);
             at.setGravity(Gravity.END);
             line.addView(at, new LinearLayout.LayoutParams(dp(130), -2));
@@ -753,9 +634,8 @@ public class HomeActivity extends Activity {
         at.setGravity(side);
         at.setPadding(0, dp(3), 0, 0);
         if (mPage >= 0 && Books.read(this, b) > 0) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(6));
-            p.topMargin = dp(8);
-            cover.addView(new Read(this, Books.read(this, b), 6), p);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(32));
+            cover.addView(new Read(this, Books.read(this, b)), p);
         }
         v.addView(t, new LinearLayout.LayoutParams(mPage < 0 ? dp(width) : -1, -2));
         if (mPage < 0 && !page.isEmpty()) v.addView(at, new LinearLayout.LayoutParams(dp(width), -2)); // elsewhere the line tells it
@@ -837,14 +717,14 @@ public class HomeActivity extends Activity {
     }
 
     private void loadBooks() {
-        mChats = !Chat.books(this).isEmpty();
-        mChat &= mChats;
-        mBooks = find(Books.all(this, mChat, order()), mQuery);
+        mAllBooks = Books.all(this, true, order());
+        mBooks = find(mAllBooks, mQuery);
     }
 
     private static List<File> find(List<File> books, String query) {
-        if (!query.isEmpty()) books.removeIf(f -> !bare(Books.title(f)).contains(bare(query)));
-        return books;
+        List<File> out = new ArrayList<>(books);
+        if (!query.isEmpty()) out.removeIf(f -> !bare(Books.title(f)).contains(bare(query)));
+        return out;
     }
 
     /** Without capitals and accents. */
@@ -853,7 +733,7 @@ public class HomeActivity extends Activity {
     }
 
     private void read(File b) {
-        own(b, mine -> start(Books.open(this, mine)));
+        own(b, mine -> start(Books.open(mine)));
     }
 
     /** What the file of Telegram needs before it is touched: a copy of ours, that the reader can open and write on. */
@@ -892,44 +772,12 @@ public class HomeActivity extends Activity {
         }));
     }
 
-    private void library() {
+    private void telegram() {
         mQuery = "";
-        mChat = false;
         loadBooks();
         mLibrary = true;
         mPage = 0;
         show();
-    }
-
-    /** The icon in one ink if the app has one like that, in greys otherwise. */
-    private void ink(ImageView v, App a) {
-        Drawable d;
-        try {
-            d = getPackageManager().getActivityIcon(new ComponentName(a.pkg, a.cls));
-        } catch (PackageManager.NameNotFoundException e) {
-            return; // uninstalled just now
-        }
-        if (!(d instanceof AdaptiveIconDrawable)) {
-            v.setPadding(dp(20), dp(20), dp(20), dp(20));
-        } else {
-            AdaptiveIconDrawable icon = (AdaptiveIconDrawable) d;
-            Drawable mono = icon.getMonochrome();
-            if (mono != null) {
-                mono = mono.mutate();
-                mono.setTint(Color.BLACK);
-            }
-            // Its layers are half as large again as what is meant to be seen
-            d = new InsetDrawable(mono != null ? mono : new LayerDrawable(new Drawable[] {icon.getBackground(), icon.getForeground()}),
-                    -AdaptiveIconDrawable.getExtraInsetFraction());
-            if (mono != null) {
-                v.setImageDrawable(d);
-                return;
-            }
-        }
-        ColorMatrix grey = new ColorMatrix();
-        grey.setSaturation(0);
-        v.setColorFilter(new ColorMatrixColorFilter(grey));
-        v.setImageDrawable(d);
     }
 
     private View app(App a) {
@@ -943,7 +791,7 @@ public class HomeActivity extends Activity {
         GradientDrawable line = new GradientDrawable();
         line.setStroke(dp(2) + 1, Color.BLACK);
         icon.setForeground(line);
-        ink(icon, a);
+        a.icon(icon, dp(120));
         t.addView(icon, new LinearLayout.LayoutParams(dp(120), dp(120)));
         TextView name = Type.body(text(a.label), 22, 600);
         name.setSingleLine();
@@ -951,8 +799,7 @@ public class HomeActivity extends Activity {
         name.setGravity(Gravity.CENTER);
         name.setPadding(dp(8), dp(14), dp(8), 0);
         t.addView(name, new LinearLayout.LayoutParams(-1, -2));
-        t.setOnClickListener(x -> start(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setClassName(a.pkg, a.cls)));
+        t.setOnClickListener(x -> start(a.intent()));
         t.setOnLongClickListener(x -> {
             int root = Root.choice(a.pkg);
             Uri u = Uri.fromParts("package", a.pkg, null);
@@ -972,45 +819,15 @@ public class HomeActivity extends Activity {
     // ---- Status ----
 
     private void updateStatus() {
-        if (mClock == null) return;
-        Date now = new Date(now());
-        setIfChanged(mClock, new SimpleDateFormat("H:mm", Locale.getDefault()).format(now));
-        BatteryManager b = getSystemService(BatteryManager.class);
-        String charge = b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%";
-        setIfChanged(mDate, Type.date(now) + "  \u00b7  " + (b.isCharging() ? getString(R.string.charging, charge) : charge));
-    }
-
-    private static void setIfChanged(TextView v, String s) {
-        if (!TextUtils.equals(v.getText(), s)) v.setText(s);
+        if (mSky != null) mSky.time(new Date(now()));
     }
 
     // ---- Helpers ----
-
-    /** The library of notebooks is not exported: this takes START_ANY_ACTIVITY. */
-    static Intent notes() {
-        return new Intent(Intent.ACTION_MAIN)
-                .setClassName(NOTES, "com.onyx.android.sdk.note.ui.library.ui.LibraryActivity");
-    }
-
-    private void open(String pkg) {
-        if (pkg.equals(READER)) {
-            library(); // NeoReader has no screen of its own
-            return;
-        }
-        if (pkg.equals(NOTES)) {
-            start(notes());
-            return;
-        }
-        Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-        if (i == null) Toast.makeText(this, R.string.not_installed, Toast.LENGTH_SHORT).show();
-        else start(i);
-    }
 
     private void start(Intent i) {
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
-            mShelfNext = false;
             Toast.makeText(this, R.string.cannot_open, Toast.LENGTH_SHORT).show();
         }
     }

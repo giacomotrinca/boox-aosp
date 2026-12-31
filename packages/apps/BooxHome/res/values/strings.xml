@@ -50,4 +50,43 @@
     <string name="telegram" translatable="false">Telegram</string>
     <string name="cannot_open_file">I cannot open it</string>
     <string name="last_note">Last note</string>
+    <plurals name="pages"><item quantity="one">%d page</item><item quantity="other">%d pages</item></plurals>
+    <string name="page_at">page %1$d of %2$d</string>
+    <string name="library">Library</string>
+    <string name="nothing_yet">What you write and read will be here, one touch away.</string>
+    <string name="app_missing">This app is not installed</string>
+    <string name="lock_title">Lock screen</string>
+    <string name="lock_about">Touch a drawing: it will be there the next time you lock the tablet.</string>
+    <string name="lock_sky">Ising sky</string>
+    <string name="lock_sky_about">That of the home page</string>
+    <string name="lock_turn">In turn</string>
+    <string name="lock_turn_about">Another one at each lock</string>
+    <string name="lock_branches">Branches</string>
+    <string name="lock_branches_about">Branched flow</string>
+    <string name="lock_islands">Islands</string>
+    <string name="lock_islands_about">Order and chaos, standard map</string>
+    <string name="lock_sixteen">Sixteen</string>
+    <string name="lock_sixteen_about">Spins with 16 states, one per gray</string>
+    <string name="lock_silk">Silk</string>
+    <string name="lock_silk_about">Vortices of the XY model</string>
+    <string name="lock_blocks">Blocks</string>
+    <string name="lock_blocks_about">Ising, renormalized</string>
+    <string name="lock_rings">Rings</string>
+    <string name="lock_rings_about">First passage percolation</string>
+    <string name="lock_swallows">Swallows</string>
+    <string name="lock_swallows_about">Lyapunov exponent</string>
+    <string name="lock_butterfly">Butterfly</string>
+    <string name="lock_butterfly_about">Hofstadter spectrum</string>
+    <string name="lock_veil">Veil</string>
+    <string name="lock_veil_about">Clifford attractor</string>
+    <string name="lock_frost">Frost</string>
+    <string name="lock_frost_about">Diffusion limited aggregation</string>
+    <string name="lock_spirals">Spirals</string>
+    <string name="lock_spirals_about">Complex Ginzburg–Landau</string>
+    <string name="lock_rosette">Rosette</string>
+    <string name="lock_rosette_about">Quasicrystal with 14 points</string>
+    <string name="lock_waves">Waves</string>
+    <string name="lock_waves_about">Random waves, quantum chaos</string>
+    <string name="lock_coral">Coral</string>
+    <string name="lock_coral_about">Turing patterns</string>
 </resources>

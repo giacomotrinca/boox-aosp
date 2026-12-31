@@ -8,7 +8,6 @@ import android.database.Cursor;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Environment;
-import android.os.StrictMode;
 import android.util.Log;
 
 import java.io.File;
@@ -23,12 +22,12 @@ final class Books {
     private static final String TYPES = " epub pdf mobi azw azw3 djvu fb2 cbz cbr txt docx rtf ";
     private static final int DEPTH = 4;
     private static final int LIMIT = 1000;
-    /** NeoReader keeps every book it opens here, with the time and the page. */
-    private static final Uri READER = Uri.parse("content://com.onyx.content.database.ContentProvider/Metadata");
+    /** Our app keeps here every book it opens, with the time and the page. */
+    private static final Uri READER = Uri.parse("content://" + Last.CARTA + ".recent");
     private static final String PAGE = "page:";
 
     /**
-     * Asks NeoReader what was read last. Not for the UI thread: it may have to start the app.
+     * Asks our app what was read last. Not for the UI thread: it may have to start the app.
      * @return whether the last book, or the page it is open at, has changed.
      */
     static synchronized boolean sync(Context c) {
@@ -37,15 +36,14 @@ final class Books {
         // "Unstable": if the reader crashes meanwhile, the home screen does not go down with it
         try (ContentProviderClient reader = c.getContentResolver().acquireUnstableContentProviderClient(READER)) {
             if (reader == null) return false; // not installed
-            try (Cursor q = reader.query(READER, new String[] {"nativeAbsolutePath", "lastAccess", "progress"},
-                    "lastAccess > 0", null, "lastAccess DESC LIMIT 50")) {
+            try (Cursor q = reader.query(READER, null, null, null, null)) {
                 if (q == null) return false;
                 SharedPreferences.Editor e = p.edit();
                 while (q.moveToNext()) {
                     String path = q.getString(0);
                     if (path == null) continue;
-                    if (q.getLong(1) > p.getLong(path, 0)) e.putLong(path, q.getLong(1));
-                    e.putString(PAGE + path, q.getString(2));
+                    if (q.getLong(5) > p.getLong(path, 0)) e.putLong(path, q.getLong(5));
+                    e.putString(PAGE + path, (q.getInt(3) + 1) + "/" + q.getInt(4));
                 }
                 e.commit();
             }
@@ -135,15 +133,8 @@ final class Books {
         return out;
     }
 
-    /** What opens the book in the reader, which wants its real path (file://). */
-    static Intent open(Context c, File f) {
-        StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
-        markOpened(c, f);
-        return new Intent(Intent.ACTION_VIEW, Uri.fromFile(f)).setClassName("com.onyx.kreader", "com.onyx.kreader.ui.ReaderHomeActivity");
-    }
-
-    private static void markOpened(Context c, File f) {
-        opened(c).edit().putLong(f.getPath(), System.currentTimeMillis()).apply();
+    static Intent open(File f) {
+        return Last.open(f);
     }
 
     /** Removes the file from the tablet. Notes and page kept by the reader are not touched. */
@@ -157,6 +148,7 @@ final class Books {
 
     /** Gives the file another name, in the same folder. @return what is wrong with it, or null. */
     static String rename(Context c, File f, String name) {
+        name = name.replaceFirst("^[. ]+", ""); // it would become a hidden file
         File to = new File(f.getParentFile(), name.replace('/', '-') + f.getName().substring(f.getName().lastIndexOf('.')));
         if (name.isEmpty()) return c.getString(R.string.no_name);
         if (to.exists()) return c.getString(R.string.name_taken);

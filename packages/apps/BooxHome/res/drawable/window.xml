@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A window over the page: a white edge outside the line keeps it apart from the black that may be behind. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="#ffffff" /></shape></item>
+    <item android:left="8dp" android:top="8dp" android:right="8dp" android:bottom="8dp">
+        <shape><solid android:color="#ffffff" /><stroke android:width="3dp" android:color="#000000" /></shape>
+    </item>
+</layer-list>

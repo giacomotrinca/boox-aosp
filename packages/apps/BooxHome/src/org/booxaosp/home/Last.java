@@ -1,10 +1,16 @@
 package org.booxaosp.home;
 
+import android.content.ContentProviderClient;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
+import android.os.RemoteException;
+import android.os.StrictMode;
 import android.text.format.DateUtils;
 import android.util.Log;
 
@@ -14,48 +20,77 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** What was written, read or leafed through last. */
 final class Last {
-    /** Onyx Notes leaves here a picture of every notebook, named after it. */
-    private static final String NOTES = ".noteCache/thumbnail";
+    /** Our app of notebooks and books tells what was open, and gives the covers. */
+    static final String CARTA = "org.booxaosp.carta";
+    private static final Uri RECENT = Uri.parse("content://" + CARTA + ".recent");
     /** Our Mihon writes here what it has open (ReaderActivity.onPause). */
     private static final String MANGA = "Android/data/" + HomeActivity.MANGA + "/files/last.json";
 
     Bitmap picture;
     String name;
     String detail = "";
-    File book;
     Intent open;
+    /** How much was read, from 0 to 1, or less than 0 if it makes no sense. */
+    float read = -1;
+    private long time;
 
-    static Last note(Context c) {
-        File[] all = new File(Environment.getExternalStorageDirectory(), NOTES).listFiles(
-                f -> f.isFile() && f.getName().endsWith(".png"));
-        if (all == null || all.length == 0) return null;
-        File last = all[0];
-        for (File f : all) if (f.lastModified() > last.lastModified()) last = f;
+    /** The last ones, the most recent first. Not for the UI thread: it may have to start the app. */
+    static List<Last> all(Context c, int max) {
+        List<Last> out = new ArrayList<>();
+        // "Unstable": if the app crashes meanwhile, the home screen does not go down with it
+        try (ContentProviderClient carta = c.getContentResolver().acquireUnstableContentProviderClient(RECENT);
+                Cursor q = carta == null ? null : carta.query(RECENT.buildUpon().appendQueryParameter("limit", "" + max).build(), null, null, null, null)) {
+            while (q != null && q.moveToNext()) out.add(document(c, carta, q));
+        } catch (RemoteException | RuntimeException e) {
+            Log.w("BooxHome", "Recent documents not read", e);
+        }
+        Last manga = manga(c);
+        if (manga != null) out.add(manga);
+        out.sort((a, b) -> Long.compare(b.time, a.time));
+        return out.subList(0, Math.min(max, out.size()));
+    }
+
+    private static Last document(Context c, ContentProviderClient carta, Cursor q) {
         Last l = new Last();
-        l.picture = BitmapFactory.decodeFile(last.getPath());
-        l.name = c.getString(R.string.last_note);
-        l.detail = DateUtils.getRelativeDateTimeString(c, last.lastModified(), DateUtils.DAY_IN_MILLIS,
-                DateUtils.WEEK_IN_MILLIS, 0).toString();
-        // Our Notes opens it from its library, which is then what one goes back to
-        String id = last.getName().substring(0, last.getName().length() - ".png".length());
-        l.open = HomeActivity.notes().putExtra("org.booxaosp.note", id)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        String path = q.getString(0);
+        l.name = q.getString(1);
+        int page = q.getInt(3);
+        int count = q.getInt(4);
+        l.time = q.getLong(5);
+        if ("notebook".equals(q.getString(2))) {
+            l.detail = c.getResources().getQuantityString(R.plurals.pages, count, count) + ", " + DateUtils.getRelativeTimeSpanString(
+                    l.time, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString().toLowerCase(Locale.getDefault());
+        } else {
+            l.detail = c.getString(R.string.page_at, page + 1, count);
+            l.read = count < 2 ? 0 : page / (float) (count - 1);
+        }
+        l.open = open(new File(path));
+        try (ParcelFileDescriptor f = carta.openFile(RECENT.buildUpon().path("cover").appendQueryParameter("path", path).build(), "r")) {
+            if (f != null) l.picture = BitmapFactory.decodeFileDescriptor(f.getFileDescriptor());
+        } catch (IOException | RemoteException e) {
+            Log.w("BooxHome", "No cover", e);
+        }
         return l;
     }
 
-    static Last book(Context c) {
-        List<File> recent = Books.recent(c, 1);
-        if (recent.isEmpty()) return null;
-        Last l = new Last();
-        l.book = recent.get(0);
-        l.picture = Covers.get(c, l.book);
-        l.name = Books.title(l.book);
-        l.detail = Books.page(c, l.book);
-        return l;
+    /** Opens a document in our app, which wants its real path (file://). */
+    static Intent open(File f) {
+        StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
+        return new Intent(Intent.ACTION_VIEW, Uri.fromFile(f)).setClassName(CARTA, CARTA + ".MainActivity");
+    }
+
+    static Intent library() {
+        return new Intent(CARTA + ".action.LIBRARY").setClassName(CARTA, CARTA + ".MainActivity");
+    }
+
+    static Intent newNote() {
+        return new Intent(CARTA + ".action.NEW").setClassName(CARTA, CARTA + ".MainActivity");
     }
 
     static Last manga(Context c) {
@@ -67,6 +102,7 @@ final class Last {
             l.name = o.getString("title");
             l.detail = o.getString("chapter");
             l.picture = BitmapFactory.decodeFile(new File(f.getParentFile(), "last.cover").getPath());
+            l.time = f.lastModified();
             l.open = new Intent().setClassName(HomeActivity.MANGA, "eu.kanade.tachiyomi.ui.reader.ReaderActivity")
                     .putExtra("manga", o.getLong("manga")).putExtra("chapter", o.getLong("id"))
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);

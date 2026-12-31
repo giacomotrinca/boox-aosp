@@ -90,7 +90,7 @@ final class Wave extends View {
 
     private void bar(Canvas c, int i, float step, float mid, int level, boolean black) {
         float half = Math.max(1.2f * mDensity, level / 9f * (mid - 2 * mDensity));
-        mPaint.setColor(black ? Color.BLACK : 0xffaaaaaa);
+        mPaint.setColor(black ? Color.BLACK : 0xffa4a4a4);
         c.drawRect(Math.round(i * step), mid - half, Math.round(i * step + 3 * mDensity), mid + half, mPaint);
     }
 

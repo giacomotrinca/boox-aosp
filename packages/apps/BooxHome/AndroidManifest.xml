@@ -20,6 +20,7 @@
     <uses-permission android:name="android.permission.START_TASKS_FROM_RECENTS" />
     <!-- Lock screen page, above the other windows. -->
     <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <!-- Full refresh of the panel, asked to SurfaceFlinger. -->
     <uses-permission android:name="android.permission.HARDWARE_TEST" />
     <!-- The screenshot key. -->
@@ -78,12 +79,29 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
         </service>
+        <!-- Chooses what the lock screen shows: among the apps, and from the page Ink of Settings. -->
+        <activity android:name=".DrawingsActivity" android:label="@string/lock_title" android:icon="@drawable/ic_lock_screen"
+            android:taskAffinity="org.booxaosp.home.drawings" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity android:name=".CleanActivity" android:theme="@style/Eink" android:taskAffinity=""
             android:excludeFromRecents="true" android:exported="false" />
         <activity android:name=".TaskbarActivity" android:theme="@style/Panel" android:taskAffinity="org.booxaosp.home.taskbar"
             android:launchMode="singleInstance" android:excludeFromRecents="true" android:exported="true">
             <intent-filter>
                 <action android:name="org.booxaosp.home.action.TASKBAR" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- Starts the apps by name: the first button of the dock. -->
+        <activity android:name=".SearchActivity" android:theme="@style/Panel" android:taskAffinity="org.booxaosp.home.search"
+            android:launchMode="singleInstance" android:excludeFromRecents="true" android:exported="true">
+            <intent-filter>
+                <action android:name="org.booxaosp.home.action.SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

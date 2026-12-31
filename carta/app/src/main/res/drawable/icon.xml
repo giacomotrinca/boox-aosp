@@ -1,0 +1,7 @@
+<!-- A sheet, the free strip beside it, and the notch -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#fff" android:pathData="M0 0h48v48H0z" />
+    <path android:strokeColor="#000" android:strokeWidth="2.4" android:pathData="M9 5h30v38H9zM16.500 5v38" />
+    <path android:fillColor="#000" android:pathData="M16.500 24l-6-4.500v9z" />
+    <path android:strokeColor="#000" android:strokeWidth="2.400" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M21.500 30c2-13 6-14 6-5s4 8 6-6" />
+</vector>

@@ -1,0 +1,5 @@
+# What the build makes, and the path of the SDK on this machine
+.gradle/
+.kotlin/
+build/
+local.properties

@@ -87,7 +87,7 @@ PRODUCT_CHARACTERISTICS := tablet
 PRODUCT_PRODUCT_PROPERTIES += persist.settings.large_screen_opt.enabled=true
 
 # E-ink home and lock screen, with front light, warmth and rotation controls.
-PRODUCT_PACKAGES += BooxHome
+PRODUCT_PACKAGES += BooxHome BooxWeb
 
 # Notebooks and books, the recorder and the comics: there from the first start, if tools/apps.sh has put them in apps/.
 PRODUCT_PACKAGES += $(patsubst $(MAXLUMI2)/apps/%.apk,%,$(wildcard $(MAXLUMI2)/apps/*.apk))

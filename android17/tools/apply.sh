@@ -16,7 +16,7 @@ while read -r f; do
 done < <(cd "$HERE/patches" && find . -name '*.patch' | sort)
 mkdir -p "$A/device/onyx/maxlumi2/private" "$A/packages/inputmethods/LatinIME/java/res/font"
 rsync -a --delete --exclude /private --exclude /su --exclude /fonts/choice "$HERE/device/onyx/maxlumi2/" "$A/device/onyx/maxlumi2/"
-for a in BooxHome BooxUi; do rsync -a --delete "$REPO_ROOT/packages/apps/$a" "$A/packages/apps/"; done
+for a in BooxHome BooxUi BooxWeb; do rsync -a --delete "$REPO_ROOT/packages/apps/$a" "$A/packages/apps/"; done
 rsync -a --delete "$REPO_ROOT/device/onyx/maxlumi2/su" "$A/device/onyx/maxlumi2/"
 # The keyboard writes with the same type
 cp "$REPO_ROOT/packages/apps/BooxUi/res/font/atkinson.ttf" "$A/packages/inputmethods/LatinIME/java/res/font/"

@@ -111,6 +111,7 @@ The next reboot returns to the stock system. Once a build has started well, `too
 | --- | --- |
 | [`android17/`](android17) | The current version: one patch per AOSP project, device folder, tools |
 | [`packages/apps/BooxHome/`](packages/apps/BooxHome) | Home screen, library, lock screen, buttons of the shade |
+| [`packages/apps/BooxWeb/`](packages/apps/BooxWeb) | A browser that turns the pages, with a view of only the text; PDFs open in Carta |
 | [`packages/apps/BooxVoice/`](packages/apps/BooxVoice) | A recorder that writes what it hears while one speaks, Italian and English, without the network. Installed apart from the image |
 | [`mihon/`](mihon) | Mihon with a reader that lays strips and pages on whole sheets. Installed apart from the image |
 | [`packages/apps/BooxUi/`](packages/apps/BooxUi) | Type, menus and icons shared by the apps |

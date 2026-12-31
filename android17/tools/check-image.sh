@@ -19,7 +19,7 @@ for d in dsp persist firmware; do [ -L $P/root/$d ] && echo "ok  /$d" || { echo 
 for x in debug.hwui.renderer=skiagl debug.renderengine.backend=skiaglthreaded ro.surface_flinger.supports_background_blur=0 \
   dalvik.vm.heapminfree=8m ro.surface_flinger.primary_display_orientation=ORIENTATION_270 ro.sf.lcd_density=212; do prop "$x"; done
 for a in BooxHome Launcher3QuickStep LatinIME SystemUI webview; do n=$(find $S -name "$a.apk" | wc -l); [ $n -ge 1 ] && echo "ok  $a" || { echo "NO  $a"; e=1; }; done
-for a in Browser2 Camera2 Contacts Dialer QuickSearchBox messaging MmsService SecureElement DeviceAsWebcam Traceur; do no $a; done
+for a in Browser2 Camera2 Contacts Dialer Gallery2 QuickSearchBox messaging MmsService SecureElement DeviceAsWebcam Traceur; do no $a; done
 prop ro.adb.secure=1
 if [ "${RELEASE:-}" = 1 ]; then # nothing of who built it
   k=$(find "$S" "$P/root" -name "adb_keys*" -type f 2>/dev/null | head -1); [ -z "$k" ] && echo "ok  no adb keys" || { echo "NO  adb keys: $k"; e=1; }
@@ -31,7 +31,7 @@ grep -aq persist.boox.epdc.motion $S/bin/surfaceflinger && echo "ok  few grays w
 unzip -p $S/product/media/bootanimation.zip desc.txt | grep -q "^c 1 0 part2 " && echo "ok  Ising boot animation" || { echo "NO  Ising boot animation"; e=1; }
 unzip -l $(find $S -name BooxHome.apk) | grep -q classes && echo "ok  code of BooxHome" || { echo "NO  code of BooxHome"; e=1; }
 for x in GoogleSansFlex AtkinsonHyperlegibleNext; do si $S/product/fonts/$x.ttf "font $x"; done
-for a in Carta BooxVoice BooxManga; do si $S/product/app/$a/$a.apk "$a"; done
+for a in Carta BooxVoice BooxManga BooxWeb; do si $S/product/app/$a/$a.apk "$a"; done
 si $S/product/app/Carta/oat/arm64/Carta.odex "Carta already compiled: the pen must not wait"
 testo $S/system_ext/etc/permissions/com.android.systemui.xml android.permission.RECOVERY "the boot menu may restart into recovery"
 unzip -l $(find $S -name Launcher3QuickStep.apk) | grep -q classes && echo "ok  code of the launcher" || { echo "NO  code of the launcher"; e=1; }

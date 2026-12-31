@@ -54,7 +54,6 @@ final class App {
             case HomeActivity.MANGA: return R.drawable.ic_comics;
             case "com.android.calendar": return R.drawable.ic_calendar;
             case "com.android.deskclock": return R.drawable.ic_clock;
-            case "com.android.gallery3d": return R.drawable.ic_gallery;
             case "org.booxaosp.home": return R.drawable.ic_lock_screen; // the chooser of the drawings
             default: return 0;
         }

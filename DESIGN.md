@@ -1,6 +1,6 @@
 # Carta, the look of Boox AOSP
 
-One look for home, shade, settings, keyboard, Carta, Manga, PaperHub and Voice. It is drawn for a 13.3" e-ink panel:
+One look for home, shade, settings, keyboard, Carta, Manga, PaperHub, Voice and Web. It is drawn for a 13.3" e-ink panel:
 1650 × 2200, sixteen greys, no colour, a redraw that is slow and leaves ghosts.
 
 ## Rules

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds one of our Java apps without "m" (a few seconds) and installs it on the running build.
 # Needs a JDK and the Android SDK; the AOSP tree (AOSP_ROOT) only for the platform key.
-# usage: app-apk.sh [BooxHome|BooxVoice]
+# usage: app-apk.sh [BooxHome|BooxVoice|BooxWeb]
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 running_aosp
@@ -10,6 +10,7 @@ SDK=${ANDROID_HOME:-$HOME/Android/Sdk}
 B=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1); P=$(ls "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)
 [ -x "$B/aapt2" ] && [ -f "$P" ] || die "no build-tools or platform in $SDK, set ANDROID_HOME"
 K=$AOSP_ROOT/build/make/target/product/security/platform   # the public AOSP test key, as in the image
+[ "$N" != BooxWeb ] || K=$AOSP_ROOT/build/make/target/product/security/testkey   # opens pages of strangers: no right of the system
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 "$B/aapt2" compile --dir "$U/res" -o "$W/ui.zip"
 "$B/aapt2" compile --dir "$S/res" -o "$W/res.zip"

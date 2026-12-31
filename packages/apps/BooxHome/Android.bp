@@ -8,13 +8,14 @@ android_app {
     product_specific: true,
     certificate: "platform",
     optimize: { enabled: false },
-    // AOSP apps that make no sense here: no modem, no camera, and test tools.
+    // AOSP apps that make no sense here: no modem, no camera, no pictures to look at, and test tools.
     overrides: [
         "Browser2", // "WebView Browser Tester"
         "Camera2",
         "Contacts",
         "Dialer",
         "EasterEgg",
+        "Gallery2",
         "QuickSearchBox",
         "messaging",
     ],

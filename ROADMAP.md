@@ -63,15 +63,17 @@ One page for everything that concerns the screen. It is in Settings, under Ink.
 
 ## 5. Reading and writing app
 
-- [ ] One app for books, PDF and notebooks, made for this screen and this pen
-- [ ] Files stay ordinary files, in ordinary folders
+- [x] One app for books, PDF, comics and notebooks, made for this screen and this pen: [Carta](carta)
+- [x] A PDF signed by hand and shared with the signature in the page
+- [x] Files stay ordinary files, in ordinary folders
 
 ## 6. Manga
 
-- [x] Mihon with an interface made for this tablet, in [mihon/](mihon): strips laid in columns and cut between the panels, two pages in landscape, black and white with no animations, lists that turn a page at a time
+- [x] Mihon with an interface made for this tablet, in [mihon/](mihon), only to find and download: black and white with no animations, lists that turn a page at a time
+- [x] Comics are read in Carta: strips laid in columns and cut between the panels, chapters one after the other
 - [x] The Manga word of the home opens it, if it is installed
-- [ ] Settings of the reader kept for each title: columns, contrast
-- [x] Next chapter, zoom, facing pages shifted by one, rotation and downloading a chapter, tried on the tablet
+- [x] Direction of reading kept for each title
+- [ ] The number of columns chosen by hand
 - [ ] Long chapters and other sources, for longer
 
 ## 7. Voice

@@ -25,6 +25,14 @@ android17/tools/apply.sh         # one patch per project, on branches called lum
 android17/tools/fonts.sh         # the fonts to choose from in Settings
 ```
 
+Carta, Manga and Voice are built apart and can be in the image from the first start. It is optional, and is done before `apply.sh`:
+
+```bash
+carta/build.sh                   # needs a JDK and the Android SDK; signed with the key of the tree
+mihon/build.sh                   # Manga
+android17/tools/apps.sh          # puts them, and Voice from the tablet that has it, among the files of the device
+```
+
 Put the waveform of your own panel in `device/onyx/maxlumi2/private/eink_waveform.wbf` of the tree. It comes out of your own dump, as explained [below](#waveform): `tools/extract-waveform.sh` writes it there when `AOSP_ROOT` is this tree.
 
 ```bash
@@ -123,7 +131,7 @@ tools/keyboard.sh                      # the keyboard, after "m LatinIME"
 
 ## Voice, the recorder that writes
 
-`packages/apps/BooxVoice` is not in the image: with its two speech models it weighs 350 MB. It needs an Android NDK (r27 or later), CMake and Ninja:
+`packages/apps/BooxVoice` is built apart: with its two speech models it weighs 350 MB. `apps.sh` puts it in the image, if a tablet already has it. It needs an Android NDK (r27 or later), CMake and Ninja:
 
 ```bash
 NDK=/path/to/android-ndk packages/apps/BooxVoice/build.sh   # whisper.cpp and its models, a few minutes the first time

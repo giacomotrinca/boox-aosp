@@ -7,32 +7,27 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
-import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 import android.os.StrictMode;
 import android.text.format.DateUtils;
 import android.util.Log;
 
-import org.json.JSONException;
-import org.json.JSONObject;
-
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /** What was written, read or leafed through last. */
 final class Last {
-    /** Our app of notebooks and books tells what was open, and gives the covers. */
+    /** Our app of notebooks, books and comics tells what was open, and gives the covers. */
     static final String CARTA = "org.booxaosp.carta";
     private static final Uri RECENT = Uri.parse("content://" + CARTA + ".recent");
-    /** Our Mihon writes here what it has open (ReaderActivity.onPause). */
-    private static final String MANGA = "Android/data/" + HomeActivity.MANGA + "/files/last.json";
 
     Bitmap picture;
+    /** Of a chapter: the title of the comic. */
+    String series;
     String name;
     String detail = "";
     Intent open;
@@ -50,8 +45,6 @@ final class Last {
         } catch (RemoteException | RuntimeException e) {
             Log.w("BooxHome", "Recent documents not read", e);
         }
-        Last manga = manga(c);
-        if (manga != null) out.add(manga);
         out.sort((a, b) -> Long.compare(b.time, a.time));
         return out.subList(0, Math.min(max, out.size()));
     }
@@ -60,6 +53,8 @@ final class Last {
         Last l = new Last();
         String path = q.getString(0);
         l.name = q.getString(1);
+        int series = q.getColumnIndex("series");
+        if (series >= 0) l.series = q.getString(series);
         int page = q.getInt(3);
         int count = q.getInt(4);
         l.time = q.getLong(5);
@@ -91,25 +86,5 @@ final class Last {
 
     static Intent newNote() {
         return new Intent(CARTA + ".action.NEW").setClassName(CARTA, CARTA + ".MainActivity");
-    }
-
-    static Last manga(Context c) {
-        File f = new File(Environment.getExternalStorageDirectory(), MANGA);
-        if (!f.exists()) return null;
-        try {
-            JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath())));
-            Last l = new Last();
-            l.name = o.getString("title");
-            l.detail = o.getString("chapter");
-            l.picture = BitmapFactory.decodeFile(new File(f.getParentFile(), "last.cover").getPath());
-            l.time = f.lastModified();
-            l.open = new Intent().setClassName(HomeActivity.MANGA, "eu.kanade.tachiyomi.ui.reader.ReaderActivity")
-                    .putExtra("manga", o.getLong("manga")).putExtra("chapter", o.getLong("id"))
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            return l;
-        } catch (IOException | JSONException e) {
-            Log.w("BooxHome", "Last manga not read", e);
-            return null;
-        }
     }
 }

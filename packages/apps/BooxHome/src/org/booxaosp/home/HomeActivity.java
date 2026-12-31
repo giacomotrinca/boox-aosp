@@ -387,12 +387,15 @@ public class HomeActivity extends Activity {
         edge.setStroke(dp(1) + 1, Color.BLACK);
         picture.setForeground(edge);
         picture.setImageBitmap(last.picture);
-        TextView what = Type.body(text(last.name), 23, 600);
+        TextView what = Type.body(text(last.series == null ? last.name : last.series), 23, 600);
+        TextView chapter = Type.body(text(last.name), 20, 400);
+        chapter.setVisibility(last.series == null ? View.GONE : View.VISIBLE);
         TextView where = Type.body(text(last.detail), 20, 400);
-        for (TextView t : new TextView[] {what, where}) {
+        for (TextView t : new TextView[] {what, chapter, where}) {
             t.setSingleLine();
             t.setEllipsize(TextUtils.TruncateAt.END);
         }
+        chapter.setPadding(0, dp(6), 0, 0);
         where.setPadding(0, dp(6), 0, 0);
         Read read = new Read(this, last.read);
         LinearLayout v = wide ? row() : column();
@@ -401,6 +404,7 @@ public class HomeActivity extends Activity {
             LinearLayout side = column();
             side.setPadding(dp(32), 0, 0, 0);
             side.addView(what);
+            side.addView(chapter);
             side.addView(where);
             if (last.read >= 0) side.addView(read, new LinearLayout.LayoutParams(dp(320), dp(32)));
             v.addView(side, new LinearLayout.LayoutParams(0, -2, 1));
@@ -408,6 +412,7 @@ public class HomeActivity extends Activity {
             v.addView(picture, new LinearLayout.LayoutParams(-1, dp(COVER_DP * 4 / 3)));
             v.addView(read, new LinearLayout.LayoutParams(-1, dp(32)));
             v.addView(what);
+            v.addView(chapter);
             v.addView(where);
         }
         v.setOnClickListener(x -> start(last.open));

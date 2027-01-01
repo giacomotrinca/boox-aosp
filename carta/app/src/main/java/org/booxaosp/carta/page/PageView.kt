@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import org.booxaosp.carta.data.Mark
+import org.booxaosp.carta.data.Shapes
 import org.booxaosp.carta.data.Sheet
 import org.booxaosp.carta.data.Stroke
 import org.booxaosp.carta.data.Style
@@ -121,6 +122,12 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         strokeJoin = Paint.Join.ROUND
         color = Color.BLACK
     }
+    /** Where the pen last rested, and whether this line has already become a neat one. */
+    private var restX = 0f
+    private var restY = 0f
+    private var neat = false
+    private val tidy = Runnable { straighten() }
+
     private val erasePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val greyPaint = Paint().apply {
@@ -144,6 +151,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     override fun onDetachedFromWindow() {
         scope?.cancel()
         scope = null
+        removeCallbacks(tidy)
         LiveInk.stop()
         super.onDetachedFromWindow()
     }
@@ -458,7 +466,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
             drawRect(part, erasePaint)
             concat(r.matrix)
             val near = area?.let { RectF(it) }
-            r.sheet.strokes.forEach { if (near == null || RectF.intersects(it.bounds, near)) it.draw(this, inkPaint) }
+            r.sheet.strokes.forEach { if ((near == null || RectF.intersects(it.bounds, near)) && it !in rubbed) it.draw(this, inkPaint) }
         }
     }
 
@@ -511,8 +519,10 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     private var trail = FloatArray(0)
     private var trailSize = 0
     private var erasing = false
-    private var rubbed = ArrayList<Stroke>()
-    private var unmarked = ArrayList<Mark>()
+    /** What the rubber has touched since it came down: already gone from the screen, not yet from the sheet. */
+    private val rubbed = LinkedHashSet<Stroke>()
+    private val unmarked = LinkedHashSet<Mark>()
+    private var wiped: RectF? = null
     private var penAt = 0L
 
     // What the lasso holds
@@ -525,7 +535,8 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     private fun armInk() {
         val r = shown.firstOrNull()
         val t = tool
-        if (r == null || !hasWindowFocus() || t == Tool.Eraser || frame != null || t is Tool.Pen && book?.writable != true) return LiveInk.stop()
+        if (r != null && hasWindowFocus() && t == Tool.Eraser) return LiveInk.wake(this)
+        if (r == null || !hasWindowFocus() || frame != null || t is Tool.Pen && book?.writable != true) return LiveInk.stop()
         val areas = slots.flatMap { listOf(it.area.left, it.area.top, it.area.right, it.area.bottom) }.toIntArray()
         LiveInk.start(this, areas, if (t is Tool.Pen) r.matrix.mapRadius(t.width) else 3f, t !is Tool.Pen)
     }
@@ -601,7 +612,13 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
                 trailSize = 0
                 rubbed.clear()
                 unmarked.clear()
+                neat = false
+                restX = x
+                restY = y
+                wiped = null
                 add(r, x, y, e.getPressure(i))
+                wipe(r)
+                rest(x, y, true)
             }
             MotionEvent.ACTION_MOVE -> {
                 val r = active ?: return
@@ -609,20 +626,65 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
                 val area = area(r)
                 for (h in 0 until e.historySize) add(r, e.getHistoricalX(i, h) - area.left, e.getHistoricalY(i, h) - area.top, e.getHistoricalPressure(i, h))
                 add(r, e.getX(i) - area.left, e.getY(i) - area.top, e.getPressure(i))
+                wipe(r)
+                rest(e.getX(i) - area.left, e.getY(i) - area.top, false)
                 if (!LiveInk.available && !erasing) invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 if (e.actionIndex != i) return
+                removeCallbacks(tidy)
+                if (neat) armInk()
+                neat = false
                 val r = active ?: return
                 if (trailSize > 0) finish(r)
                 trailSize = 0
                 trail = FloatArray(0)
             }
             MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(tidy)
+                if (neat) armInk()
+                neat = false
                 trailSize = 0
                 trail = FloatArray(0)
+                active?.let(::unwipe)
                 invalidate()
             }
+        }
+    }
+
+    /** The pen that stops at the end of a line, still on the paper, asks for the neat one. */
+    private fun rest(x: Float, y: Float, begins: Boolean) {
+        if (!begins && hypot(x - restX, y - restY) < 4 * density) return
+        restX = x
+        restY = y
+        removeCallbacks(tidy)
+        if (tool is Tool.Pen && !erasing && grip == null) postDelayed(tidy, REST)
+    }
+
+    /** Two steps, so that undoing once gives back the line of the hand. */
+    private fun straighten() {
+        val r = active ?: return
+        val t = tool as? Tool.Pen ?: return
+        if (trailSize == 0 || erasing || book?.writable != true) return
+        val drawn = onPage(r, trail.copyOf(trailSize))
+        val shape = Shapes.of(drawn, r.back.mapRadius(density)) ?: return
+        val hand = Stroke(t.width, drawn)
+        trailSize = 0
+        neat = true
+        LiveInk.stop() // until the pen is lifted
+        commit(r, Edit(r.key, added = listOf(hand)))
+        commit(r, Edit(r.key, gone = listOf(hand), added = listOf(Stroke(t.width, shape))))
+    }
+
+    /** From the points of the view to those of the page. */
+    private fun onPage(r: Ready, points: FloatArray) = points.copyOf().also {
+        val pair = FloatArray(2)
+        for (k in it.indices step 3) {
+            pair[0] = it[k]
+            pair[1] = it[k + 1]
+            r.back.mapPoints(pair)
+            it[k] = pair[0]
+            it[k + 1] = pair[1]
         }
     }
 
@@ -642,10 +704,35 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         val p = floatArrayOf(trail[maxOf(0, n - 6)], trail[maxOf(1, n - 5)], trail[n - 3], trail[n - 2])
         r.back.mapPoints(p)
         val reach = r.back.mapRadius(5 * density)
-        r.sheet.strokes.forEach { if (it !in rubbed && it.touches(p[0], p[1], p[2], p[3], reach)) rubbed += it }
+        r.sheet.strokes.forEach {
+            if (it !in rubbed && it.touches(p[0], p[1], p[2], p[3], reach)) {
+                rubbed += it
+                wiped = (wiped ?: RectF(it.bounds)).apply { union(it.bounds) }
+            }
+        }
         r.marks.forEach { (m, lines) ->
             if (m !in unmarked && lines.any { l -> p[2] in l.left - reach..l.right + reach && p[3] in l.top..l.bottom + 2 * reach }) unmarked += m
         }
+    }
+
+    /** What the rubber has just touched goes from the screen at once, all that came with one event together. */
+    private fun wipe(r: Ready) {
+        if (!erasing) return
+        val area = wiped
+        val marks = r.marks.size
+        if (unmarked.isNotEmpty()) r.marks = r.marks.filter { it.first !in unmarked }
+        if (area != null) redraw(r, area)
+        wiped = null
+        if (area != null || r.marks.size != marks) invalidate()
+    }
+
+    /** The system took the pen away: nothing has been erased. */
+    private fun unwipe(r: Ready) {
+        if (rubbed.isEmpty() && unmarked.isEmpty()) return
+        rubbed.clear()
+        unmarked.clear()
+        redraw(r)
+        book?.let { r.marks = it.marks(r.page, r.sheet) }
     }
 
     private fun finish(r: Ready) {
@@ -653,7 +740,13 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
         val from = grip
         val points = trail.copyOf(trailSize)
         when {
-            erasing -> if (rubbed.isNotEmpty() || unmarked.isNotEmpty()) commit(r, Edit(r.key, gone = rubbed.toList(), lost = unmarked.toList()))
+            erasing -> if (rubbed.isNotEmpty() || unmarked.isNotEmpty()) {
+                val edit = Edit(r.key, gone = rubbed.toList(), lost = unmarked.toList())
+                // Before: who undoes it must see them again
+                rubbed.clear()
+                unmarked.clear()
+                commit(r, edit)
+            }
             from != null -> {
                 val scale = r.back.mapRadius(1f)
                 val dx = (points[points.size - 3] - from.x) * scale
@@ -665,19 +758,7 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
                     hold(r, moved)
                 }
             }
-            tool is Tool.Pen -> if (b.writable) {
-                val xy = FloatArray(points.size)
-                val pair = FloatArray(2)
-                for (k in points.indices step 3) {
-                    pair[0] = points[k]
-                    pair[1] = points[k + 1]
-                    r.back.mapPoints(pair)
-                    xy[k] = pair[0]
-                    xy[k + 1] = pair[1]
-                    xy[k + 2] = points[k + 2]
-                }
-                commit(r, Edit(r.key, added = listOf(Stroke((tool as Tool.Pen).width, xy))))
-            }
+            tool is Tool.Pen -> if (b.writable) commit(r, Edit(r.key, added = listOf(Stroke((tool as Tool.Pen).width, onPage(r, points)))))
             tool == Tool.Lasso -> {
                 val shape = FloatArray(points.size / 3 * 2) { points[it / 2 * 3 + it % 2] }
                 r.back.mapPoints(shape)
@@ -813,5 +894,8 @@ class PageView(context: Context, private val worker: CoroutineDispatcher) : View
     private companion object {
         /** After the pen has been near, a touch is the hand that holds it. */
         const val PALM_MS = 500
+
+        /** How long the pen rests, in milliseconds, before its line becomes a neat one. */
+        const val REST = 500L
     }
 }

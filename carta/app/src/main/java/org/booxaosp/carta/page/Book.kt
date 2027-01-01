@@ -53,9 +53,10 @@ class Book(val item: Item, val doc: Doc, val binder: Binder) {
         undone.clear()
     }
 
-    fun undo(sheetOf: (String) -> Sheet): Edit? = done.removeLastOrNull()?.also {
-        change(sheetOf(it.key), it.inverse())
+    /** What has changed now: the contrary of what was done, so that the page erases and does not draw again. */
+    fun undo(sheetOf: (String) -> Sheet): Edit? = done.removeLastOrNull()?.let {
         undone += it
+        it.inverse().also { back -> change(sheetOf(back.key), back) }
     }
 
     fun redo(sheetOf: (String) -> Sheet): Edit? = undone.removeLastOrNull()?.also {

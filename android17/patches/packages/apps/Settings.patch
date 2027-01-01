@@ -170,7 +170,7 @@ index 4186a7e..56008f4 100644
 -          android:drawable="@color/settingslib_materialColorSurfaceContainerLowest"/>
  </ripple>
 diff --git a/res/layout/homepage_preference_expressive.xml b/res/layout/homepage_preference_expressive.xml
-index d0798bf..42d24c5 100644
+index d0798bf..5b52f2f 100644
 --- a/res/layout/homepage_preference_expressive.xml
 +++ b/res/layout/homepage_preference_expressive.xml
 @@ -21,7 +21,7 @@
@@ -178,7 +178,7 @@ index d0798bf..42d24c5 100644
      android:paddingStart="?android:attr/listPreferredItemPaddingStart"
      android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
 -    android:minHeight="72dp"
-+    android:minHeight="68dp"
++    android:minHeight="60dp"
      android:gravity="center_vertical"
      android:background="?android:attr/selectableItemBackground"
      android:clipToPadding="false"
@@ -196,20 +196,32 @@ index d0798bf..42d24c5 100644
          android:layout_weight="1"
 -        android:paddingTop="16dp"
 -        android:paddingBottom="16dp"
-+        android:paddingTop="12dp"
-+        android:paddingBottom="12dp"
++        android:paddingTop="6dp"
++        android:paddingBottom="6dp"
          android:paddingStart="@dimen/homepage_preference_text_padding_start_expressive"
          android:paddingEnd="16dp">
  
-@@ -75,7 +76,7 @@
+@@ -64,7 +65,7 @@
+             android:singleLine="true"
+             android:textAppearance="?android:attr/textAppearanceListItem"
+             android:textColor="@color/settingslib_text_color_primary"
+-            android:ellipsize="marquee"/>
++            android:ellipsize="end"/>
+ 
+         <TextView
+             android:id="@android:id/summary"
+@@ -75,8 +76,9 @@
              android:layout_gravity="start"
              android:textAlignment="viewStart"
              android:textAppearance="?android:attr/textAppearanceSmall"
 -            android:textColor="@color/settingslib_text_color_secondary"
+-            android:maxLines="4"
 +            android:textColor="@color/settingslib_text_color_primary"
-             android:maxLines="4"
++            android:maxLines="1"
++            android:ellipsize="end"
              style="@style/PreferenceSummaryTextStyle"/>
      </RelativeLayout>
+ 
 diff --git a/res/layout/search_bar.xml b/res/layout/search_bar.xml
 index b54e1c3..fef7ffa 100644
 --- a/res/layout/search_bar.xml
@@ -225,12 +237,33 @@ index b54e1c3..fef7ffa 100644
          android:focusedByDefault="true"
          android:background="@drawable/search_bar_selected_background">
  
+diff --git a/res/layout/storage_item.xml b/res/layout/storage_item.xml
+index ec78b76..de1f644 100644
+--- a/res/layout/storage_item.xml
++++ b/res/layout/storage_item.xml
+@@ -49,7 +49,7 @@
+                 android:textAppearance="?android:attr/textAppearanceListItem"
+                 android:textSize="16sp"
+                 android:textAlignment="viewStart"
+-                android:ellipsize="marquee"
++                android:ellipsize="end"
+                 app:layout_constraintStart_toStartOf="parent"
+                 app:layout_constraintEnd_toStartOf="@android:id/summary"/>
+ 
+@@ -76,7 +76,6 @@
+                 android:layout_below="@android:id/title"
+                 app:layout_constraintTop_toBottomOf="@android:id/title"
+                 app:trackThickness="@dimen/settingslib_expressive_space_extrasmall2"
+-                app:indicatorTrackGapSize="@dimen/settingslib_expressive_space_extrasmall2"
+                 style="@style/SettingsLibProgressBarStyle.Linear.Expressive" />
+         </androidx.constraintlayout.widget.ConstraintLayout>
+     </LinearLayout>
 diff --git a/res/values-it/ink_strings.xml b/res/values-it/ink_strings.xml
 new file mode 100644
-index 0000000..83a95d1
+index 0000000..e4311ae
 --- /dev/null
 +++ b/res/values-it/ink_strings.xml
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,99 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ink_title">Inchiostro</string>
@@ -241,7 +274,7 @@ index 0000000..83a95d1
 +    <string name="ink_page_category">Immagine</string>
 +    <string name="ink_motion">Quando qualcosa si muove</string>
 +    <string name="ink_motion_about">Appena si ferma tornano sempre tutti i grigi</string>
-+    <string name="ink_clean">Togli le ombre</string>
++    <string name="ink_clean">Pulisci da solo</string>
 +    <string name="ink_clean_wake">Pulisci al risveglio</string>
 +    <string name="ink_clean_wake_summary">Un lampo con la prima pagina dopo il sonno</string>
 +    <string name="ink_clean_now">Pulisci adesso</string>
@@ -258,14 +291,13 @@ index 0000000..83a95d1
 +        <item>Niente, finché non si ferma</item>
 +    </string-array>
 +    <string-array name="ink_clean_entries">
-+        <item>Solo con le pagine ferme, ogni 5</item>
 +        <item>Ogni 5 pagine</item>
 +        <item>Ogni 10 pagine</item>
 +        <item>Ogni 20 pagine</item>
 +        <item>Ogni 40 pagine</item>
-+        <item>Mai</item>
++        <item>Solo quando lo chiedo</item>
 +    </string-array>
-+    <string-array name="ink_pen_entries">
++    <string-array name="ink_pen_ms_entries">
 +        <item>Subito (0,3 secondi)</item>
 +        <item>Normale (0,6 secondi)</item>
 +        <item>Con calma (1 secondo)</item>
@@ -295,6 +327,41 @@ index 0000000..83a95d1
 +    <string name="ink_calibrate_try">Prova</string>
 +    <string name="ink_calibrate_try_about">Scrivi qui, o ripassa le croci: il tratto deve uscire da sotto la punta</string>
 +    <string name="ink_calibrate_apart">I tocchi non vanno d\'accordo tra loro. Ricomincia dalla croce più scura</string>
++    <string name="ink_dark">Grigi</string>
++    <string name="ink_dither">Sfuma le tinte</string>
++    <string name="ink_dither_summary">Tra due grigi, punti di tutti e due. Meglio per le foto; senza, le pagine piatte sono più pulite</string>
++    <string name="ink_move_category">Movimento</string>
++    <string name="ink_still_ms">È fermo dopo</string>
++    <string name="ink_hold_ms">Se non si ferma mai, mostralo ogni</string>
++    <string name="ink_clean_category">Ombre</string>
++    <string name="ink_live">Tratto immediato</string>
++    <string name="ink_live_summary">Lo schermo disegna sotto la punta, prima dell\'app</string>
++    <string name="ink_warm_ms">Pronto per la parola dopo</string>
++    <string name="ink_reset">Torna ai valori di partenza</string>
++    <string name="ink_reset_summary">Quelli fatti per l\'e-ink: niente si muove, niente lampeggia</string>
++    <string-array name="ink_dark_entries">
++        <item>Come sono</item>
++        <item>Un po\' più scuri</item>
++        <item>Più scuri</item>
++        <item>Molto scuri, per i testi deboli</item>
++    </string-array>
++    <string-array name="ink_still_ms_entries">
++        <item>0,15 secondi</item>
++        <item>0,25 secondi</item>
++        <item>0,5 secondi</item>
++        <item>1 secondo</item>
++    </string-array>
++    <string-array name="ink_hold_ms_entries">
++        <item>1 secondo</item>
++        <item>1,5 secondi</item>
++        <item>3 secondi</item>
++        <item>10 secondi</item>
++    </string-array>
++    <string-array name="ink_warm_ms_entries">
++        <item>1 secondo, per la batteria</item>
++        <item>4 secondi</item>
++        <item>10 secondi, per scrivere a lungo</item>
++    </string-array>
 +</resources>
 diff --git a/res/values-it/strings.xml b/res/values-it/strings.xml
 index 4e20b27..0d60e78 100644
@@ -400,10 +467,10 @@ index 06ff2b9..8d88541 100644
      <dimen name="preference_icon_foreground_image_inset">12dp</dimen>
 diff --git a/res/values/ink_strings.xml b/res/values/ink_strings.xml
 new file mode 100644
-index 0000000..807e148
+index 0000000..3f4a0e6
 --- /dev/null
 +++ b/res/values/ink_strings.xml
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,143 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Boox Max Lumi 2: settings of the e-ink panel. -->
 +<resources>
@@ -416,7 +483,7 @@ index 0000000..807e148
 +    <string name="ink_page_category">Picture</string>
 +    <string name="ink_motion">When something moves</string>
 +    <string name="ink_motion_about">As soon as it stops, all the grays come back</string>
-+    <string name="ink_clean">Clean the ghosts</string>
++    <string name="ink_clean">Clean by itself</string>
 +    <string name="ink_clean_wake">Clean on waking up</string>
 +    <string name="ink_clean_wake_summary">One flash with the first page after sleep</string>
 +    <string name="ink_clean_now">Clean now</string>
@@ -439,28 +506,26 @@ index 0000000..807e148
 +        <item>0</item>
 +    </string-array>
 +    <string-array name="ink_clean_entries">
-+        <item>Only for still pages, every 5</item>
 +        <item>Every 5 pages</item>
 +        <item>Every 10 pages</item>
 +        <item>Every 20 pages</item>
 +        <item>Every 40 pages</item>
-+        <item>Never</item>
++        <item>Only when I ask</item>
 +    </string-array>
 +    <string-array name="ink_clean_values" translatable="false">
-+        <item>0</item>
 +        <item>5</item>
 +        <item>10</item>
 +        <item>20</item>
 +        <item>40</item>
 +        <item>-1</item>
 +    </string-array>
-+    <string-array name="ink_pen_entries">
++    <string-array name="ink_pen_ms_entries">
 +        <item>At once (0.3 seconds)</item>
 +        <item>Normal (0.6 seconds)</item>
 +        <item>Calm (1 second)</item>
 +        <item>Slow (2 seconds)</item>
 +    </string-array>
-+    <string-array name="ink_pen_values" translatable="false">
++    <string-array name="ink_pen_ms_values" translatable="false">
 +        <item>300</item>
 +        <item>600</item>
 +        <item>1000</item>
@@ -490,6 +555,64 @@ index 0000000..807e148
 +    <string name="ink_calibrate_try">Try it</string>
 +    <string name="ink_calibrate_try_about">Write here, or trace the crosses: the line must come out from under the tip</string>
 +    <string name="ink_calibrate_apart">The touches do not agree with each other. Start again from the darker cross</string>
++    <string name="ink_dark">Grays</string>
++    <string name="ink_dither">Mix the tints</string>
++    <string name="ink_dither_summary">Between two grays, points of both. Better for photographs; off, flat pages are cleaner</string>
++    <string name="ink_move_category">Movement</string>
++    <string name="ink_still_ms">It is still after</string>
++    <string name="ink_hold_ms">If it never stops, show it every</string>
++    <string name="ink_clean_category">Ghosts</string>
++    <string name="ink_live">Line at once</string>
++    <string name="ink_live_summary">The panel draws the line under the tip, before the app</string>
++    <string name="ink_warm_ms">Ready for the next word</string>
++    <string name="ink_reset">Back to the usual values</string>
++    <string name="ink_reset_summary">Those made for e-ink: nothing moves, nothing flashes</string>
++    <string-array name="ink_dark_entries">
++        <item>As they are</item>
++        <item>A little darker</item>
++        <item>Darker</item>
++        <item>Much darker, for faint text</item>
++    </string-array>
++    <string-array name="ink_dark_values" translatable="false">
++        <item>100</item>
++        <item>130</item>
++        <item>170</item>
++        <item>220</item>
++    </string-array>
++    <string-array name="ink_still_ms_entries">
++        <item>0.15 seconds</item>
++        <item>0.25 seconds</item>
++        <item>0.5 seconds</item>
++        <item>1 second</item>
++    </string-array>
++    <string-array name="ink_still_ms_values" translatable="false">
++        <item>150</item>
++        <item>250</item>
++        <item>500</item>
++        <item>1000</item>
++    </string-array>
++    <string-array name="ink_hold_ms_entries">
++        <item>1 second</item>
++        <item>1.5 seconds</item>
++        <item>3 seconds</item>
++        <item>10 seconds</item>
++    </string-array>
++    <string-array name="ink_hold_ms_values" translatable="false">
++        <item>1000</item>
++        <item>1500</item>
++        <item>3000</item>
++        <item>10000</item>
++    </string-array>
++    <string-array name="ink_warm_ms_entries">
++        <item>1 second, for the battery</item>
++        <item>4 seconds</item>
++        <item>10 seconds, for long writing</item>
++    </string-array>
++    <string-array name="ink_warm_ms_values" translatable="false">
++        <item>1000</item>
++        <item>4000</item>
++        <item>10000</item>
++    </string-array>
 +</resources>
 diff --git a/res/values/strings.xml b/res/values/strings.xml
 index 3eb8dbd..c7da604 100644
@@ -594,10 +717,10 @@ index 0000000..6c197fe
 +</PreferenceScreen>
 diff --git a/res/xml/ink_settings.xml b/res/xml/ink_settings.xml
 new file mode 100644
-index 0000000..3c3d53d
+index 0000000..d2e342f
 --- /dev/null
 +++ b/res/xml/ink_settings.xml
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,123 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
 +    xmlns:settings="http://schemas.android.com/apk/res-auto"
@@ -619,10 +742,40 @@ index 0000000..3c3d53d
 +
 +    <PreferenceCategory android:key="ink_page_category" android:title="@string/ink_page_category">
 +        <ListPreference
++            android:key="ink_dark"
++            android:title="@string/ink_dark"
++            android:entries="@array/ink_dark_entries"
++            android:entryValues="@array/ink_dark_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkListController" />
++        <SwitchPreferenceCompat
++            android:key="ink_dither"
++            android:title="@string/ink_dither"
++            android:summary="@string/ink_dither_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkSwitchController" />
++    </PreferenceCategory>
++
++    <PreferenceCategory android:key="ink_move_category" android:title="@string/ink_move_category">
++        <ListPreference
 +            android:key="ink_motion"
 +            android:title="@string/ink_motion"
 +            android:entries="@array/ink_motion_entries"
 +            android:entryValues="@array/ink_motion_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkListController" />
++        <ListPreference
++            android:key="ink_still_ms"
++            android:title="@string/ink_still_ms"
++            android:entries="@array/ink_still_ms_entries"
++            android:entryValues="@array/ink_still_ms_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkListController" />
++        <ListPreference
++            android:key="ink_hold_ms"
++            android:title="@string/ink_hold_ms"
++            android:entries="@array/ink_hold_ms_entries"
++            android:entryValues="@array/ink_hold_ms_values"
 +            android:persistent="false"
 +            settings:controller="com.android.settings.display.ink.InkListController" />
 +        <Preference
@@ -630,6 +783,20 @@ index 0000000..3c3d53d
 +            android:title="@string/ink_apps"
 +            android:summary="@string/ink_apps_summary"
 +            android:fragment="com.android.settings.display.ink.InkAppsSettings" />
++    </PreferenceCategory>
++
++    <PreferenceCategory android:key="ink_clean_category" android:title="@string/ink_clean_category">
++        <Preference
++            android:key="ink_clean_now"
++            android:title="@string/ink_clean_now"
++            android:summary="@string/ink_clean_now_summary"
++            android:persistent="false" />
++        <SwitchPreferenceCompat
++            android:key="ink_clean_wake"
++            android:title="@string/ink_clean_wake"
++            android:summary="@string/ink_clean_wake_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkSwitchController" />
 +        <ListPreference
 +            android:key="ink_clean"
 +            android:title="@string/ink_clean"
@@ -637,25 +804,27 @@ index 0000000..3c3d53d
 +            android:entryValues="@array/ink_clean_values"
 +            android:persistent="false"
 +            settings:controller="com.android.settings.display.ink.InkListController" />
-+        <SwitchPreferenceCompat
-+            android:key="ink_clean_wake"
-+            android:title="@string/ink_clean_wake"
-+            android:summary="@string/ink_clean_wake_summary"
-+            android:persistent="false"
-+            settings:controller="com.android.settings.display.ink.InkWakeController" />
-+        <Preference
-+            android:key="ink_clean_now"
-+            android:title="@string/ink_clean_now"
-+            android:summary="@string/ink_clean_now_summary"
-+            android:persistent="false" />
 +    </PreferenceCategory>
 +
 +    <PreferenceCategory android:key="ink_pen_category" android:title="@string/ink_pen_category">
++        <SwitchPreferenceCompat
++            android:key="ink_live"
++            android:title="@string/ink_live"
++            android:summary="@string/ink_live_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkSwitchController" />
 +        <ListPreference
 +            android:key="ink_pen_ms"
 +            android:title="@string/ink_pen_ms"
-+            android:entries="@array/ink_pen_entries"
-+            android:entryValues="@array/ink_pen_values"
++            android:entries="@array/ink_pen_ms_entries"
++            android:entryValues="@array/ink_pen_ms_values"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.ink.InkListController" />
++        <ListPreference
++            android:key="ink_warm_ms"
++            android:title="@string/ink_warm_ms"
++            android:entries="@array/ink_warm_ms_entries"
++            android:entryValues="@array/ink_warm_ms_values"
 +            android:persistent="false"
 +            settings:controller="com.android.settings.display.ink.InkListController" />
 +        <Preference
@@ -668,6 +837,12 @@ index 0000000..3c3d53d
 +                android:targetClass="com.android.settings.display.ink.PenCalibrationActivity" />
 +        </Preference>
 +    </PreferenceCategory>
++
++    <Preference
++        android:key="ink_reset"
++        android:title="@string/ink_reset"
++        android:summary="@string/ink_reset_summary"
++        android:persistent="false" />
 +</PreferenceScreen>
 diff --git a/res/xml/top_level_settings.xml b/res/xml/top_level_settings.xml
 index c5531f3..25e6791 100644
@@ -718,7 +893,7 @@ index d19588b..ca52d33 100644
  
      <com.android.settingslib.widget.UntitledPreferenceCategory
 diff --git a/src/com/android/settings/FallbackHome.java b/src/com/android/settings/FallbackHome.java
-index d62b6c2..fb81eb1 100644
+index d62b6c2..acba711 100644
 --- a/src/com/android/settings/FallbackHome.java
 +++ b/src/com/android/settings/FallbackHome.java
 @@ -25,6 +25,9 @@ import android.content.Context;
@@ -739,11 +914,12 @@ index d62b6c2..fb81eb1 100644
  
  import java.util.Objects;
  
-@@ -47,7 +51,13 @@ public class FallbackHome extends Activity {
+@@ -47,7 +51,14 @@ public class FallbackHome extends Activity {
      private boolean mProvisioned;
      private WallpaperManager mWallManager;
  
 +    private boolean mShowsBootFrame;
++    private boolean mOpensHome;
 +
      private final Runnable mProgressTimeoutRunnable = () -> {
 +        if (mShowsBootFrame) {
@@ -753,7 +929,7 @@ index d62b6c2..fb81eb1 100644
          View v = getLayoutInflater().inflate(
                  R.layout.fallback_home_finishing_boot, null /* root */);
          setContentView(v);
-@@ -104,11 +114,31 @@ public class FallbackHome extends Activity {
+@@ -104,11 +115,31 @@ public class FallbackHome extends Activity {
              loadWallpaperColors(flags);
          }
          getWindow().getDecorView().setSystemUiVisibility(flags);
@@ -785,6 +961,47 @@ index d62b6c2..fb81eb1 100644
      @Override
      protected void onResume() {
          super.onResume();
+@@ -177,13 +208,39 @@ public class FallbackHome extends Activity {
+                 Log.d(TAG, "User unlocked and real home found; let's go!");
+                 getSystemService(PowerManager.class).userActivity(
+                         SystemClock.uptimeMillis(), false);
+-                finish();
++                openHome(homeIntent);
+             }
+         } else {
+             Log.d(TAG, "User not yet unlocked");
+         }
+     }
+ 
++    /**
++     * By finishing at once the screen would be black until the home page has drawn, which on
++     * e-ink is a flash. So it is opened over this one, that goes away when it is covered.
++     */
++    private void openHome(Intent homeIntent) {
++        if (mOpensHome) {
++            return;
++        }
++        mOpensHome = true;
++        mHandler.postDelayed(this::finish, 10_000); // whatever happens
++        try {
++            startActivity(homeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++        } catch (RuntimeException e) {
++            Log.w(TAG, "The home page does not open from here", e);
++            finish();
++        }
++    }
++
++    @Override
++    protected void onStop() {
++        super.onStop();
++        if (mOpensHome) {
++            finish();
++        }
++    }
++
+     // Set the system ui flags to light status bar if the wallpaper supports dark text to match
+     // current system ui color tints.
+     private int updateVisibilityFlagsFromColors(WallpaperColors colors, int flags) {
 diff --git a/src/com/android/settings/Settings.java b/src/com/android/settings/Settings.java
 index c142bce..da8bf36 100644
 --- a/src/com/android/settings/Settings.java
@@ -800,6 +1017,18 @@ index c142bce..da8bf36 100644
      public static class DisplaySettingsActivity extends SettingsActivity {
          /* empty */
      }
+diff --git a/src/com/android/settings/SettingsPreferenceFragment.java b/src/com/android/settings/SettingsPreferenceFragment.java
+index 2299ab4..91ed71c 100644
+--- a/src/com/android/settings/SettingsPreferenceFragment.java
++++ b/src/com/android/settings/SettingsPreferenceFragment.java
+@@ -182,6 +182,7 @@ public abstract class SettingsPreferenceFragment extends InstrumentedPreferenceF
+         RecyclerView recyclerView =
+                 super.onCreateRecyclerView(inflater, parent, savedInstanceState);
+         recyclerView.setFocusable(false);
++        com.android.settings.display.ink.InkPages.attach(recyclerView);
+         boolean isFreeform =
+                 (getResources().getConfiguration().windowConfiguration.getWindowingMode()
+                         == WindowConfiguration.WINDOWING_MODE_FREEFORM);
 diff --git a/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java b/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java
 index b78987c..b89bc2a 100644
 --- a/src/com/android/settings/activityembedding/ActivityEmbeddingRulesController.java
@@ -890,24 +1119,61 @@ index 4b98862..afba74e 100644
          Settings.PowerUsageSummaryActivity.class.getName(),
 diff --git a/src/com/android/settings/display/ink/Ink.java b/src/com/android/settings/display/ink/Ink.java
 new file mode 100644
-index 0000000..e27af89
+index 0000000..f85fd50
 --- /dev/null
 +++ b/src/com/android/settings/display/ink/Ink.java
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,68 @@
 +/*
 + * Boox Max Lumi 2: settings of the e-ink panel.
 + * SPDX-License-Identifier: Apache-2.0
 + */
 +package com.android.settings.display.ink;
 +
++import static java.util.Map.entry;
++
++import android.content.Context;
++import android.content.Intent;
++import android.os.Build;
 +import android.os.SystemProperties;
 +import android.util.Log;
++
++import java.util.Map;
++import java.util.Set;
 +
 +/** What SurfaceFlinger (DisplayHardware/Epdc.cpp) reads at every frame. The defaults are the same there. */
 +final class Ink {
 +    static final String PREFIX = "persist.boox.epdc.";
 +    static final String STILL = PREFIX + "still."; // + package: shown only when it stops moving
 +    static final int STEPS = 32; // of the front light
++
++    /** The usual values, made for e-ink. The same in Epdc.cpp and in the engine of the Onsager kernel (gpu/epd.c). */
++    static final Map<String, String> USUAL = Map.ofEntries(
++            entry("ink_motion", "0"), entry("ink_still_ms", "250"), entry("ink_hold_ms", "1500"),
++            entry("ink_clean", "-1"), entry("ink_clean_wake", "true"),
++            entry("ink_dark", "100"), entry("ink_dither", "true"),
++            entry("ink_live", "true"), entry("ink_pen_ms", "600"), entry("ink_warm_ms", "4000"));
++
++    /** Only the engine of the Onsager kernel has these: on the one of Onyx they would do nothing. */
++    private static final Set<String> ONSAGER = Set.of("ink_still_ms", "ink_hold_ms", "ink_dark", "ink_dither",
++            "ink_live", "ink_warm_ms");
++
++    static boolean works(String key) {
++        return !ONSAGER.contains(key) || Build.HARDWARE.equals("onsager");
++    }
++
++    static String usual(String key) {
++        return USUAL.get(key);
++    }
++
++    static String property(String key) {
++        return PREFIX + key.substring("ink_".length());
++    }
++
++    /** The whole screen again, with a flash. */
++    static void repaint(Context context) {
++        context.sendBroadcast(new Intent("org.booxaosp.home.action.REFRESH")
++                .setPackage("org.booxaosp.home").addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
++    }
 +
 +    static void set(String name, String value) {
 +        try {
@@ -1178,10 +1444,10 @@ index 0000000..454471c
 +}
 diff --git a/src/com/android/settings/display/ink/InkListController.java b/src/com/android/settings/display/ink/InkListController.java
 new file mode 100644
-index 0000000..3a1c6e0
+index 0000000..aabc784
 --- /dev/null
 +++ b/src/com/android/settings/display/ink/InkListController.java
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,46 @@
 +/*
 + * Boox Max Lumi 2: settings of the e-ink panel.
 + * SPDX-License-Identifier: Apache-2.0
@@ -1204,46 +1470,87 @@ index 0000000..3a1c6e0
 +        super(context, key);
 +    }
 +
-+    private String property() {
-+        return Ink.PREFIX + getPreferenceKey().substring("ink_".length());
-+    }
-+
-+    private String fallback() {
-+        return switch (getPreferenceKey()) {
-+            case "ink_motion" -> "4";
-+            case "ink_pen_ms" -> "600";
-+            default -> "0";
-+        };
-+    }
-+
 +    @Override
 +    public int getAvailabilityStatus() {
-+        return AVAILABLE;
++        return Ink.works(getPreferenceKey()) ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
 +    }
 +
 +    @Override
 +    public void updateState(Preference preference) {
 +        ListPreference list = (ListPreference) preference;
-+        String now = SystemProperties.get(property(), fallback());
++        String usual = Ink.usual(getPreferenceKey());
++        String now = SystemProperties.get(Ink.property(getPreferenceKey()), usual);
 +        // A value that is no longer in the list, or was set by hand: say at least what one would choose.
-+        list.setValue(list.findIndexOfValue(now) >= 0 ? now : fallback());
++        list.setValue(list.findIndexOfValue(now) >= 0 ? now : usual);
 +        list.setSummary("ink_motion".equals(getPreferenceKey())
 +                ? list.getEntry() + "\n" + mContext.getString(R.string.ink_motion_about) : list.getEntry());
 +    }
 +
 +    @Override
 +    public boolean onPreferenceChange(Preference preference, Object value) {
-+        Ink.set(property(), (String) value);
++        Ink.set(Ink.property(getPreferenceKey()), (String) value);
++        if ("ink_dark".equals(getPreferenceKey())) Ink.repaint(mContext);
 +        updateState(preference);
 +        return false; // already up to date, with what was really stored
 +    }
 +}
+diff --git a/src/com/android/settings/display/ink/InkPages.java b/src/com/android/settings/display/ink/InkPages.java
+new file mode 100644
+index 0000000..be25183
+--- /dev/null
++++ b/src/com/android/settings/display/ink/InkPages.java
+@@ -0,0 +1,45 @@
++/*
++ * Boox Max Lumi 2: settings of the e-ink panel.
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display.ink;
++
++import android.view.View;
++
++import androidx.annotation.NonNull;
++import androidx.recyclerview.widget.RecyclerView;
++
++/** Lists for paper: a throw turns one page at once, nothing slides, nothing stretches. */
++public final class InkPages extends RecyclerView.OnScrollListener {
++    private static final float PAGE = 0.9f; // the last line of a page is the first of the next
++
++    private int mDragged; // since the finger is down
++
++    public static void attach(RecyclerView list) {
++        InkPages pages = new InkPages();
++        list.setItemAnimator(null);
++        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
++        list.addOnScrollListener(pages);
++        list.setOnFlingListener(new RecyclerView.OnFlingListener() {
++            @Override
++            public boolean onFling(int velocityX, int velocityY) {
++                if (velocityY == 0) return false;
++                int page = (int) (list.getHeight() * PAGE);
++                list.scrollBy(0, (velocityY > 0 ? page : -page) - pages.mDragged);
++                return true;
++            }
++        });
++    }
++
++    @Override
++    public void onScrollStateChanged(@NonNull RecyclerView list, int state) {
++        if (state == RecyclerView.SCROLL_STATE_DRAGGING) mDragged = 0;
++    }
++
++    @Override
++    public void onScrolled(@NonNull RecyclerView list, int dx, int dy) {
++        if (list.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING) mDragged += dy;
++    }
++
++    private InkPages() {}
++}
 diff --git a/src/com/android/settings/display/ink/InkSettings.java b/src/com/android/settings/display/ink/InkSettings.java
 new file mode 100644
-index 0000000..83e524a
+index 0000000..53e2dfa
 --- /dev/null
 +++ b/src/com/android/settings/display/ink/InkSettings.java
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,62 @@
 +/*
 + * Boox Max Lumi 2: settings of the e-ink panel.
 + * SPDX-License-Identifier: Apache-2.0
@@ -1251,7 +1558,7 @@ index 0000000..83e524a
 +package com.android.settings.display.ink;
 +
 +import android.app.settings.SettingsEnums;
-+import android.content.Intent;
++import android.os.Bundle;
 +
 +import androidx.preference.Preference;
 +
@@ -1281,10 +1588,23 @@ index 0000000..83e524a
 +    }
 +
 +    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        super.onCreatePreferences(savedInstanceState, rootKey);
++        // No title over nothing: both its settings need the engine of Onsager.
++        Preference page = findPreference("ink_page_category");
++        if (page != null) page.setVisible(Ink.works("ink_dark") || Ink.works("ink_dither"));
++    }
++
++    @Override
 +    public boolean onPreferenceTreeClick(Preference preference) {
 +        if ("ink_clean_now".equals(preference.getKey())) {
-+            getContext().sendBroadcast(new Intent("org.booxaosp.home.action.REFRESH")
-+                    .setPackage("org.booxaosp.home").addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
++            Ink.repaint(getContext());
++            return true;
++        }
++        if ("ink_reset".equals(preference.getKey())) {
++            Ink.USUAL.forEach((key, value) -> Ink.set(Ink.property(key), value));
++            updatePreferenceStates();
++            Ink.repaint(getContext());
 +            return true;
 +        }
 +        return super.onPreferenceTreeClick(preference);
@@ -1378,11 +1698,11 @@ index 0000000..3f2e0f7
 +        return Ink.STEPS;
 +    }
 +}
-diff --git a/src/com/android/settings/display/ink/InkWakeController.java b/src/com/android/settings/display/ink/InkWakeController.java
+diff --git a/src/com/android/settings/display/ink/InkSwitchController.java b/src/com/android/settings/display/ink/InkSwitchController.java
 new file mode 100644
-index 0000000..e3a84a0
+index 0000000..e5fb342
 --- /dev/null
-+++ b/src/com/android/settings/display/ink/InkWakeController.java
++++ b/src/com/android/settings/display/ink/InkSwitchController.java
 @@ -0,0 +1,41 @@
 +/*
 + * Boox Max Lumi 2: settings of the e-ink panel.
@@ -1397,26 +1717,26 @@ index 0000000..e3a84a0
 +import com.android.settings.core.TogglePreferenceController;
 +
 +/** A full refresh with the first page after sleep. */
-+public class InkWakeController extends TogglePreferenceController {
-+    private static final String WAKE = Ink.PREFIX + "clean_wake";
-+
-+    public InkWakeController(Context context, String key) {
++public class InkSwitchController extends TogglePreferenceController {
++    public InkSwitchController(Context context, String key) {
 +        super(context, key);
 +    }
 +
 +    @Override
 +    public int getAvailabilityStatus() {
-+        return AVAILABLE;
++        return Ink.works(getPreferenceKey()) ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
 +    }
 +
 +    @Override
 +    public boolean isChecked() {
-+        return SystemProperties.getBoolean(WAKE, false);
++        return SystemProperties.getBoolean(Ink.property(getPreferenceKey()),
++                Boolean.parseBoolean(Ink.usual(getPreferenceKey())));
 +    }
 +
 +    @Override
 +    public boolean setChecked(boolean checked) {
-+        Ink.set(WAKE, checked ? "true" : "false");
++        Ink.set(Ink.property(getPreferenceKey()), checked ? "true" : "false");
++        if ("ink_dither".equals(getPreferenceKey())) Ink.repaint(mContext);
 +        return isChecked() == checked;
 +    }
 +

@@ -1836,6 +1836,27 @@ index 04521bcf9..56a401faa 100644
  
      <!-- space token -->
      <dimen name="settingslib_expressive_space_none">0dp</dimen>
+diff --git a/packages/SettingsLib/SettingsTheme/res/values/styles_expressive.xml b/packages/SettingsLib/SettingsTheme/res/values/styles_expressive.xml
+index adf6839b3..a92d42acc 100644
+--- a/packages/SettingsLib/SettingsTheme/res/values/styles_expressive.xml
++++ b/packages/SettingsLib/SettingsTheme/res/values/styles_expressive.xml
+@@ -294,11 +294,12 @@
+         <item name="android:layout_width">match_parent</item>
+         <item name="android:layout_height">@dimen/settingslib_expressive_space_medium3</item>
+         <item name="trackThickness">@dimen/settingslib_expressive_space_medium3</item>
+-        <item name="trackColor">@color/settingslib_materialColorSecondaryContainer</item>
+-        <item name="trackCornerRadius">@dimen/settingslib_expressive_radius_large1</item>
+-        <item name="trackInnerCornerRadius">@dimen/settingslib_expressive_radius_extrasmall1</item>
++        <item name="trackColor">#D4D4D4</item>
++        <item name="trackCornerRadius">0dp</item>
++        <item name="trackInnerCornerRadius">0dp</item>
+         <item name="trackStopIndicatorPadding">@dimen/settingslib_expressive_radius_extrasmall2</item>
+-        <item name="indicatorTrackGapSize">@dimen/settingslib_expressive_radius_extrasmall1</item>
++        <item name="indicatorTrackGapSize">0dp</item>
++        <item name="trackStopIndicatorSize">0dp</item>
+     </style>
+ 
+     <style name="SettingsLibStatusBannerCardStyle">
 diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsRadius.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsRadius.kt
 index 853f06399..4223ee580 100644
 --- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsRadius.kt
@@ -4366,6 +4387,19 @@ index 442c3ad64..5f6d0e391 100644
              }
  
              canvas.restore();
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
+index a656b7c2d..49a88bde4 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
+@@ -212,7 +212,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
+     /**
+      * Default alpha value for most scrims.
+      */
+-    protected static final float KEYGUARD_SCRIM_ALPHA = 0.2f;
++    protected static final float KEYGUARD_SCRIM_ALPHA = 0f; // e-ink: a veil that comes and goes at the start redraws all the screen twice
+ 
+     /**
+      * The default scrim under the shade and dialogs.
 diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt
 index a1675766b..f372d4383 100644
 --- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/shared/ui/BatteryColors.kt

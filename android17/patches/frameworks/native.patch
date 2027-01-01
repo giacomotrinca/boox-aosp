@@ -49,20 +49,21 @@ index 4f972b5..66cfff7 100644
      } else {
          // Here we do two things:
 diff --git a/libs/renderengine/include/renderengine/DisplaySettings.h b/libs/renderengine/include/renderengine/DisplaySettings.h
-index 072e5fd..a42b0e1 100644
+index 072e5fd..1c7cac1 100644
 --- a/libs/renderengine/include/renderengine/DisplaySettings.h
 +++ b/libs/renderengine/include/renderengine/DisplaySettings.h
-@@ -111,6 +111,9 @@ struct DisplaySettings {
+@@ -111,6 +111,10 @@ struct DisplaySettings {
      // True if this display is a virtual, sampling, or transient output that should skip blur swap
      // chain tracking.
      bool skipBlurTracking = false;
 +
-+    // E-ink: round the finished frame to this many levels of gray. 0 = leave it as it is.
++    // E-ink: the grays of the finished frame. 0 = leave it as it is, 2 or 4 = rounded to so many, for the fast
++    // waveforms, 16 = dithered, for all the others.
 +    int32_t grays = 0;
  };
  
  static inline bool operator==(const DisplaySettings& lhs, const DisplaySettings& rhs) {
-@@ -123,7 +126,7 @@ static inline bool operator==(const DisplaySettings& lhs, const DisplaySettings&
+@@ -123,7 +127,7 @@ static inline bool operator==(const DisplaySettings& lhs, const DisplaySettings&
              lhs.orientation == rhs.orientation &&
              lhs.targetLuminanceNits == rhs.targetLuminanceNits &&
              lhs.skipBlurTracking == rhs.skipBlurTracking && lhs.dimmingStage == rhs.dimmingStage &&
@@ -72,10 +73,18 @@ index 072e5fd..a42b0e1 100644
  
  static const char* orientation_to_string(uint32_t orientation) {
 diff --git a/libs/renderengine/skia/SkiaRenderEngine.cpp b/libs/renderengine/skia/SkiaRenderEngine.cpp
-index d6cfad6..8153444 100644
+index d6cfad6..0d9e7c1 100644
 --- a/libs/renderengine/skia/SkiaRenderEngine.cpp
 +++ b/libs/renderengine/skia/SkiaRenderEngine.cpp
-@@ -1020,6 +1020,27 @@ void SkiaRenderEngine::waitFence(SkiaGpuContext* context, base::borrowed_fd fenc
+@@ -37,6 +37,7 @@
+ #include <SkMatrix.h>
+ #include <SkPaint.h>
+ #include <SkPath.h>
++#include <SkPixmap.h>
+ #include <SkPoint.h>
+ #include <SkPoint3.h>
+ #include <SkRRect.h>
+@@ -1020,6 +1021,76 @@ void SkiaRenderEngine::waitFence(SkiaGpuContext* context, base::borrowed_fd fenc
      waitFenceImpl(context, fenceFd, options);
  }
  
@@ -100,14 +109,67 @@ index d6cfad6..8153444 100644
 +    canvas->drawPaint(paint);
 +}
 +
++// E-ink: the 16 grays of the slow waveforms, with the ones in between made of dots. The driver cuts the gray to its
++// four high bits, so what it gets is always well inside one of its steps. The dots are fixed to the screen: the same
++// picture always gives the same pixels, and the panel does not redraw what did not change.
++static void ditherGrays(SkCanvas* canvas) {
++    static const sk_sp<SkShader> sThresholds = [] {
++        constexpr int kSize = 8;
++        uint8_t tile[kSize * kSize];
++        for (int y = 0; y < kSize; y++) {
++            for (int x = 0; x < kSize; x++) {
++                // Bayer matrix: the low bits of the position weigh the most, so that near dots are far in value.
++                int b = 0;
++                for (int bit = 0; bit < 3; bit++) {
++                    b = b * 4 + 2 * (((x ^ y) >> bit) & 1) + ((y >> bit) & 1);
++                }
++                tile[y * kSize + x] = static_cast<uint8_t>(b * 4 + 2);
++            }
++        }
++        const auto info = SkImageInfo::Make(kSize, kSize, kGray_8_SkColorType, kOpaque_SkAlphaType);
++        const sk_sp<SkImage> image = SkImages::RasterFromPixmapCopy(SkPixmap(info, tile, kSize));
++        if (!image) ALOGE("ditherGrays: no thresholds");
++        // Raw: these are numbers, not colors to convert.
++        return image ? image->makeRawShader(SkTileMode::kRepeat, SkTileMode::kRepeat,
++                                            SkSamplingOptions(SkFilterMode::kNearest))
++                     : nullptr;
++    }();
++    static const sk_sp<SkRuntimeEffect> sEffect = [] {
++        // float and not half: 16 bits are too few for the exact sum of the weights. Near every level f is 0 or 1 and
++        // there are no dots: what is already one of the 16 grays stays clean.
++        auto [effect, error] = SkRuntimeEffect::MakeForBlender(SkString(R"(
++            half4 main(half4 src, half4 dst) {
++                float3 c = floor(float3(dst.rgb) * 255 + 0.5);
++                float y = floor(dot(c, float3(77, 151, 28)) / 256);
++                float t = floor(float(src.r) * 255 + 0.5) / 256;
++                float x = clamp((y - 4) / 16, 0, 15);
++                float k = floor(x);
++                float f = clamp((x - k - 0.125) / 0.75, 0, 1);
++                k += step(1, f + t);
++                return half4(half3((k * 16 + 4) / 255), 1);
++            })"));
++        if (!effect) ALOGE("ditherGrays: %s", error.c_str());
++        return effect;
++    }();
++    if (!sThresholds || !sEffect) return;
++    SkPaint paint;
++    paint.setShader(sThresholds);
++    paint.setBlender(SkRuntimeEffectBuilder(sEffect).makeBlender());
++    canvas->drawPaint(paint);
++}
++
  void SkiaRenderEngine::drawLayersInternal(
          const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,
          const DisplaySettings& display, const std::vector<LayerSettings>& layers,
-@@ -2088,6 +2109,7 @@ void SkiaRenderEngine::drawLayersInternal(
+@@ -2088,6 +2159,11 @@ void SkiaRenderEngine::drawLayersInternal(
      }
  
      surfaceAutoSaveRestore.restore();
-+    if (display.grays > 1) roundGrays(dstCanvas, display.grays);
++    if (display.grays == 16) {
++        ditherGrays(dstCanvas);
++    } else if (display.grays > 1) {
++        roundGrays(dstCanvas, display.grays);
++    }
      mCapture.endCapture();
  
      LOG_THREAD_STATE_AND_CRASH_IF(activeSurface != dstSurface);
@@ -141,10 +203,10 @@ index c6aa2b3..1ddb005 100644
          "DisplayHardware/HWC2.cpp",
 diff --git a/services/surfaceflinger/CompositionEngine/include/compositionengine/EpdcDamage.h b/services/surfaceflinger/CompositionEngine/include/compositionengine/EpdcDamage.h
 new file mode 100644
-index 0000000..46ad67a
+index 0000000..14d3f6a
 --- /dev/null
 +++ b/services/surfaceflinger/CompositionEngine/include/compositionengine/EpdcDamage.h
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,30 @@
 +/*
 + * Onyx Boox e-ink panel: what changed on the internal display since the last panel update.
 + *
@@ -169,8 +231,9 @@ index 0000000..46ad67a
 +// Decides what the panel does with the frame about to be composed, and so how many grays it can have.
 +inline std::function<void()> gPlan;
 +
-+// Grays that the waveform of this frame can draw, 0 = all of them. A waveform does nothing on a pixel whose gray it does
-+// not know, but the driver takes it as drawn and never corrects it: the frame has to be rounded first.
++// Grays of this frame: 0 = as it is, 2 or 4 = rounded, for the fast waveforms, 16 = dithered, for all the others.
++// A fast waveform does nothing on a pixel whose gray it does not know, but the driver takes it as drawn and never
++// corrects it: the frame has to be rounded first. The others know 16 grays, and the driver cuts what is in between.
 +inline int32_t gGrays = 0;
 +
 +} // namespace android::epdc
@@ -248,10 +311,10 @@ index 046441b..469262c 100644
  void Output::resetCompositionStrategy() {
 diff --git a/services/surfaceflinger/DisplayHardware/Epdc.cpp b/services/surfaceflinger/DisplayHardware/Epdc.cpp
 new file mode 100644
-index 0000000..4476ce5
+index 0000000..d83acbf
 --- /dev/null
 +++ b/services/surfaceflinger/DisplayHardware/Epdc.cpp
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,450 @@
 +#undef LOG_TAG
 +#define LOG_TAG "Epdc"
 +
@@ -455,6 +518,9 @@ index 0000000..4476ce5
 +}
 +
 +void refresh() {
++    // The engine of the Onsager kernel cleans by itself: another number is another request
++    static int sAsked = 0;
++    ::android::base::SetProperty("debug.boox.epdc.now", std::to_string(++sAsked));
 +    gRefresh = true;
 +    gRepaint = true;
 +    if (gRepaintRequest) gRepaintRequest();
@@ -521,17 +587,20 @@ index 0000000..4476ce5
 +
 +// Properties, read at every frame. The persist ones are in Settings > E-ink, which must keep the
 +// same defaults (com.android.settings.display.ink):
-+//   persist.boox.epdc.motion what is seen of something that moves: 4 = four grays (default),
-+//                            2 = black and white, 16 = every gray, 0 = nothing, until it stops
++//   persist.boox.epdc.motion what is seen of something that moves: 4 = four grays,
++//                            2 = black and white, 16 = every gray, 0 = nothing, until it
++//                            stops (default)
 +//   debug.boox.epdc.mode     waveform of what is still: 5 (default), 2: all grays, 0.44 s.
 +//                            6 REGAL: the same, on the whole panel at every change. -1 = off
 +//   debug.boox.epdc.refine_ms  how long after the last fast drawing the grays are put back
 +//   persist.boox.epdc.clean  full refresh (98) every N pages; 0 = only of the applications shown
-+//                            when still, every 5 (default); -1 = never
-+//   persist.boox.epdc.clean_wake  true = full refresh with the first page after sleep
++//                            when still, every 5; -1 = never (default)
++//   persist.boox.epdc.clean_wake  true = full refresh with the first page after sleep (default)
 +//   persist.boox.epdc.pen_ms how long everything else is held back after the pen last drew
 +//   persist.boox.epdc.still.PACKAGE  true = its pages are shown only when they stop moving
 +//   debug.boox.epdc.partial    false = always the whole panel
++//   debug.boox.epdc.dither     true (default) = the grays between the 16 of the panel are made of
++//                              dots; false = the driver cuts them
 +//   debug.boox.epdc.ink   waveform for the live pen stroke: 1 DU (default); -1 = the normal one
 +//   debug.boox.epdc.still_ms   how long a page must stay still to be shown; 0 = do not wait
 +//   debug.boox.epdc.still_max  a page that never stops is shown anyway after this time
@@ -558,7 +627,8 @@ index 0000000..4476ce5
 +        for (const Rect& r : gUpdate->rects) gDamage.orSelf(r);
 +        gUpdate.reset();
 +    }
-+    gGrays = 0;
++    // Also when nothing is sent, or only the ink: the same picture must always give the same pixels.
++    gGrays = GetBoolProperty("debug.boox.epdc.dither", true) ? 16 : 0;
 +
 +    Region damage = gDamage;
 +    Region inkDamage = gInkDamage;
@@ -567,12 +637,15 @@ index 0000000..4476ce5
 +
 +    const nsecs_t now = systemTime();
 +    const bool calm = sFrames > 0 && now < gCalmUntil;
-+    const int32_t motion = GetIntProperty("persist.boox.epdc.motion", 4);
++    const int32_t motion = GetIntProperty("persist.boox.epdc.motion", 0);
 +    const bool still = gStillDamage || calm || motion == 0;
 +    gStillDamage = false;
 +
 +    const int32_t mode = GetIntProperty("debug.boox.epdc.mode", 5);
-+    if (mode < 0) return;
++    if (mode < 0) {
++        gGrays = 0;
++        return;
++    }
 +
 +    // Something that changes again so soon is moving.
 +    const bool moving = !damage.isEmpty() && sLastChange != 0 && now - sLastChange < ms2ns(400);
@@ -617,7 +690,7 @@ index 0000000..4476ce5
 +        stillPage = !sCalmHeld;
 +        settled = true;
 +        wake = sCalmHeld && gWake.exchange(false) &&
-+                GetBoolProperty("persist.boox.epdc.clean_wake", false);
++                GetBoolProperty("persist.boox.epdc.clean_wake", true);
 +        sCalmHeld = false;
 +    } else if (still && stillMs > 0 && !inkFrame && !damage.isEmpty() &&
 +               (calm || area(damage) >= kLargeArea)) {
@@ -635,7 +708,7 @@ index 0000000..4476ce5
 +    if (damage.isEmpty() && !asked) return;
 +
 +    // A new page is a large change after a moment of quiet: what scrolls counts once, at the start.
-+    const int32_t clean = GetIntProperty("persist.boox.epdc.clean", 0);
++    const int32_t clean = GetIntProperty("persist.boox.epdc.clean", -1);
 +    bool page = stillPage;
 +    if (!inkFrame && area(damage) >= kLargeArea) {
 +        page |= clean > 0 && now - sLastLarge > ms2ns(300);

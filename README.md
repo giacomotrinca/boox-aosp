@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./assets/readme/hero.png" width="100%" alt="Boox AOSP: Android 17, rebuilt for e-ink. The words stand in a white corner of a black and white contour drawing.">
+  <img src="./assets/readme/hero.png" width="100%" alt="Boox AOSP, Onsager kernel 7.4: the words and the spiral of Android 17 are domains of spins, in the grays of the panel">
 </p>
 
-Plain Android 17 from Google's sources, running on a 13.3-inch e-ink tablet, the Onyx Boox Max Lumi 2, that left the factory with Android 11. It adds the parts a generic image lacks: panel updates, front light, pen, an interface drawn for black and white, and an app of its own for reading and writing.
+Plain Android 17 from Google's sources, running on a 13.3-inch e-ink tablet, the Onyx Boox Max Lumi 2, that left the factory with Android 11. It adds the parts a generic image lacks: panel updates, front light, pen, an interface drawn for black and white, and an app of its own for reading and writing. Under it there is now a kernel of ours too: [Onsager](#onsager-a-kernel-of-our-own), Linux 7.4, where Onyx stops at 4.19.
 
 <table>
   <tr>
@@ -24,7 +24,7 @@ Plain Android 17 from Google's sources, running on a 13.3-inch e-ink tablet, the
 
 ## Why a generic image is not enough
 
-E-ink has to be told which pixels changed and how to move them. Onyx does that in a modified SurfaceFlinger, and a generic image replaces it with one that knows nothing about the panel. This project rebuilds that half in AOSP and leaves the vendor half, and its Linux 4.19 kernel, alone.
+E-ink has to be told which pixels changed and how to move them. Onyx does that in a modified SurfaceFlinger, and a generic image replaces it with one that knows nothing about the panel. The system for every day rebuilds that half in AOSP and leaves the vendor half, and its Linux 4.19 kernel, alone. Onsager replaces those as well.
 
 <p align="center">
   <img src="./assets/readme/frame-path.svg" width="100%" alt="App frames become damage rectangles, SurfaceFlinger composes them on the GPU and sends vendor command 0x802 to the composer, which drives the panel. Pen points become strokes in a transparent layer and use the fast DU waveform, while pages use AUTO.">
@@ -37,6 +37,37 @@ E-ink has to be told which pixels changed and how to move them. Onyx does that i
 - **Pen.** Apps written with the Onyx SDK find the digitizer and the coordinate mapping they expect. While you write, the system draws the ink itself and holds back every other update until the pen rests.
 
 How it was worked out, with formats and pitfalls: [docs/epdc.md](docs/epdc.md) and [docs/pen.md](docs/pen.md).
+
+## Onsager, a kernel of our own
+
+<table>
+  <tr>
+    <td width="36%"><img src="./assets/readme/boot.gif" alt="The tablet starts: the word Onsager melts into noise, then the noise cools and the spins form the word again, the spiral of Android 17 and the words powered by Android 17, Cinnamon Bun"></td>
+    <td valign="top">
+      <p>In 1944 Lars Onsager solved the two-dimensional Ising model: he found the exact temperature where noise becomes order. This tablet draws that model on its home, and now starts with it. The kernel has his name.</p>
+      <p>Onyx builds its tablets on Linux 4.19, a version of 2018. Onsager is <b>Linux 7.4</b>, with drivers written here for what mainline does not know: the e-ink panel and its voltages, the live pen, the battery. Android 17 starts on it with our own vendor partition and <b>without any program of Onyx</b>. Only the tables that say how the ink moves are theirs, read from one's own tablet.</p>
+      <p>The film is the same physics: each frame is a real simulation, in the 16 grays of the panel.</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><img src="./assets/readme/speed.svg" width="100%" alt="Times as fast as the kernel of Onyx. New memory, 4 KB: 2.59 times, 1.7 μs with Onyx, 656 ns with Onsager; Waking up, tablet at rest: 2.54 times, 799 μs with Onyx, 315 μs with Onsager; Waking up, all cores busy: 1.93 times, 10.6 μs with Onyx, 5.5 μs with Onsager; Waking up for the pen, all cores busy: 1.92 times, 10.2 μs with Onyx, 5.3 μs with Onsager; Message and answer, one core: 1.75 times, 12 μs with Onyx, 6.89 μs with Onsager; New process, 16 MB: 1.36 times, 608 μs with Onyx, 446 μs with Onsager; Copying memory: 1.07 times, 5.3 GB/s with Onyx, 5.6 GB/s with Onsager; Reaching the memory: 1.05 times, 168 ns with Onyx, 161 ns with Onsager; Reading 4 KB of a file: 0.88 times, 1.17 μs with Onyx, 1.33 μs with Onsager; Message and answer, two cores: 0.79 times, 12.1 μs with Onyx, 15.2 μs with Onsager; Calling the kernel: 0.64 times, 189 ns with Onyx, 297 ns with Onsager"></p>
+
+<p align="center"><img src="./assets/readme/start.svg" width="100%" alt="To the first program: 4.9 s with Onyx, 1.4 s with Onsager; On the disk: 41 MB with Onyx, 13 MB with Onsager; In memory: 72 MB with Onyx, 35 MB with Onsager"></p>
+
+| What was done | Before | Now |
+| --- | --- | --- |
+| The grays of a page, by the GPU and no longer by the processor | 12 ms with Onyx | 5.7 ms |
+| One frame of the panel, by the GPU too; one is due every 11.8 ms | 7.8 ms with Onyx | 1.6 ms |
+| The line of the pen goes from the digitizer to the panel, without waiting for the app | 32.5 ms | 29 ms |
+| Memory speeds up with the cores, and does not wait for traffic | 543 ns to reach it | 161 ns |
+| The protection from Spectre v4 stays on, instead of two calls to the firmware at each system call. Onyx has none | 29.8 μs a call | 0.30 μs |
+| Memory is given in blocks of 64 KB | 2.4 μs for 4 KB | 0.66 μs |
+| The charge stops at 4.35 V: the bootloader left it free to go over | 4.42 V | 4.35 V |
+
+<sub>Where it does not say Onyx, "before" is Onsager itself, at its first trials.</sub>
+
+**Where it is now.** Onsager is under trial, started from the recovery slot. Panel, touch, pen, GPU, buttons, battery and charging work. Wi-Fi, Bluetooth, sound and front light do not yet, so the system for every day still runs on 4.19. Part of its smaller size and quicker start comes from the drivers that are still missing. How the numbers were taken, with the runs: [bench](bench).
 
 ## Carta, one app to read and write
 
@@ -57,6 +88,7 @@ Notebooks, PDF, EPUB and comics (CBZ) in one library. Books stay in the folders 
 - **The pen marks text.** Pass it over a line to underline or highlight it. All the marked passages are in one list.
 - **Comics your way.** From left to right, from right to left, or downwards. Long vertical strips are recognised and laid in columns, two upright and three on the side, cut in the blank between two panels.
 - **Chapters together.** The chapters of a series are one entry in the library, and at the end of one comes the next.
+- **Neat shapes.** Hold the pen still at the end of a line, a circle, an ellipse or a rectangle, and it becomes a neat one. Undo gives back the one drawn by hand.
 - **The way back.** After a link or a search, one touch returns to the page you left.
 
 **Where the comics come from.** Manga is [Mihon](https://github.com/mihonapp/mihon) without its reader: it finds chapters and downloads them, and Carta opens them. PDFs downloaded by Telegram have their own page on the home. They are read and written on in a copy, and each change goes back to Telegram's file, unless both have changed.
@@ -67,7 +99,7 @@ The layout, the gestures and the dock are those of Android 17. What changes is w
 
 **A dock with the ink in it.** A swipe from the bottom brings it up, and one more goes home. A swipe over a third of the screen goes home at once, and holding at the end of it opens the recent apps. What counts is how far you go, not how fast. The drop button cleans the ghosts from the page, the one beside it turns the screen.
 
-**A page for the ink.** In Settings, after Display: light and warmth, the kind of refresh, how often to clean, how soon the page is redrawn after writing, the calibration of the pen, and which apps show only still pages.
+**A page for the ink.** In Settings, after Display, there is every knob of the engine: light and warmth, how dark the grays are, what is seen of something that moves and when it counts as still, when to clean the ghosts, the live line of the pen and its calibration, which apps show only still pages. One touch brings back the values made for e-ink. Six of them need Onsager, and show only there.
 
 **The font you want.** In Settings, Display: Google Sans, Atkinson Hyperlegible, Sofia Sans, Literata or JetBrains Mono Nerd, for the whole system.
 
@@ -86,7 +118,7 @@ The layout, the gestures and the dock are those of Android 17. What changes is w
   </tr>
 </table>
 
-**The drawings are physics.** They are the two-dimensional [Ising model](https://en.wikipedia.org/wiki/Ising_model) near its critical point, simulated on the tablet. On the home you see the spins, with a magnetic field that keeps the clock clear. The ink is laid in washes, darker where the black is wider. The lock screen is the same picture, to the dot, or one of [14 drawings](tools/drawings) from other models, in the 16 grays of the panel: branched flow, the standard map, spins with 16 states, the Hofstadter butterfly. The app *Lock screen* chooses. Each picture goes on from the one before. At boot the same model cools from noise to order.
+**The drawings are physics.** They are the two-dimensional [Ising model](https://en.wikipedia.org/wiki/Ising_model) near its critical point, simulated on the tablet. On the home you see the spins, with a magnetic field that keeps the clock clear. The ink is laid in washes, darker where the black is wider. The lock screen is the same picture, to the dot, or one of [14 drawings](tools/drawings) from other models, in the 16 grays of the panel: branched flow, the standard map, spins with 16 states, the Hofstadter butterfly. The app *Lock screen* chooses. Each picture goes on from the one before. At boot the same model cools from noise to order, until the spins write the name of the kernel.
 
 The interface speaks English and Italian.
 
@@ -150,12 +182,13 @@ The next reboot returns to the stock system. Once a build has started well, `too
 | [`packages/apps/BooxVoice/`](packages/apps/BooxVoice) | A recorder that writes what it hears while one speaks, Italian and English, without the network |
 | [`packages/apps/BooxUi/`](packages/apps/BooxUi) | Type, menus and icons shared by the apps |
 | [`tools/`](tools) | Temporary boot, waveform, quick reload |
+| [`bench/`](bench) | The program that compares the two kernels, its runs and the charts |
 | [`docs/`](docs) | [Hardware](docs/hardware.md) · [Panel](docs/epdc.md) · [Pen](docs/pen.md) · [Building](docs/building.md) · [Root](docs/root.md) · [Safety](docs/safety.md) |
 | [`patches/`](patches), [`device/`](device/onyx/maxlumi2) | The first version, on Android 11. No longer developed |
 
 ## Next
 
-A kernel of our own, pages instead of scrolling in every app, a book and a notebook side by side, and a longer life on battery. The steps are in the [roadmap](ROADMAP.md).
+Wi-Fi, sound and front light on Onsager, until it is the kernel of every day. Then pages instead of scrolling in every app, a book and a notebook side by side, and a longer life on battery. The steps are in the [roadmap](ROADMAP.md).
 
 If you have another Boox, notes on how its panel differs are welcome in the issues.
 
@@ -168,5 +201,7 @@ To [Paranoid Android](https://github.com/AOSPA), from which the Android 17 build
 ## License
 
 [Apache 2.0](LICENSE), like the Android sources it patches. The [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) fonts are under the [SIL Open Font License](packages/apps/BooxUi/OFL.txt). So is [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex), used by the Android 17 build ([license](android17/device/onyx/maxlumi2/fonts/OFL.txt)), and so are the fonts that `fonts.sh` downloads.
+
+The logo of Android 17 in the boot animation comes from the Android sources (Apache 2.0).
 
 This is an independent project, not affiliated with Onyx International or Google. Boox and Android are trademarks of their owners.

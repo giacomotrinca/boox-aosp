@@ -1,0 +1,46 @@
+I kbench 1
+I before.cpu0.scaling_governor schedutil
+I before.cpu0.scaling_cur_freq 1804800
+I before.cpu0.scaling_min_freq 614400
+I before.cpu0.scaling_max_freq 1804800
+I before.cpu4.scaling_governor schedutil
+I before.cpu4.scaling_cur_freq 1056000
+I before.cpu4.scaling_min_freq 1056000
+I before.cpu4.scaling_max_freq 2016000
+I before.hottest_cpu_zone 36300 (cpuss-2-usr)
+I before.loadavg 4.91 2.09 0.80 3/2040 3536
+I kernel Linux version 4.19.157-perf-ge2582afab8ec-dirty (onyx@onyxUbuntu) (clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315) #36 SMP PREEMPT Fri Jun 12 14:04:46 CST 2026
+I uptime 164.35 1055.66
+I online 0-7
+I meltdown Vulnerable
+I spectre_v2 Mitigation: Branch predictor hardening
+I spec_store_bypass Vulnerable
+R clock 0 MHz 1785.4 1769.4 1797.3 1804.7 31
+R syscall 0 ns 263.3 260.8 266.4 267.9 31
+R pipe_same_core 0 ns 23014.5 22423.9 23394.1 24116.2 31
+R pipe_two_cores 0 ns 84889.5 46188.5 102772.0 131229.0 31
+R fork_exit 0 ns 2276250.0 1640417.0 5181354.0 7274219.0 31
+R page_fault 0 ns 3738.5 3604.1 4018.3 4073.8 31
+R read_4k_cached 0 ns 4159.8 4054.2 4236.2 4295.0 31
+R memory_latency 0 ns 231.4 221.8 235.3 239.8 31
+R memory_copy 0 MB/s 1641.5 1504.5 1719.9 1721.9 31
+R clock_end 0 MHz 1784.7 1766.0 1795.9 1804.5 31
+I cpu4 cannot be used
+R wake_idle 0 us 713.1 411.2 1257.7 2264.7 180
+R wake_idle_fifo 0 us 709.3 127.5 1232.1 1318.2 180
+R wake_busy 0 us 17.6 16.8 18.9 27.4 180
+R wake_busy_fifo 0 us 16.8 15.9 18.1 21.7 180
+R wake_busy 4 us 170.8 42.5 172.7 1073.5 180
+R wake_busy_fifo 4 us 170.0 40.5 171.4 206.3 180
+I after.cpu0.scaling_governor schedutil
+I after.cpu0.scaling_cur_freq 1804800
+I after.cpu0.scaling_min_freq 614400
+I after.cpu0.scaling_max_freq 1804800
+I after.cpu4.scaling_governor schedutil
+I after.cpu4.scaling_cur_freq 2016000
+I after.cpu4.scaling_min_freq 1056000
+I after.cpu4.scaling_max_freq 2016000
+I after.hottest_cpu_zone 37200 (cpu-1-3-usr)
+I after.loadavg 4.98 2.23 0.87 1/2040 3578
+I seconds 15
+END

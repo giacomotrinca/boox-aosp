@@ -1,0 +1,13 @@
+# The numbers of start.svg. start: seconds of the kernel clock when it runs /init, one line for each start.
+# disk, memory: bytes of the kernel, compressed and not. Onsager has fewer drivers: see README.md
+onyx start 4.866417
+onyx start 4.876161
+onyx start 4.876319
+onyx start 4.87654
+onyx start 4.946115
+onyx start 4.956844
+onsager start 1.413367
+onyx disk 41297339
+onsager disk 13072952
+onyx memory 72483328
+onsager memory 34904072

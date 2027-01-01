@@ -1,0 +1,61 @@
+I kbench 1
+I before.cpu0.scaling_governor schedutil
+I before.cpu0.scaling_cur_freq 614400
+I before.cpu0.scaling_min_freq 300000
+I before.cpu0.scaling_max_freq 1804800
+I before.cpu4.scaling_governor schedutil
+I before.cpu4.scaling_cur_freq 652800
+I before.cpu4.scaling_min_freq 300000
+I before.cpu4.scaling_max_freq 2016000
+I before.hottest_cpu_zone 32200 (cpu4-thermal)
+I before.loadavg 2.48 1.24 0.51 1/1327 5344
+I kernel Linux version 7.4.0-onsager-dirty (onsager) (clang version 23.1.7, LLD 23.0.1 (/mnt/disks/build-disk/src/googleplex-android/llvm-r614150-release/out/llvm-project/llvm 52d25c7f6cf8d458a5d1cda9729c2ed757ebe86e)) #9 SMP PREEMPT_DYNAMIC Fri Jan  1 19:12:
+I uptime 220.18 1346.05
+I online 0-7
+I meltdown Not affected
+I spectre_v2 Mitigation: Branch predictor hardening, but not BHB
+I spec_store_bypass Mitigation: Speculative Store Bypass disabled via prctl
+R clock 0 MHz 1801.7 1800.4 1801.9 1802.0 31
+R syscall 0 ns 321.3 321.2 322.5 327.3 31
+R pipe_same_core 0 ns 14792.4 14759.6 14828.5 14973.8 31
+R pipe_two_cores 0 ns 53613.3 51754.5 170634.8 244104.8 31
+R fork_exit 0 ns 4464896.0 3892396.0 5288698.0 5640260.0 31
+R page_fault 0 ns 4161.1 4135.2 4234.9 4675.6 31
+R read_4k_cached 0 ns 3880.7 3869.6 3931.6 4002.7 31
+R memory_latency 0 ns 208.7 207.3 210.2 218.2 31
+R memory_copy 0 MB/s 1760.1 1497.9 1782.5 1794.3 31
+R clock_end 0 MHz 1801.4 1795.7 1801.9 1802.0 31
+R clock 4 MHz 2013.9 2013.2 2014.0 2014.0 31
+R syscall 4 ns 297.0 296.8 297.1 297.3 31
+R pipe_same_core 4 ns 6794.0 6787.5 6802.0 6805.3 31
+R pipe_two_cores 4 ns 15080.4 14137.2 16327.8 17016.6 31
+R fork_exit 4 ns 2686120.0 2224870.0 2953047.0 3153593.5 31
+R page_fault 4 ns 2473.5 2456.1 2485.1 2509.7 31
+R read_4k_cached 4 ns 1326.5 1322.0 1331.4 1340.2 31
+R memory_latency 4 ns 160.0 157.8 163.1 164.3 31
+R memory_copy 4 MB/s 5971.7 5871.5 6006.2 6052.0 31
+R clock_end 4 MHz 2013.5 2011.7 2013.9 2014.0 31
+R fork_as_system 0 ns 1308541.5 1275416.7 1342200.5 1363698.0 31
+R fault_as_system 0 ns 911.3 903.8 932.9 956.0 31
+R fork_as_system 4 ns 450032.5 389720.0 475817.0 482806.0 31
+R fault_as_system 4 ns 656.3 652.2 662.3 710.8 31
+R wake_idle 0 us 303.8 183.5 316.6 382.1 180
+R wake_idle_fifo 0 us 48.6 41.9 312.4 327.8 180
+R wake_idle 4 us 314.0 31.9 330.5 495.2 180
+R wake_idle_fifo 4 us 190.1 66.8 360.3 533.7 180
+R wake_busy 0 us 9.5 8.9 9.9 2545.2 180
+R wake_busy_fifo 0 us 9.1 8.5 9.4 10.7 180
+R wake_busy 4 us 5.5 5.4 5.7 7.0 180
+R wake_busy_fifo 4 us 5.3 5.1 5.6 7.9 180
+I after.cpu0.scaling_governor schedutil
+I after.cpu0.scaling_cur_freq 1804800
+I after.cpu0.scaling_min_freq 300000
+I after.cpu0.scaling_max_freq 1804800
+I after.cpu4.scaling_governor schedutil
+I after.cpu4.scaling_cur_freq 2016000
+I after.cpu4.scaling_min_freq 300000
+I after.cpu4.scaling_max_freq 2016000
+I after.hottest_cpu_zone 44300 (cpu7-thermal)
+I after.loadavg 2.99 1.44 0.59 1/1327 6111
+I seconds 22
+END

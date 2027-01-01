@@ -1,0 +1,61 @@
+I kbench 1
+I before.cpu0.scaling_governor schedutil
+I before.cpu0.scaling_cur_freq 614400
+I before.cpu0.scaling_min_freq 614400
+I before.cpu0.scaling_max_freq 1804800
+I before.cpu4.scaling_governor schedutil
+I before.cpu4.scaling_cur_freq 2016000
+I before.cpu4.scaling_min_freq 1056000
+I before.cpu4.scaling_max_freq 2016000
+I before.hottest_cpu_zone 34400 (cpu-1-3-usr)
+I before.loadavg 6.26 3.28 1.36 2/2043 6444
+I kernel Linux version 4.19.157-perf-ge2582afab8ec-dirty (onyx@onyxUbuntu) (clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315) #36 SMP PREEMPT Fri Jun 12 14:04:46 CST 2026
+I uptime 271.33 1609.59
+I online 0-7
+I meltdown Vulnerable
+I spectre_v2 Mitigation: Branch predictor hardening
+I spec_store_bypass Vulnerable
+R clock 0 MHz 1785.7 1772.5 1797.4 1804.7 31
+R syscall 0 ns 261.9 260.3 266.1 267.1 31
+R pipe_same_core 0 ns 22630.2 22235.1 23322.3 23458.4 31
+R pipe_two_cores 0 ns 97141.7 82404.3 126845.7 165476.6 31
+R fork_exit 0 ns 2589062.0 1798333.0 4655781.0 5804219.0 31
+R page_fault 0 ns 3852.3 3571.2 4038.8 4253.9 31
+R read_4k_cached 0 ns 4127.7 4071.1 4226.4 4241.8 31
+R memory_latency 0 ns 228.6 224.9 234.5 236.8 31
+R memory_copy 0 MB/s 1643.2 1509.8 1715.1 1720.9 31
+R clock_end 0 MHz 1786.3 1769.7 1793.9 1804.1 31
+R clock 4 MHz 2006.1 1997.0 2012.0 2015.6 31
+R syscall 4 ns 188.9 187.6 189.8 190.4 31
+R pipe_same_core 4 ns 12138.8 12035.3 12290.7 12323.8 31
+R pipe_two_cores 4 ns 33162.0 32957.9 33479.0 33930.8 31
+R fork_exit 4 ns 1556927.0 1434609.5 2189505.0 2982500.0 31
+R page_fault 4 ns 1681.5 1660.1 1707.1 1728.1 31
+R read_4k_cached 4 ns 1284.1 1272.7 1313.1 1322.0 31
+R memory_latency 4 ns 169.1 163.2 172.6 176.2 31
+R memory_copy 4 MB/s 5216.2 4933.9 5310.1 5320.2 31
+R clock_end 4 MHz 2003.1 1995.3 2011.6 2015.9 31
+R fork_as_system 0 ns 2139765.7 1727500.0 2427500.0 2558945.2 31
+R fault_as_system 0 ns 3824.7 3651.1 4017.8 4161.9 31
+R fork_as_system 4 ns 607949.1 599358.7 614788.4 618662.1 31
+R fault_as_system 4 ns 1700.5 1672.9 1726.8 1745.8 31
+R wake_idle 0 us 634.9 157.9 1258.8 1415.2 180
+R wake_idle_fifo 0 us 751.7 401.6 1234.5 1549.5 180
+R wake_idle 4 us 918.9 697.6 1037.2 1203.4 180
+R wake_idle_fifo 4 us 905.0 696.4 1021.5 1062.7 180
+R wake_busy 0 us 17.6 16.3 19.2 56.8 180
+R wake_busy_fifo 0 us 16.4 15.6 17.7 19.2 180
+R wake_busy 4 us 11.1 10.6 12.6 18.2 180
+R wake_busy_fifo 4 us 10.6 10.2 12.0 17.2 180
+I after.cpu0.scaling_governor schedutil
+I after.cpu0.scaling_cur_freq 1612800
+I after.cpu0.scaling_min_freq 614400
+I after.cpu0.scaling_max_freq 1804800
+I after.cpu4.scaling_governor schedutil
+I after.cpu4.scaling_cur_freq 2016000
+I after.cpu4.scaling_min_freq 1056000
+I after.cpu4.scaling_max_freq 2016000
+I after.hottest_cpu_zone 36300 (cpu-1-0-usr)
+I after.loadavg 5.76 3.34 1.43 2/2043 7211
+I seconds 23
+END

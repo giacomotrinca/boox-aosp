@@ -32,6 +32,9 @@ PRODUCT_PACKAGE_OVERLAYS := $(MAXLUMI2)/overlay $(PRODUCT_PACKAGE_OVERLAYS)
 # E-ink home and lock screen, with front light, warmth and rotation controls.
 PRODUCT_PACKAGES += BooxHome
 
+# After a lock the tablet does not wait a minute for a network that will not come.
+PRODUCT_PACKAGES += BooxConnectivityOverlay
+
 # Root for apps, asked and granted on the tablet (su/). Never on a "user" build.
 PRODUCT_PACKAGES_DEBUG += booxsu booxsud
 

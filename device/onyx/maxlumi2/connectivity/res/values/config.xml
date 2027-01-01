@@ -1,0 +1,4 @@
+<resources>
+    <!-- Without Wi-Fi there is no other network to wait for: after a lock the tablet stayed awake for 60 seconds -->
+    <integer name="config_networkTransitionTimeout">5000</integer>
+</resources>

@@ -23,8 +23,11 @@
     <string name="cannot_open">Non riesco ad aprirla</string>
     <string name="light">Luce</string>
     <string name="warmth">Calore</string>
+    <string name="open_apps">App aperte</string>
+    <string name="page_before">Pagina prima</string>
+    <string name="page_after">Pagina dopo</string>
     <string name="no_open_apps">Nessuna app aperta</string>
-    <string name="close_all">Chiudi\ntutte</string>
+    <string name="close_all">Chiudi tutte</string>
     <string name="close">Chiudi %1$s</string>
     <string name="root_question">Dare a %1$s il controllo completo del tablet?</string>
     <string name="root_detail">Con i permessi di root può leggere e cambiare tutto, anche i dati delle altre app.</string>

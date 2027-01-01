@@ -13,7 +13,9 @@
     <!-- Granted because of the platform signature: light and rotation. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
-    <!-- Bar of the open apps. -->
+    <!-- Page of the open apps. These two: their pictures. -->
+    <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
+    <uses-permission android:name="android.permission.READ_FRAME_BUFFER" />
     <uses-permission android:name="android.permission.REAL_GET_TASKS" />
     <uses-permission android:name="android.permission.REORDER_TASKS" />
     <uses-permission android:name="android.permission.REMOVE_TASKS" />
@@ -96,10 +98,12 @@
         </activity>
         <activity android:name=".CleanActivity" android:theme="@style/Eink" android:taskAffinity=""
             android:excludeFromRecents="true" android:exported="false" />
-        <activity android:name=".TaskbarActivity" android:theme="@style/Panel" android:taskAffinity="org.booxaosp.home.taskbar"
-            android:launchMode="singleInstance" android:excludeFromRecents="true" android:exported="true">
+        <!-- The open apps: the gesture from the bottom edge and the key for them. -->
+        <activity android:name=".OpenAppsActivity" android:theme="@style/Eink" android:taskAffinity="org.booxaosp.home.open"
+            android:launchMode="singleInstance" android:excludeFromRecents="true" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode">
             <intent-filter>
-                <action android:name="org.booxaosp.home.action.TASKBAR" />
+                <action android:name="org.booxaosp.home.action.OPEN_APPS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
@@ -119,12 +123,13 @@
             android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
             <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
         </provider>
-        <!-- The two buttons of the dock, and the one of Settings. -->
+        <!-- The three buttons of the dock, and the one of Settings. -->
         <receiver android:name=".Refresh" android:exported="true"
             android:permission="android.permission.START_TASKS_FROM_RECENTS">
             <intent-filter>
                 <action android:name="org.booxaosp.home.action.REFRESH" />
                 <action android:name="org.booxaosp.home.action.ROTATE" />
+                <action android:name="org.booxaosp.home.action.CLOSE_ALL" />
             </intent-filter>
         </receiver>
         <!-- Lock screen: called by the system before going off (EinkSleepScreen in system_server). -->

@@ -10,7 +10,8 @@ import android.util.Log;
 
 /**
  * Clears the ghosting: one full refresh of what is on screen, without leaving the app. Asked by the dock (Launcher3),
- * by the shade and by Settings. The dock also asks here to turn the screen.
+ * by the shade and by Settings. The dock also asks here to turn the screen and
+ * to close all the applications.
  */
 public class Refresh extends BroadcastReceiver {
     private static final int EPDC_REFRESH = 1048; // SurfaceFlinger::onTransact
@@ -18,6 +19,7 @@ public class Refresh extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if ("org.booxaosp.home.action.ROTATE".equals(intent.getAction())) Light.rotate(context);
+        else if ("org.booxaosp.home.action.CLOSE_ALL".equals(intent.getAction())) OpenApps.closeAll(context);
         else now(context);
     }
 

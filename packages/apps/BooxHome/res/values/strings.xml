@@ -23,8 +23,11 @@
     <string name="cannot_open">Cannot open it</string>
     <string name="light">Light</string>
     <string name="warmth">Warmth</string>
+    <string name="open_apps">Open apps</string>
+    <string name="page_before">Page before</string>
+    <string name="page_after">Page after</string>
     <string name="no_open_apps">No open apps</string>
-    <string name="close_all">Close\nall</string>
+    <string name="close_all">Close all</string>
     <string name="close">Close %1$s</string>
     <string name="root_question">Give %1$s full control of the tablet?</string>
     <string name="root_detail">As root it can read and change everything, including the data of other apps.</string>

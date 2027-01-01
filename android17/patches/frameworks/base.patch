@@ -3000,10 +3000,10 @@ index 2ebfa9cd9..4fb5a9442 100644
 -}
 diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/EinkSliders.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/EinkSliders.kt
 new file mode 100644
-index 000000000..64a444328
+index 000000000..1578ac767
 --- /dev/null
 +++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/compose/EinkSliders.kt
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,341 @@
 +/*
 + * Copyright (C) 2026 The Boox AOSP project
 + *
@@ -3233,6 +3233,25 @@ index 000000000..64a444328
 +    var step = -1
 +}
 +
++/**
++ * Brings the other sounds to the volume of the music: one ruler, and no volume keys on the tablet. Calls first, because at
++ * zero they silence the notifications too. Alarms keep their own volume, a silent one would not wake anybody.
++ */
++private fun AudioManager.othersFollowMusic(music: Int) {
++    val most = getStreamMaxVolume(AudioManager.STREAM_MUSIC)
++    for (stream in
++        intArrayOf(
++            AudioManager.STREAM_RING,
++            AudioManager.STREAM_NOTIFICATION,
++            AudioManager.STREAM_SYSTEM,
++            AudioManager.STREAM_ASSISTANT,
++        )) {
++        // Rounded up: what is not silent for the music is not silent here
++        val to = (music * getStreamMaxVolume(stream) + most - 1) / most
++        if (to != getStreamVolume(stream)) setStreamVolume(stream, to, 0)
++    }
++}
++
 +private val NotchHalf = 12.dp
 +private val RulerBase = 20.dp
 +private val RulerHeight = 48.dp
@@ -3270,6 +3289,7 @@ index 000000000..64a444328
 +        onIcon = {
 +            audio.adjustStreamVolume(stream, AudioManager.ADJUST_TOGGLE_MUTE, 0)
 +            volume = read()
++            audio.othersFollowMusic(volume)
 +        },
 +    ) {
 +        BrightnessSliderContent(
@@ -3281,6 +3301,7 @@ index 000000000..64a444328
 +                    audio.setStreamVolume(stream, step, 0)
 +                }
 +            },
++            onValueChangeFinished = { audio.othersFollowMusic(volume) }, // once, not at every step
 +            valueRange =
 +                audio.getStreamMinVolume(stream).toFloat()..audio
 +                        .getStreamMaxVolume(stream)

@@ -156,7 +156,7 @@ def start():
                  spins(x, 290, w * b / a, 36), text(x + w * b / a + 12, 316, say(b), 23, 650)]
         if i:
             body.append(line(x - 19, 110, x - 19, 326, '#c4c4c4'))
-    body += [spins(40, 352, 60, 24), text(112, 372, 'Onsager 7.4', 20), text(1160, 372, 'Onsager still lacks the drivers of Wi-Fi, Bluetooth, sound and front light', 20, 450, 'end')]
+    body += [spins(40, 352, 60, 24), text(112, 372, 'Onsager 7.4', 20), text(1160, 372, 'Onsager still lacks the drivers of Wi-Fi, Bluetooth and sound', 20, 450, 'end')]
     svg('start.svg', 402, 'Start and size of the two kernels', '; '.join(f"{w}: {say(v['onyx', t])} with Onyx, {say(v['onsager', t])} with Onsager" for t, w, say in blocks), body)
 
 

@@ -67,7 +67,7 @@ How it was worked out, with formats and pitfalls: [docs/epdc.md](docs/epdc.md) a
 
 <sub>Where it does not say Onyx, "before" is Onsager itself, at its first trials.</sub>
 
-**Where it is now.** Onsager is under trial, started from the recovery slot. Panel, touch, pen, GPU, buttons, battery and charging work. Wi-Fi, Bluetooth, sound and front light do not yet, so the system for every day still runs on 4.19. Part of its smaller size and quicker start comes from the drivers that are still missing. How the numbers were taken, with the runs: [bench](bench).
+**Where it is now.** Onsager is under trial, started from the recovery slot. Panel, touch, pen, GPU, front light, buttons, battery and charging work. Wi-Fi, Bluetooth and sound do not yet, so the system for every day still runs on 4.19. Part of its smaller size and quicker start comes from the drivers that are still missing. How the numbers were taken, with the runs: [bench](bench).
 
 ## Carta, one app to read and write
 
@@ -188,7 +188,7 @@ The next reboot returns to the stock system. Once a build has started well, `too
 
 ## Next
 
-Wi-Fi, sound and front light on Onsager, until it is the kernel of every day. Then pages instead of scrolling in every app, a book and a notebook side by side, and a longer life on battery. The steps are in the [roadmap](ROADMAP.md).
+Wi-Fi and sound on Onsager, until it is the kernel of every day. Then pages instead of scrolling in every app, a book and a notebook side by side, and a longer life on battery. The steps are in the [roadmap](ROADMAP.md).
 
 If you have another Boox, notes on how its panel differs are welcome in the issues.
 

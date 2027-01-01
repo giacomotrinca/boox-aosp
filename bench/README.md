@@ -12,7 +12,7 @@
 
 Runs 9 to 13 of Onyx come from an earlier version of the program, without the two `as_system` tests.
 
-`start.svg` compares kernels that do not do the same work yet: Onsager has no drivers for Wi-Fi, Bluetooth, sound and front light. Its start and its size will grow a little.
+`start.svg` compares kernels that do not do the same work yet: Onsager has no drivers for Wi-Fi, Bluetooth and sound. Its start and its size will grow a little.
 
 `python3 charts.py` draws both charts from `results/`.
 

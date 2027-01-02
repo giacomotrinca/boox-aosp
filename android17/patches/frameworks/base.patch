@@ -4907,6 +4907,32 @@ index 48466df49..976aac9b5 100644
                          if (mShowDialogs) {
                              AlertDialog d = new BaseErrorDialog(mUiContext);
                              d.getWindow().setType(WindowManager.LayoutParams.TYPE_SYSTEM_ERROR);
+diff --git a/services/core/java/com/android/server/wm/DisplayPolicy.java b/services/core/java/com/android/server/wm/DisplayPolicy.java
+index e31e9d93e..5c4ef1859 100644
+--- a/services/core/java/com/android/server/wm/DisplayPolicy.java
++++ b/services/core/java/com/android/server/wm/DisplayPolicy.java
+@@ -2589,14 +2589,18 @@ public class DisplayPolicy {
+             return;
+         }
+ 
++        // E-ink: a swipe for the dock brings only the dock. The status bar would come with it, and leave its ghost on the
++        // page when the screen is cleaned from the dock.
++        final @InsetsType int types = sp != null
++                && sp.getSource().getType() == Type.navigationBars()
++                ? Type.navigationBars() : SHOW_TYPES_FOR_SWIPE;
+         if (controlTarget.canShowTransient()) {
+             // Show transient bars if they are hidden; restore position if they are visible.
+-            insetsPolicy.showTransient(SHOW_TYPES_FOR_SWIPE, isGestureOnSystemBar);
++            insetsPolicy.showTransient(types, isGestureOnSystemBar);
+             controlTarget.showInsets(restorePositionTypes, null /* statsToken */);
+         } else {
+             // Restore visibilities and positions of system bars.
+-            controlTarget.showInsets(Type.statusBars() | Type.navigationBars(),
+-                    null /* statsToken */);
++            controlTarget.showInsets(types, null /* statsToken */);
+             // To further allow the pull-down-from-the-top gesture to pull down the notification
+             // shade as a consistent motion, we reroute the touch events here from the currently
+             // touched window to the status bar after making it visible.
 diff --git a/services/core/java/com/android/server/wm/EinkSleepScreen.java b/services/core/java/com/android/server/wm/EinkSleepScreen.java
 new file mode 100644
 index 000000000..199dc8b9a
@@ -4976,6 +5002,20 @@ index 000000000..199dc8b9a
 +
 +    private EinkSleepScreen() {}
 +}
+diff --git a/services/core/java/com/android/server/wm/InputMonitor.java b/services/core/java/com/android/server/wm/InputMonitor.java
+index e0835c2eb..01660914b 100644
+--- a/services/core/java/com/android/server/wm/InputMonitor.java
++++ b/services/core/java/com/android/server/wm/InputMonitor.java
+@@ -260,7 +260,8 @@ final class InputMonitor {
+         inputWindowHandle.setToken(w.mInputChannelToken);
+         inputWindowHandle.setDispatchingTimeoutMillis(w.getInputDispatchingTimeoutMillis());
+         inputWindowHandle.setTouchOcclusionMode(w.getTouchOcclusionMode());
+-        inputWindowHandle.setPaused(w.mActivityRecord != null && w.mActivityRecord.paused);
++        inputWindowHandle.setPaused((w.mActivityRecord != null && w.mActivityRecord.paused)
++                || mService.mUnseenWindows.holds(w));
+         inputWindowHandle.setWindowToken(w.mClient.asBinder());
+ 
+         // Update layout params flags to force the window to be not touch modal. We do this to
 diff --git a/services/core/java/com/android/server/wm/SharedMemoryBackedCurrentAnimatorScale.java b/services/core/java/com/android/server/wm/SharedMemoryBackedCurrentAnimatorScale.java
 index 9113b49e2..5d354c921 100644
 --- a/services/core/java/com/android/server/wm/SharedMemoryBackedCurrentAnimatorScale.java
@@ -4989,11 +5029,139 @@ index 9113b49e2..5d354c921 100644
  
      void setAnimationsDisabled(boolean disabled) {
          if (mAnimationsDisabled == disabled) {
+diff --git a/services/core/java/com/android/server/wm/UnseenWindows.java b/services/core/java/com/android/server/wm/UnseenWindows.java
+new file mode 100644
+index 000000000..d746b15da
+--- /dev/null
++++ b/services/core/java/com/android/server/wm/UnseenWindows.java
+@@ -0,0 +1,112 @@
++/*
++ * Copyright (C) 2027 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.wm;
++
++import static android.view.WindowManager.LayoutParams.TYPE_APPLICATION_STARTING;
++
++import static com.android.server.wm.WindowManagerDebugConfig.TAG_WM;
++
++import android.os.SystemClock;
++import android.os.SystemProperties;
++import android.util.ArrayMap;
++import android.util.Slog;
++
++/**
++ * Boox: an e-ink panel shows a window long after it is there, and a touch in between would fall on
++ * something that nobody has seen. Until the panel shows it, the window of an app is paused for the
++ * input: touches are dropped, they do not reach what is behind, and keys wait.
++ * The bars, the dock and the keyboard are not windows of an app, and always answer.
++ *
++ * The composer writes {@link #SEEN}: 0 while a page is on its way, otherwise the uptime of the last
++ * page that can be read. Without it (another composer) nothing is held.
++ */
++final class UnseenWindows implements Runnable {
++    private static final String SEEN = "debug.boox.epdc.seen";
++    private static final String WANTED = "persist.boox.touch_when_seen";
++    private static final long EVERY_MS = 30;
++    /** From the end of a transition to its last frame in the composer. */
++    private static final long LAST_FRAME_MS = 60;
++    /** Still for this long: what there was to show has been shown, or nothing changed. */
++    private static final long NOTHING_NEW_MS = 250;
++    /** Something in the window never stops. */
++    private static final long LIMIT_MS = 2000;
++
++    private static final class Times {
++        long mShown;
++        long mStill;
++    }
++
++    private final WindowManagerService mService;
++    private final ArrayMap<WindowState, Times> mWaiting = new ArrayMap<>();
++
++    UnseenWindows(WindowManagerService service) {
++        mService = service;
++    }
++
++    /** Whether the touches on this window have to be dropped. */
++    boolean holds(WindowState w) {
++        return w.mUnseen && isOfApp(w) && SystemProperties.getLong(SEEN, -1) >= 0
++                && SystemProperties.getBoolean(WANTED, true);
++    }
++
++    private static boolean isOfApp(WindowState w) {
++        return w.mActivityRecord != null && w.mAttrs.type != TYPE_APPLICATION_STARTING;
++    }
++
++    void onShownChanged(WindowState w, boolean shown) {
++        w.mUnseen = true;
++        if (!shown) {
++            mWaiting.remove(w);
++            return;
++        }
++        if (!isOfApp(w)) return;
++        final Times times = new Times();
++        times.mShown = times.mStill = SystemClock.uptimeMillis();
++        final boolean first = mWaiting.isEmpty();
++        mWaiting.put(w, times);
++        if (first) {
++            mService.mH.removeCallbacks(this);
++            mService.mH.postDelayed(this, EVERY_MS);
++        }
++    }
++
++    @Override
++    public void run() {
++        synchronized (mService.mGlobalLock) {
++            final long now = SystemClock.uptimeMillis();
++            final long seen = SystemProperties.getLong(SEEN, -1);
++            for (int i = mWaiting.size() - 1; i >= 0; i--) {
++                final WindowState w = mWaiting.keyAt(i);
++                final Times times = mWaiting.valueAt(i);
++                if (w.inTransition()) times.mStill = now;
++                final long still = now - times.mStill;
++                final boolean done = seen < 0 || now - times.mShown >= LIMIT_MS
++                        || (seen > 0 && (still >= NOTHING_NEW_MS
++                                || (seen >= times.mShown && still >= LAST_FRAME_MS)));
++                if (!done) continue;
++                mWaiting.removeAt(i);
++                w.mUnseen = false;
++                final DisplayContent dc = w.getDisplayContent();
++                if (dc != null) dc.getInputMonitor().updateInputWindowsLw(true /* force */);
++                if (seen >= 0) {
++                    Slog.i(TAG_WM, "Seen after " + (now - times.mShown) + " ms: " + w);
++                }
++            }
++            if (!mWaiting.isEmpty()) mService.mH.postDelayed(this, EVERY_MS);
++        }
++    }
++}
 diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
-index 9ebefe8ff..07b501d04 100644
+index 9ebefe8ff..5595fab68 100644
 --- a/services/core/java/com/android/server/wm/WindowManagerService.java
 +++ b/services/core/java/com/android/server/wm/WindowManagerService.java
-@@ -3677,7 +3677,8 @@ public class WindowManagerService extends IWindowManager.Stub
+@@ -809,6 +809,9 @@ public class WindowManagerService extends IWindowManager.Stub
+ 
+     final H mH = new H();
+ 
++    /** Boox: the windows that the panel does not show yet. */
++    final UnseenWindows mUnseenWindows = new UnseenWindows(this);
++
+     /**
+      * Handler for things to run that have direct impact on an animation, i.e. animation tick,
+      * layout, starting window creation, whereas {@link H} runs things that are still important, but
+@@ -3677,7 +3680,8 @@ public class WindowManagerService extends IWindowManager.Stub
  
      @Override
      public void screenTurningOff(int displayId, ScreenOffListener listener) {
@@ -5003,6 +5171,28 @@ index 9ebefe8ff..07b501d04 100644
      }
  
      @Override
+diff --git a/services/core/java/com/android/server/wm/WindowState.java b/services/core/java/com/android/server/wm/WindowState.java
+index b7a5a6043..4b8d16b39 100644
+--- a/services/core/java/com/android/server/wm/WindowState.java
++++ b/services/core/java/com/android/server/wm/WindowState.java
+@@ -568,6 +568,9 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+     private final long[] mLastExclusionLogUptimeMillis = {0, 0};
+ 
+     private boolean mLastShownChangedReported;
++
++    /** Boox: the panel does not show it yet, see {@link UnseenWindows}. */
++    boolean mUnseen = true;
+     private boolean mNonAppSurfaceVisibilityReported;
+ 
+     // If a window showing a wallpaper: the requested offset for the
+@@ -3771,6 +3774,7 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+             return;
+         }
+         mLastShownChangedReported = shown;
++        mWmService.mUnseenWindows.onShownChanged(this, shown);
+ 
+         if (shown) {
+             initExclusionRestrictions();
 diff --git a/services/core/jni/com_android_server_power_PowerManagerService.cpp b/services/core/jni/com_android_server_power_PowerManagerService.cpp
 index a11b40ea4..ba9986918 100644
 --- a/services/core/jni/com_android_server_power_PowerManagerService.cpp

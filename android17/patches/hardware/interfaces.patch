@@ -1,3 +1,105 @@
+diff --git a/audio/aidl/default/Configuration.cpp b/audio/aidl/default/Configuration.cpp
+index ca392c31..32e40922 100644
+--- a/audio/aidl/default/Configuration.cpp
++++ b/audio/aidl/default/Configuration.cpp
+@@ -250,9 +250,9 @@ std::unique_ptr<Configuration> getPrimaryConfiguration() {
+         AudioPort primaryOutMix = createPort(c.nextPortId++, "primary output",
+                                              makeBitPositionFlagMask(AudioOutputFlags::PRIMARY),
+                                              false, createPortMixExt(0, 0));
+-        primaryOutMix.profiles.insert(primaryOutMix.profiles.begin(),
+-                                      standardPcmAudioProfiles.begin(),
+-                                      standardPcmAudioProfiles.end());
++        // The card works at this rate only: Android resamples better than the DSP.
++        primaryOutMix.profiles.push_back(createProfile(
++                PcmType::INT_16_BIT, {AudioChannelLayout::LAYOUT_STEREO}, {48000}));
+         c.ports.push_back(primaryOutMix);
+ 
+         AudioPort primaryInMix =
+diff --git a/audio/aidl/default/ModulePrimary.cpp b/audio/aidl/default/ModulePrimary.cpp
+index 8a35a73f..21122387 100644
+--- a/audio/aidl/default/ModulePrimary.cpp
++++ b/audio/aidl/default/ModulePrimary.cpp
+@@ -150,10 +150,8 @@ ndk::ScopedAStatus ModulePrimary::createMmapBuffer(const AudioPortConfig& portCo
+ 
+ int32_t ModulePrimary::getNominalLatencyMs(const AudioPortConfig& portConfig) {
+     static constexpr int32_t kLowLatencyMs = 10;
+-    // 85 ms is chosen considering 4096 frames @ 48 kHz. This is the value which allows
+-    // the virtual Android device implementation to pass CTS. Hardware implementations
+-    // should have significantly lower latency.
+-    static constexpr int32_t kStandardLatencyMs = 85;
++    // The DSP of the SM6115 takes periods of 4096 bytes at most when it records: 21 ms.
++    static constexpr int32_t kStandardLatencyMs = 20;
+     return hasMmapFlag(portConfig.flags.value()) ? kLowLatencyMs : kStandardLatencyMs;
+ }
+ 
+diff --git a/audio/aidl/default/alsa/StreamAlsaNonBlock.cpp b/audio/aidl/default/alsa/StreamAlsaNonBlock.cpp
+index d727dae3..7981efd4 100644
+--- a/audio/aidl/default/alsa/StreamAlsaNonBlock.cpp
++++ b/audio/aidl/default/alsa/StreamAlsaNonBlock.cpp
+@@ -42,16 +42,18 @@ std::optional<struct pcm_config> StreamAlsaNonBlock::generatePcmConfig(StreamCon
+     auto config = alsa::getPcmConfig(*context, kIsInput);
+     if (!config) return config;
+     config->period_size = context->getBufferSizeInFrames();
+-    config->period_count = 2;
++    // Short periods, four of them: a late thread is not heard, and the DSP wakes us 50 times a second.
++    config->period_count = 4;
+     if (!kIsInput) {
+         // Prevent kernel stalls from XRUN recovery: disable the stop threshold
+         // and rely on the ALSA driver to automatically insert silence on underrun.
+         // This prevents the stream from entering SNDRV_PCM_STATE_XRUN and the need to
+         // call to pcm_prepare which may get stuck or fail.
+-        config->start_threshold = config->period_size;
++        config->start_threshold = config->period_size * 2;
+         config->stop_threshold = ~(0U);  // Prevent kernel stalls from XRUN recovery
+         config->silence_threshold = 0;
+-        config->silence_size = ~(0U);
++        // The DSP plays only what is written: when it has nothing it waits, and there is nothing to fill.
++        config->silence_size = 0;
+     } else {
+         config->start_threshold = 0;
+         config->stop_threshold = 0;
+diff --git a/audio/aidl/default/alsa/UtilsAlsa.cpp b/audio/aidl/default/alsa/UtilsAlsa.cpp
+index 2c8d00c9..da404c00 100644
+--- a/audio/aidl/default/alsa/UtilsAlsa.cpp
++++ b/audio/aidl/default/alsa/UtilsAlsa.cpp
+@@ -419,6 +419,10 @@ DeviceProxy openProxyForAttachedDevice(const DeviceProfile& deviceProfile,
+                    << " error=" << err;
+         return DeviceProxy();
+     }
++    // The defaults are four periods in one burst, for a virtual device: a real one keeps its own.
++    if (pcmConfig->period_size != 0 && pcmConfig->period_count != 0) {
++        proxy.get()->alsa_config = *pcmConfig;
++    }
+     if (int err = proxy_open(proxy.get()); err != 0) {
+         LOG(ERROR) << __func__ << ": failed to open device, address=" << deviceProfile
+                    << " error=" << err;
+diff --git a/audio/aidl/default/primary/PrimaryMixer.h b/audio/aidl/default/primary/PrimaryMixer.h
+index 760d42f3..0978f00e 100644
+--- a/audio/aidl/default/primary/PrimaryMixer.h
++++ b/audio/aidl/default/primary/PrimaryMixer.h
+@@ -26,6 +26,7 @@ class PrimaryMixer : public alsa::Mixer {
+     static constexpr int kInvalidAlsaDevice = -1;
+     static constexpr int kAlsaCard = 0;
+     static constexpr int kAlsaDevice = 0;
++    static constexpr int kAlsaDeviceIn = 1;
+ 
+     static PrimaryMixer& getInstance();
+ 
+diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
+index cbcefde7..22d6a881 100644
+--- a/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -118,6 +118,10 @@ ndk::ScopedAStatus StreamPrimary::setConnectedDevices(const ConnectedDevices& de
+         const bool useStubDriver = devices.empty() || useStubStream(mIsInput, devices[0]);
+         std::lock_guard l(mLock);
+         mAlsaDeviceId = useStubDriver ? kStubDeviceId : getCardAndDeviceId(devices);
++        // One front end of the DSP has one path at a time: the microphone has its own.
++        if (mIsInput && mAlsaDeviceId == kDefaultCardAndDeviceId) {
++            mAlsaDeviceId.second = primary::PrimaryMixer::kAlsaDeviceIn;
++        }
+     }
+     if (!devices.empty()) {
+         auto streamDataProcessor = getContext().getStreamDataProcessor().lock();
 diff --git a/compatibility_matrices/Android.bp b/compatibility_matrices/Android.bp
 index e34fdcac..d4066ae3 100644
 --- a/compatibility_matrices/Android.bp
